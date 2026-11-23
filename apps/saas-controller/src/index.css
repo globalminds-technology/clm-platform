@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #f4f6fb;
+  --surface: #ffffff;
+  --primary-blue: #059669;
+  --primary-indigo: #0d9488;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --border-subtle: #edf2f7;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: #f4f6fb;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Soft Depth & Elevated Pill Card Shadows */
+.soft-card {
+  background: #ffffff;
+  border: 1px solid #edf2f7;
+  box-shadow: 0 10px 30px -4px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.02);
+}
+
+.soft-card-elevated {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 40px -8px rgba(15, 23, 42, 0.07), 0 8px 16px -4px rgba(15, 23, 42, 0.04);
+}
+
+/* Vibrant Primary Gradient */
+.primary-gradient {
+  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+}
+
+.primary-gradient-btn {
+  background: linear-gradient(135deg, #059669 0%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 14px 0 rgba(5, 150, 105, 0.28);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.primary-gradient-btn:hover {
+  opacity: 0.95;
+  box-shadow: 0 6px 20px 0 rgba(5, 150, 105, 0.38);
+  transform: translateY(-1px);
+}
+
+.primary-gradient-btn:active {
+  transform: translateY(0);
+}

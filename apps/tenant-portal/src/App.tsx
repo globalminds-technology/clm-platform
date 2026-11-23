@@ -178,6 +178,15 @@ function AuthenticatedApp() {
           onSimulateHandshake={gatewaysHook.handleSimulateHandshake}
           isSimulatingHandshake={gatewaysHook.isSimulatingHandshake}
           currentTenant={currentTenant}
+          onDeleteGateway={gatewaysHook.handleDeleteGateway}
+          onDeleteOfflineGateways={gatewaysHook.handleDeleteOfflineGateways}
+          isDeleting={gatewaysHook.isDeleting}
+          selectedGatewayForCerts={gatewaysHook.selectedGatewayForCerts}
+          setSelectedGatewayForCerts={gatewaysHook.setSelectedGatewayForCerts}
+          gatewayCerts={gatewaysHook.gatewayCerts}
+          isLoadingCerts={gatewaysHook.isLoadingCerts}
+          loadGatewayCerts={gatewaysHook.loadGatewayCerts}
+          onNavigateToCertificates={() => setActiveTab('certificates')}
         />
       )}
 
