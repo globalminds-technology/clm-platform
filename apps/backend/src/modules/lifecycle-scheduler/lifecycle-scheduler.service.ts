@@ -219,6 +219,44 @@ export class LifecycleSchedulerService implements OnModuleInit, OnModuleDestroy 
             if (dispatched) alertsSentCount++;
           }
         }
+
+        // =========================================================================
+        // 4. EXTERNAL PAID CA RENEWAL & BILLING WEBHOOK TRIGGER (PHASE 5)
+        // If an expiring certificate belongs to a Paid CA (DigiCert, Sectigo, etc.),
+        // trigger an external billing top-up webhook event and operational audit entry.
+        // =========================================================================
+        const paidCaExpiringRes = await client.query(`
+          SELECT c.id, c.tenant_id, c.domain, c.issuer, c.not_after, ca.provider as ca_provider, t.name as tenant_name
+          FROM certificates c
+          JOIN tenants t ON c.tenant_id = t.id
+          LEFT JOIN ca_integrations ca ON c.ca_integration_id = ca.id
+          WHERE c.status != 'REVOKED'
+            AND (ca.provider IN ('DIGICERT', 'SECTIGO', 'GLOBALSIGN', 'THE_SSL_STORE') OR c.issuer ILIKE '%DigiCert%' OR c.issuer ILIKE '%Sectigo%')
+            AND c.not_after <= NOW() + INTERVAL '14 days';
+        `);
+
+        for (const paidCert of paidCaExpiringRes.rows) {
+          this.logger.log(
+            `[Paid CA Watchdog] Dispatched external billing top-up webhook for ${paidCert.domain} (${paidCert.ca_provider || paidCert.issuer}) - Tenant: ${paidCert.tenant_name}`,
+          );
+          await client.query(
+            `INSERT INTO audit_logs (
+              tenant_id, actor_type, actor_id, actor_email, action,
+              resource_type, resource_id, metadata, created_at
+            ) VALUES ($1, 'SYSTEM', 'clm-billing-webhook', 'billing-bot@clm.platform', 'COMMAND_DISPATCHED', 'CERTIFICATE', $2, $3, NOW());`,
+            [
+              paidCert.tenant_id,
+              paidCert.id,
+              JSON.stringify({
+                event: 'EXTERNAL_CA_BILLING_TOPUP_TRIGGERED',
+                domain: paidCert.domain,
+                provider: paidCert.ca_provider || paidCert.issuer,
+                expiryDate: paidCert.not_after,
+                action: 'Automatic balance top-up requested from Super-Admin SSL pool',
+              }),
+            ],
+          );
+        }
       });
     } catch (err: any) {
       this.logger.error(`Error executing lifecycle evaluation: ${err.message}`, err.stack);

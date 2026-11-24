@@ -24,6 +24,8 @@ export enum AuditAction {
   // Gateway actions
   GATEWAY_ENROLLED = 'GATEWAY_ENROLLED',
   GATEWAY_HEARTBEAT = 'GATEWAY_HEARTBEAT',
+  GATEWAY_UPGRADED = 'GATEWAY_UPGRADED',
+  GATEWAY_VERSION_PUBLISHED = 'GATEWAY_VERSION_PUBLISHED',
   GATEWAY_DECOMMISSIONED = 'GATEWAY_DECOMMISSIONED',
   COMMAND_DISPATCHED = 'COMMAND_DISPATCHED',
   COMMAND_EXECUTED = 'COMMAND_EXECUTED',
@@ -40,9 +42,15 @@ export enum AuditAction {
   CA_INTEGRATION_DELETED = 'CA_INTEGRATION_DELETED',
 }
 
+export enum AuditCategory {
+  OPERATIONAL = 'OPERATIONAL',
+  REGULATORY_LEGAL = 'REGULATORY_LEGAL',
+}
+
 export interface AuditLog {
   id: string;
   tenantId: string;
+  category?: AuditCategory;
   actorType: AuditActorType;
   actorId: string;
   actorEmail?: string | null;

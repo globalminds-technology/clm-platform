@@ -147,3 +147,15 @@ export interface CertificateFilterParams {
   expiringWithinDays?: number;
   gatewayId?: string;
 }
+
+export interface ZeroTrustAuditResponse {
+  zeroTrustCompliant: boolean;
+  totalManagedCertificates: number;
+  privateKeysInControlPlane: number;
+  privateKeyStorageEngine: string;
+  storageEnforcement: string;
+  csrGenerationModel: string;
+  auditPassed: boolean;
+  verifiedAt: string;
+  guarantees: string[];
+}

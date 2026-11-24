@@ -1,0 +1,187 @@
+{
+  "id": "clm-realm",
+  "realm": "clm-realm",
+  "displayName": "CLM Zero-Trust Control Plane",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 3600,
+  "ssoSessionIdleTimeout": 86400,
+  "ssoSessionMaxLifespan": 604800,
+  "roles": {
+    "realm": [
+      {
+        "name": "SUPER_ADMIN",
+        "description": "Platform Infrastructure & Tech Ops administrator"
+      },
+      {
+        "name": "SAAS_OPERATOR",
+        "description": "Platform Business, Billing & Governance manager"
+      },
+      {
+        "name": "TENANT_ADMIN",
+        "description": "Tenant Customer administrator"
+      },
+      {
+        "name": "SECURITY_LEAD",
+        "description": "Customer Security & Compliance lead"
+      },
+      {
+        "name": "DEVOPS_ENGINEER",
+        "description": "Customer Infrastructure & DevOps engineer"
+      },
+      {
+        "name": "GATEWAY_OPERATOR",
+        "description": "Edge Gateway local operator"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "clm-super-admin",
+      "name": "Super Admin Tech Ops Portal",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "rootUrl": "http://localhost:3002",
+      "baseUrl": "http://localhost:3002",
+      "redirectUris": [
+        "http://localhost:3002/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3002",
+        "+"
+      ]
+    },
+    {
+      "clientId": "clm-saas-controller",
+      "name": "SaaS Controller Business Portal",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "rootUrl": "http://localhost:3001",
+      "baseUrl": "http://localhost:3001",
+      "redirectUris": [
+        "http://localhost:3001/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3001",
+        "+"
+      ]
+    },
+    {
+      "clientId": "clm-tenant-portal",
+      "name": "Tenant Customer Portal",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "rootUrl": "http://localhost:3000",
+      "baseUrl": "http://localhost:3000",
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "+"
+      ]
+    },
+    {
+      "clientId": "clm-gateway-portal",
+      "name": "Edge Gateway Local Portal (:8080)",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "rootUrl": "http://localhost:8080",
+      "baseUrl": "http://localhost:8080",
+      "redirectUris": [
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8080",
+        "+"
+      ]
+    },
+    {
+      "clientId": "clm-backend",
+      "name": "CLM Control Plane Backend",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "clm-backend-keycloak-secret-key-32b",
+      "protocol": "openid-connect",
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "superadmin@clm.platform",
+      "email": "superadmin@clm.platform",
+      "firstName": "Super",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin@123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPER_ADMIN"
+      ]
+    },
+    {
+      "username": "business@clm.platform",
+      "email": "business@clm.platform",
+      "firstName": "SaaS",
+      "lastName": "Controller",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Business@123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SAAS_OPERATOR"
+      ]
+    },
+    {
+      "username": "admin@acme.com",
+      "email": "admin@acme.com",
+      "firstName": "Acme",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "attributes": {
+        "tenantId": ["00000000-0000-0000-0000-000000000001"]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Acme@123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "TENANT_ADMIN"
+      ]
+    }
+  ]
+}

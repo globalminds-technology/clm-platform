@@ -9,6 +9,10 @@ export function useGateways() {
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [enrollToken, setEnrollToken] = useState<string>('');
   const [isSimulatingHandshake, setIsSimulatingHandshake] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedGatewayForCerts, setSelectedGatewayForCerts] = useState<Gateway | null>(null);
+  const [gatewayCerts, setGatewayCerts] = useState<any[]>([]);
+  const [isLoadingCerts, setIsLoadingCerts] = useState(false);
 
   const fetchGateways = useCallback(async () => {
     setIsLoading(true);
@@ -21,6 +25,46 @@ export function useGateways() {
       setIsLoading(false);
     }
   }, []);
+
+  const handleDeleteGateway = async (id: string, name: string) => {
+    setIsDeleting(true);
+    try {
+      await api.gateways.delete(id);
+      setGateways(prev => prev.filter(g => g.id !== id));
+      toast.success('Gateway Deleted', `Removed ${name} from your managed gateways.`);
+    } catch (err: any) {
+      toast.error('Delete Failed', err.message || 'Could not delete gateway.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleDeleteOfflineGateways = async () => {
+    setIsDeleting(true);
+    try {
+      const res = await api.gateways.deleteOffline();
+      toast.success('Cleaned Up', `Successfully removed ${res.deletedCount} offline gateway(s).`);
+      await fetchGateways();
+    } catch (err: any) {
+      toast.error('Cleanup Failed', err.message || 'Could not clean up offline gateways.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const loadGatewayCerts = async (gw: Gateway) => {
+    setSelectedGatewayForCerts(gw);
+    setIsLoadingCerts(true);
+    setGatewayCerts([]);
+    try {
+      const certs = await api.gateways.getCertificates(gw.id);
+      setGatewayCerts(Array.isArray(certs) ? certs : []);
+    } catch (err: any) {
+      toast.error('Certificates Load Error', err.message || 'Could not load certificates for gateway.');
+    } finally {
+      setIsLoadingCerts(false);
+    }
+  };
 
   const handleOpenEnrollModal = async () => {
     setShowEnrollModal(true);
@@ -74,12 +118,20 @@ export function useGateways() {
     gateways,
     setGateways,
     isLoading,
+    isDeleting,
     showEnrollModal,
     setShowEnrollModal,
     enrollToken,
     isSimulatingHandshake,
+    selectedGatewayForCerts,
+    setSelectedGatewayForCerts,
+    gatewayCerts,
+    isLoadingCerts,
     fetchGateways,
     handleOpenEnrollModal,
     handleSimulateHandshake,
+    handleDeleteGateway,
+    handleDeleteOfflineGateways,
+    loadGatewayCerts,
   };
 }

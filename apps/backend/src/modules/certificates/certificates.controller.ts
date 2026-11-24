@@ -12,7 +12,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { Role, type Certificate, type CertificateFilterParams, type LiveTlsProbeResult } from '@clm/shared-types';
+import { Role, type Certificate, type CertificateFilterParams, type LiveTlsProbeResult, type ZeroTrustAuditResponse } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
@@ -179,6 +179,14 @@ export class CertificatesController {
     @CurrentUser() user?: any,
   ): Promise<Certificate> {
     return this.certificatesService.updateBinding(tenantId, id, body, user);
+  }
+
+  @Get('zero-trust-audit')
+  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR)
+  @ApiOperation({ summary: 'Audit Zero-Trust compliance verifying 0 private keys reside in SaaS Control Plane' })
+  @ApiResponse({ status: 200, description: 'Zero-Trust compliance audit certificate' })
+  async getZeroTrustAudit(@CurrentTenant() tenantId: string): Promise<ZeroTrustAuditResponse> {
+    return this.certificatesService.getZeroTrustAudit(tenantId);
   }
 
   @Delete(':id')

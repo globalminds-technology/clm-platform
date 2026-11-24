@@ -1,6 +1,19 @@
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { Role, AuditActorType, AuditAction, type Gateway, type EnrollmentTokenResponse } from '@clm/shared-types';
+import {
+  Role,
+  AuditActorType,
+  AuditAction,
+  type Gateway,
+  type EnrollmentTokenResponse,
+  type DirectCloudGatewayProvisionRequest,
+  type DirectCloudGatewayProvisionResponse,
+  type GatewayStackStatusResponse,
+  type GatewayVersionRelease,
+  type PublishGatewayReleaseRequest,
+  type TriggerGatewayUpgradeRequest,
+  type TriggerGatewayUpgradeResponse,
+} from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
@@ -34,8 +47,8 @@ export class GatewaysController {
   @ApiResponse({ status: 200, description: 'Gateway details returned' })
   @ApiResponse({ status: 404, description: 'Gateway not found' })
   async findOne(
-  @CurrentTenant() tenantId: string,
-  @Param('id') id: string,
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
   ): Promise<Gateway> {
     return this.gatewaysService.findById(tenantId, id);
   }
@@ -87,5 +100,174 @@ export class GatewaysController {
     });
 
     return report;
+  }
+
+  @Delete('cleanup/offline')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Clean up all offline/unused gateways' })
+  @ApiResponse({ status: 200, description: 'Offline gateways deleted' })
+  async deleteOffline(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser() user: any,
+  ) {
+    const res = await this.gatewaysService.deleteOffline(tenantId);
+    if (res.deletedCount > 0) {
+      await this.auditLogsService.log(tenantId, {
+        actorType: AuditActorType.USER,
+        actorId: user?.id || 'system',
+        actorEmail: user?.email,
+        action: AuditAction.GATEWAY_DECOMMISSIONED,
+        resourceType: 'GATEWAY',
+        resourceId: 'bulk_cleanup',
+        metadata: { deletedCount: res.deletedCount },
+      });
+    }
+    return res;
+  }
+
+  @Delete(':id')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Delete a gateway daemon registration' })
+  @ApiResponse({ status: 200, description: 'Gateway deleted' })
+  async delete(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    const res = await this.gatewaysService.delete(tenantId, id);
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_DECOMMISSIONED,
+      resourceType: 'GATEWAY',
+      resourceId: id,
+      metadata: { deleted: true },
+    });
+    return res;
+  }
+
+  @Get(':id/certificates')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR, Role.READ_ONLY)
+  @ApiOperation({ summary: 'List certificates managed or discovered by this gateway' })
+  @ApiResponse({ status: 200, description: 'List of certificates returned' })
+  async getCertificates(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.gatewaysService.findCertificates(tenantId, id);
+  }
+
+  @Post('provision-cloud')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Automated direct cloud gateway deployment into customer VPC (CloudFormation)' })
+  @ApiResponse({ status: 201, description: 'CloudFormation stack deployment initiated' })
+  async provisionCloud(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: DirectCloudGatewayProvisionRequest,
+    @CurrentUser() user: any,
+  ): Promise<DirectCloudGatewayProvisionResponse> {
+    const res = await this.gatewaysService.provisionCloudGateway(tenantId, dto);
+
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_ENROLLED,
+      resourceType: 'GATEWAY',
+      resourceId: res.gatewayId,
+      metadata: {
+        mode: 'AUTOMATED_CLOUDFORMATION',
+        stackId: res.stackId,
+        vpcId: dto.vpcId,
+        region: dto.region,
+      },
+    });
+
+    return res;
+  }
+
+  @Get(':id/stack-status')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR, Role.READ_ONLY)
+  @ApiOperation({ summary: 'Get CloudFormation stack events and heartbeat activation status' })
+  @ApiResponse({ status: 200, description: 'Stack events and activation status returned' })
+  async getStackStatus(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ): Promise<GatewayStackStatusResponse> {
+    return this.gatewaysService.getStackStatus(tenantId, id);
+  }
+
+  @Get('releases')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.SAAS_OPERATOR,
+    Role.TENANT_ADMIN,
+    Role.SECURITY_LEAD,
+    Role.DEVOPS_ENGINEER,
+    Role.AUDITOR,
+    Role.READ_ONLY,
+  )
+  @ApiOperation({ summary: 'List all published gateway daemon versions' })
+  @ApiResponse({ status: 200, description: 'List of gateway releases returned' })
+  async listReleases(): Promise<GatewayVersionRelease[]> {
+    return this.gatewaysService.listReleases();
+  }
+
+  @Post('releases')
+  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @ApiOperation({ summary: 'Publish a new gateway daemon release version' })
+  @ApiResponse({ status: 201, description: 'Release published' })
+  async publishRelease(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: PublishGatewayReleaseRequest,
+    @CurrentUser() user: any,
+  ): Promise<GatewayVersionRelease> {
+    const release = this.gatewaysService.publishRelease(dto);
+
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_VERSION_PUBLISHED,
+      resourceType: 'GATEWAY_RELEASE',
+      resourceId: release.id,
+      metadata: {
+        version: release.version,
+        channel: release.channel,
+        cvePatches: release.cvePatches,
+        pqcEnabled: release.pqcEnabled,
+      },
+    });
+
+    return release;
+  }
+
+  @Post(':id/upgrade')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Trigger rolling upgrade of a gateway daemon to a target version' })
+  @ApiResponse({ status: 200, description: 'Upgrade command dispatched' })
+  async triggerUpgrade(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() dto: TriggerGatewayUpgradeRequest,
+    @CurrentUser() user: any,
+  ): Promise<TriggerGatewayUpgradeResponse> {
+    const res = await this.gatewaysService.triggerUpgrade(tenantId, id, dto.targetVersion);
+
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_UPGRADED,
+      resourceType: 'GATEWAY',
+      resourceId: id,
+      metadata: {
+        targetVersion: dto.targetVersion,
+        commandId: res.commandId,
+      },
+    });
+
+    return res;
   }
 }

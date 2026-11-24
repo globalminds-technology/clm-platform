@@ -16,6 +16,13 @@ export enum Permission {
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   [Role.SUPER_ADMIN]: Object.values(Permission),
+  [Role.SAAS_OPERATOR]: [
+    Permission.CERTIFICATE_READ,
+    Permission.GATEWAY_READ,
+    Permission.TENANT_MANAGE,
+    Permission.USER_MANAGE,
+    Permission.AUDIT_READ,
+  ],
   [Role.TENANT_ADMIN]: [
     Permission.CERTIFICATE_READ,
     Permission.CERTIFICATE_REQUEST,
@@ -45,6 +52,11 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     Permission.GATEWAY_ENROLL,
     Permission.GATEWAY_MANAGE,
     Permission.AUDIT_READ,
+  ],
+  [Role.GATEWAY_OPERATOR]: [
+    Permission.CERTIFICATE_READ,
+    Permission.CERTIFICATE_DEPLOY,
+    Permission.GATEWAY_READ,
   ],
   [Role.AUDITOR]: [Permission.CERTIFICATE_READ, Permission.GATEWAY_READ, Permission.AUDIT_READ],
   [Role.READ_ONLY]: [Permission.CERTIFICATE_READ, Permission.GATEWAY_READ],
