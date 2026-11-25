@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../utils/cn';
 
@@ -30,31 +31,36 @@ export const Modal: React.FC<ModalProps> = ({
     xl: 'max-w-xl',
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
+  const modalContent = (
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
       <div
         className={cn(
-          'w-full bg-white rounded-[28px] border border-slate-100 shadow-[0_20px_50px_rgba(15,23,42,0.12)] p-6 space-y-5 transform transition-all',
+          'w-full max-h-[90vh] flex flex-col bg-white rounded-[28px] border border-slate-100 shadow-[0_20px_50px_rgba(15,23,42,0.12)] p-6 space-y-4 transform transition-all overflow-hidden',
           maxWidthClasses[maxWidth],
           className,
         )}
       >
-        <div className="flex items-start justify-between pb-3 border-b border-slate-100">
+        <div className="flex items-start justify-between pb-3 border-b border-slate-100 shrink-0">
           <div>
             <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">{title}</h3>
             {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
           </div>
           <button
             onClick={onClose}
-            className="h-8 w-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors"
+            className="h-8 w-8 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div>{children}</div>
+        <div className="overflow-y-auto pr-1">{children}</div>
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };
 

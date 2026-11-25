@@ -42,7 +42,7 @@ export class AuthController {
   @Public()
   @Post('register-tenant')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Self-serve tenant signup with PENDING_APPROVAL gating' })
+  @ApiOperation({ summary: 'Self-serve tenant signup with immediate ACTIVE workspace access' })
   @ApiResponse({ status: 201, description: 'Organization created and authenticated' })
   async registerTenant(
     @Body() dto: RegisterTenantRequest,

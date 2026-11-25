@@ -1,5 +1,14 @@
 import { Injectable, NotFoundException, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
+import {
+  CloudFormationClient,
+  CreateStackCommand,
+  DescribeStacksCommand,
+  DescribeStackEventsCommand,
+} from '@aws-sdk/client-cloudformation';
 import {
   GatewayStatus,
   DeployTargetType,
@@ -248,7 +257,64 @@ export class GatewaysService {
     };
   }
 
-  private stackEventsMap = new Map<string, StackEvent[]>();
+  /**
+   * Load the CloudFormation YAML template from the infra directory.
+   */
+  private loadCloudFormationTemplate(): string {
+    const candidatePaths = [
+      path.resolve(__dirname, '../../../../infra/cloudformation/clm-satellite-gateway.yaml'),
+      path.resolve(process.cwd(), 'infra/cloudformation/clm-satellite-gateway.yaml'),
+      path.resolve(process.cwd(), '../../infra/cloudformation/clm-satellite-gateway.yaml'),
+      path.resolve(__dirname, '../../../infra/cloudformation/clm-satellite-gateway.yaml'),
+    ];
+    for (const p of candidatePaths) {
+      if (fs.existsSync(p)) {
+        return fs.readFileSync(p, 'utf8');
+      }
+    }
+    throw new BadRequestException(
+      'CloudFormation template (infra/cloudformation/clm-satellite-gateway.yaml) not found on backend host.',
+    );
+  }
+
+  /**
+   * Assume the customer's cross-account IAM Role using AWS STS and return a scoped CloudFormationClient.
+   */
+  private async getScopedCloudFormationClient(
+    awsRoleArn: string,
+    region: string,
+  ): Promise<CloudFormationClient> {
+    const stsClient = new STSClient({ region });
+    let creds;
+    try {
+      const assumeRes = await stsClient.send(
+        new AssumeRoleCommand({
+          RoleArn: awsRoleArn,
+          RoleSessionName: `clm-provisioner-${Date.now()}`,
+          DurationSeconds: 900,
+        }),
+      );
+      creds = assumeRes.Credentials;
+    } catch (err: any) {
+      this.logger.error(`AWS STS AssumeRole failed for ${awsRoleArn}: ${err.message}`);
+      throw new BadRequestException(
+        `AWS AssumeRole failed for '${awsRoleArn}': ${err.message}. Check your backend AWS credentials and the role's Trust Policy.`,
+      );
+    }
+
+    if (!creds?.AccessKeyId || !creds?.SecretAccessKey || !creds?.SessionToken) {
+      throw new BadRequestException(`AWS STS returned incomplete temporary credentials for '${awsRoleArn}'.`);
+    }
+
+    return new CloudFormationClient({
+      region,
+      credentials: {
+        accessKeyId: creds.AccessKeyId,
+        secretAccessKey: creds.SecretAccessKey,
+        sessionToken: creds.SessionToken,
+      },
+    });
+  }
 
   async provisionCloudGateway(
     tenantId: string,
@@ -260,10 +326,15 @@ export class GatewaysService {
 
     const region = dto.region || 'us-east-1';
     const instanceType = dto.instanceType || 't3.medium';
+    const gatewayName = dto.gatewayName?.trim() || `clm-vpc-gw-${Date.now().toString(36)}`;
+    const templateBody = this.loadCloudFormationTemplate();
 
-    // 1. Create Gateway registration and enrollment token
+    // 1. Assume the customer's Cross-Account IAM Role BEFORE creating any DB record
+    const cfnClient = await this.getScopedCloudFormationClient(dto.awsRoleArn, region);
+
+    // 2. Create Gateway registration and single-use enrollment token
     const enrollRes = await this.createEnrollmentToken(tenantId, {
-      name: dto.gatewayName,
+      name: gatewayName,
       targetTypesSupported: [DeployTargetType.AWS_ACM, DeployTargetType.NGINX],
       labels: {
         ...dto.labels,
@@ -278,85 +349,108 @@ export class GatewaysService {
     });
 
     const gatewayId = enrollRes.gatewayId;
-    const stackName = `clm-gw-${dto.gatewayName.toLowerCase().replace(/[^a-z0-9-]/g, '-')}-${gatewayId.slice(0, 6)}`;
-    const stackId = `arn:aws:cloudformation:${region}:${dto.awsAccountId}:stack/${stackName}/${crypto.randomUUID()}`;
+    const stackName = `clm-gw-${gatewayName.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 24)}-${gatewayId.slice(0, 6)}`;
+    const controlPlaneUrl = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
 
-    // 2. Initialize Stack Events
-    const now = new Date().toISOString();
-    const initialEvents: StackEvent[] = [
-      {
-        timestamp: now,
-        resource: 'AWS::CloudFormation::Stack',
+    // 3. Launch real AWS CloudFormation Stack in customer VPC
+    try {
+      const createRes = await cfnClient.send(
+        new CreateStackCommand({
+          StackName: stackName,
+          TemplateBody: templateBody,
+          Capabilities: ['CAPABILITY_NAMED_IAM'],
+          Parameters: [
+            { ParameterKey: 'VpcId', ParameterValue: dto.vpcId },
+            { ParameterKey: 'SubnetId', ParameterValue: dto.subnetId },
+            { ParameterKey: 'EnrollmentToken', ParameterValue: enrollRes.token },
+            { ParameterKey: 'ControlPlaneUrl', ParameterValue: controlPlaneUrl },
+            { ParameterKey: 'InstanceType', ParameterValue: instanceType },
+          ],
+          Tags: [
+            { Key: 'ManagedBy', Value: 'CLM-Platform' },
+            { Key: 'GatewayId', Value: gatewayId },
+            { Key: 'TenantId', Value: tenantId },
+          ],
+        }),
+      );
+
+      const stackId = createRes.StackId || `arn:aws:cloudformation:${region}:${dto.awsAccountId}:stack/${stackName}`;
+      await this.gatewaysRepository.updateLabels(tenantId, gatewayId, {
+        cloudFormationStackId: stackId,
+        stackName,
+      });
+
+      this.logger.log(
+        `[AWS CloudFormation] Initiated real stack ${stackName} (${stackId}) for Gateway ${gatewayId} in VPC ${dto.vpcId}`,
+      );
+
+      return {
+        gatewayId,
+        stackId,
+        stackName,
         status: 'CREATE_IN_PROGRESS',
-        reason: 'User Initiated Direct In-Console Cloud Provisioning',
-      },
-      {
-        timestamp: new Date(Date.now() + 1000).toISOString(),
-        resource: 'AWS::IAM::Role',
-        status: 'CREATE_COMPLETE',
-        reason: 'Cross-Account IAM Role assumed: ' + dto.awsRoleArn,
-      },
-      {
-        timestamp: new Date(Date.now() + 2000).toISOString(),
-        resource: 'AWS::EC2::SecurityGroup',
-        status: 'CREATE_COMPLETE',
-        reason: 'Outbound HTTPS 443 egress group configured in ' + dto.vpcId,
-      },
-      {
-        timestamp: new Date(Date.now() + 3000).toISOString(),
-        resource: 'AWS::EC2::Instance',
-        status: 'CREATE_IN_PROGRESS',
-        reason: `Launching ${instanceType} in Subnet ${dto.subnetId} with UserData bootstrap`,
-      },
-    ];
-
-    this.stackEventsMap.set(gatewayId, initialEvents);
-
-    this.logger.log(
-      `[Cloud Provisioning] Created CloudFormation stack ${stackName} (${stackId}) for Gateway ${gatewayId} in VPC ${dto.vpcId}`,
-    );
-
-    return {
-      gatewayId,
-      stackId,
-      stackName,
-      status: 'CREATE_IN_PROGRESS',
-      message: `Direct CloudFormation deployment initiated into customer VPC ${dto.vpcId} (${region}). Satellite daemon launching.`,
-      estimatedReadyTime: '60-90 seconds',
-    };
+        message: `AWS CloudFormation stack '${stackName}' initiated in VPC ${dto.vpcId} (${region}).`,
+        estimatedReadyTime: '60-120 seconds',
+      };
+    } catch (err: any) {
+      // Roll back the gateway DB record so no orphan OFFLINE gateway remains if CloudFormation rejects the call
+      await this.gatewaysRepository.delete(tenantId, gatewayId).catch(() => {});
+      this.logger.error(`AWS CloudFormation CreateStack failed: ${err.message}`);
+      throw new BadRequestException(`AWS CloudFormation deployment failed: ${err.message}`);
+    }
   }
 
   async getStackStatus(tenantId: string, gatewayId: string): Promise<GatewayStackStatusResponse> {
     const gw = await this.findById(tenantId, gatewayId);
     const isOnline = gw.status === GatewayStatus.ONLINE;
-    const existingEvents = this.stackEventsMap.get(gatewayId) || [];
-
-    if (isOnline && !existingEvents.some(e => e.resource === 'CLM::Gateway::Daemon')) {
-      existingEvents.push({
-        timestamp: gw.lastHeartbeatAt || new Date().toISOString(),
-        resource: 'CLM::Gateway::Daemon',
-        status: 'CREATE_COMPLETE',
-        reason: `Initial outbound heartbeat received from ${gw.ipAddress} (${gw.hostname}). Zero-Trust tunnel online.`,
-      });
-      existingEvents.push({
-        timestamp: new Date().toISOString(),
-        resource: 'AWS::CloudFormation::Stack',
-        status: 'CREATE_COMPLETE',
-        reason: 'Stack deployment successfully completed.',
-      });
-      this.stackEventsMap.set(gatewayId, existingEvents);
-    }
-
     const labels = (gw.labels as any) || {};
-    const stackId = labels.cloudFormationStackId || `arn:aws:cloudformation:${labels.region || 'us-east-1'}:${labels.awsAccountId || '123456789012'}:stack/clm-gw-${gatewayId.slice(0, 6)}`;
+    const stackId = labels.cloudFormationStackId || labels.stackName || '';
+    const region = labels.region || 'us-east-1';
+    const awsRoleArn = labels.awsRoleArn;
+
+    let mappedStatus: GatewayStackStatusResponse['status'] = isOnline ? 'CREATE_COMPLETE' : 'CREATE_IN_PROGRESS';
+    let events: StackEvent[] = [];
+
+    if (awsRoleArn && stackId) {
+      try {
+        const cfnClient = await this.getScopedCloudFormationClient(awsRoleArn, region);
+        const [stacksRes, eventsRes] = await Promise.all([
+          cfnClient.send(new DescribeStacksCommand({ StackName: stackId })),
+          cfnClient.send(new DescribeStackEventsCommand({ StackName: stackId })),
+        ]);
+
+        const awsStatus = stacksRes.Stacks?.[0]?.StackStatus || 'CREATE_IN_PROGRESS';
+        if (awsStatus === 'CREATE_COMPLETE') {
+          mappedStatus = 'CREATE_COMPLETE';
+        } else if (awsStatus.includes('ROLLBACK_IN_PROGRESS')) {
+          mappedStatus = 'ROLLBACK_IN_PROGRESS';
+        } else if (awsStatus.includes('FAILED') || awsStatus.includes('ROLLBACK_COMPLETE')) {
+          mappedStatus = 'FAILED';
+        } else {
+          mappedStatus = 'CREATE_IN_PROGRESS';
+        }
+
+        events = (eventsRes.StackEvents || [])
+          .slice(0, 20)
+          .reverse()
+          .map(evt => ({
+            timestamp: evt.Timestamp ? evt.Timestamp.toISOString() : new Date().toISOString(),
+            resource: evt.LogicalResourceId || evt.ResourceType || 'AWS::CloudFormation',
+            status: evt.ResourceStatus || 'UNKNOWN',
+            reason: evt.ResourceStatusReason || evt.ResourceType,
+          }));
+      } catch (err: any) {
+        this.logger.warn(`Could not describe CloudFormation stack ${stackId}: ${err.message}`);
+      }
+    }
 
     return {
       gatewayId,
       stackId,
-      status: isOnline ? 'CREATE_COMPLETE' : 'CREATE_IN_PROGRESS',
+      status: mappedStatus,
       heartbeatReceived: isOnline,
-      ipAddress: gw.ipAddress || (isOnline ? '10.0.12.84' : undefined),
-      events: existingEvents,
+      ipAddress: gw.ipAddress && gw.ipAddress !== '0.0.0.0' ? gw.ipAddress : undefined,
+      events,
     };
   }
 

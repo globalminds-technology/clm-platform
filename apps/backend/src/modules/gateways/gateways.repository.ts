@@ -72,6 +72,18 @@ export class GatewaysRepository {
     });
   }
 
+  async updateLabels(tenantId: string, gatewayId: string, labelsPatch: Record<string, any>): Promise<void> {
+    await this.tenantContextService.withTenantContext(tenantId, async client => {
+      await client.query(
+        `UPDATE gateways
+         SET labels = COALESCE(labels, '{}'::jsonb) || $1::jsonb,
+             updated_at = NOW()
+         WHERE id = $2 AND tenant_id = $3;`,
+        [JSON.stringify(labelsPatch), gatewayId, tenantId],
+      );
+    });
+  }
+
   async saveEnrollmentToken(tenantId: string, gatewayId: string, tokenHash: string, expiresAt: Date): Promise<void> {
     await this.tenantContextService.withTenantContext(tenantId, async client => {
       await client.query(

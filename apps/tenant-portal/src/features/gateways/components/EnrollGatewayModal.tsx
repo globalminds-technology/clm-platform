@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Cloud,
-  Download,
   Zap,
   CheckCircle2,
   Clock,
@@ -14,7 +13,7 @@ import { type DirectCloudGatewayProvisionResponse, type StackEvent } from '@clm/
 interface EnrollGatewayModalProps {
   isOpen: boolean;
   onClose: () => void;
-  enrollToken: string;
+  enrollToken?: string;
   onSimulateHandshake?: () => Promise<void>;
   isSimulatingHandshake?: boolean;
 }
@@ -22,27 +21,46 @@ interface EnrollGatewayModalProps {
 export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   isOpen,
   onClose,
-  enrollToken,
-  onSimulateHandshake,
-  isSimulatingHandshake,
+  enrollToken: initialEnrollToken,
 }) => {
-  const [enrollTab, setEnrollTab] = useState<'auto-cloud' | 'cloudformation' | 'userdata' | 'docker'>('auto-cloud');
+  const [enrollTab, setEnrollTab] = useState<'auto-cloud' | 'on-prem'>('auto-cloud');
   const [copiedToken, setCopiedToken] = useState(false);
+  const [localToken, setLocalToken] = useState(initialEnrollToken || '');
+  const [isGeneratingToken, setIsGeneratingToken] = useState(false);
 
-  // Auto Cloud Provisioning Form State
-  const [gatewayName, setGatewayName] = useState('prod-vpc-gateway-01');
+  // Auto Cloud Provisioning Form State (Clean defaults with helpful placeholders)
+  const [gatewayName, setGatewayName] = useState('');
   const [region, setRegion] = useState('us-east-1');
-  const [awsAccountId, setAwsAccountId] = useState('984123847120');
-  const [awsRoleArn, setAwsRoleArn] = useState('arn:aws:iam::984123847120:role/CLM-CrossAccount-Provisioner');
-  const [vpcId, setVpcId] = useState('vpc-0a82b9914c1d');
-  const [subnetId, setSubnetId] = useState('subnet-0129bc7882af');
+  const [awsAccountId, setAwsAccountId] = useState('');
+  const [awsRoleArn, setAwsRoleArn] = useState('');
+  const [vpcId, setVpcId] = useState('');
+  const [subnetId, setSubnetId] = useState('');
   const [instanceType, setInstanceType] = useState('t3.medium');
 
   // Deployment In-Progress State
   const [isDeploying, setIsDeploying] = useState(false);
   const [deploymentResult, setDeploymentResult] = useState<DirectCloudGatewayProvisionResponse | null>(null);
   const [stackEvents, setStackEvents] = useState<StackEvent[]>([]);
+  const [stackStatus, setStackStatus] = useState<'CREATE_IN_PROGRESS' | 'CREATE_COMPLETE' | 'ROLLBACK_IN_PROGRESS' | 'FAILED'>('CREATE_IN_PROGRESS');
   const [isStackComplete, setIsStackComplete] = useState(false);
+
+  // Lazy token generator for On-Premises tab only when requested
+  const handleGenerateOnPremToken = async () => {
+    if (localToken) return;
+    setIsGeneratingToken(true);
+    try {
+      const res = await api.gateways.enroll({
+        name: gatewayName.trim() || `on-prem-gateway-${Math.random().toString(16).substring(2, 6)}`,
+        targetTypesSupported: ['AWS_ACM' as any, 'NGINX' as any],
+      });
+      setLocalToken(res.token);
+      toast.success('Enrollment Token Generated', 'Ready for on-premises installation.');
+    } catch (err: any) {
+      toast.error('Token Generation Failed', err.message || 'Could not generate token');
+    } finally {
+      setIsGeneratingToken(false);
+    }
+  };
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -51,21 +69,56 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
     setTimeout(() => setCopiedToken(false), 2000);
   };
 
+  const extractAwsResourceId = (value: string, prefix: 'vpc-' | 'subnet-'): string => {
+    const trimmed = value.trim();
+    const match = trimmed.match(new RegExp(`(${prefix}[a-zA-Z0-9]+)`));
+    return match?.[1] ?? trimmed;
+  };
+
   const handleStartCloudProvisioning = async () => {
-    if (!awsAccountId || !awsRoleArn || !vpcId || !subnetId) {
-      toast.error('Missing Required Parameters', 'Please provide AWS Account, Role ARN, VPC ID, and Subnet ID.');
+    const cleanAccountId = awsAccountId.trim();
+    const cleanRoleArn = awsRoleArn.trim();
+    const cleanVpcId = extractAwsResourceId(vpcId, 'vpc-');
+    const cleanSubnetId = extractAwsResourceId(subnetId, 'subnet-');
+
+    const missing: string[] = [];
+    if (!cleanAccountId) missing.push('AWS Account ID');
+    if (!cleanRoleArn) missing.push('IAM Role ARN');
+    if (!cleanVpcId) missing.push('VPC ID');
+    if (!cleanSubnetId) missing.push('Subnet ID');
+
+    if (missing.length > 0) {
+      toast.error('Missing Required Parameters', `Please fill in: ${missing.join(', ')}.`);
+      return;
+    }
+
+    if (!cleanRoleArn.startsWith('arn:aws:iam::') || !cleanRoleArn.includes(':role/')) {
+      toast.error(
+        'Invalid IAM Role ARN',
+        'IAM Cross-Account Role ARN must look like arn:aws:iam::123456789012:role/RoleName.',
+      );
+      return;
+    }
+
+    if (!cleanVpcId.startsWith('vpc-')) {
+      toast.error('Invalid VPC ID', 'Customer VPC ID must start with vpc-...');
+      return;
+    }
+
+    if (!cleanSubnetId.startsWith('subnet-')) {
+      toast.error('Invalid Subnet ID', 'Subnet ID must start with subnet-...');
       return;
     }
 
     setIsDeploying(true);
     try {
       const res = await api.gateways.provisionCloud({
-        gatewayName,
+        gatewayName: gatewayName.trim() || 'aws-vpc-gateway-01',
         region,
-        awsAccountId,
-        awsRoleArn,
-        vpcId,
-        subnetId,
+        awsAccountId: cleanAccountId,
+        awsRoleArn: cleanRoleArn,
+        vpcId: cleanVpcId,
+        subnetId: cleanSubnetId,
         instanceType,
       });
 
@@ -84,25 +137,21 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
     try {
       const statusRes = await api.gateways.getStackStatus(gatewayId);
       setStackEvents(statusRes.events || []);
+      setStackStatus(statusRes.status);
 
-      if (statusRes.status === 'CREATE_COMPLETE' || statusRes.heartbeatReceived) {
+      if (statusRes.heartbeatReceived) {
         setIsStackComplete(true);
         setIsDeploying(false);
-        toast.success('Gateway Activated!', 'Satellite daemon successfully heartbeated and is now ONLINE.');
+        toast.success('Gateway Activated!', 'EC2 satellite daemon successfully heartbeated and is now ONLINE.');
+      } else if (statusRes.status === 'FAILED') {
+        setIsDeploying(false);
+        toast.error('CloudFormation Stack Failed', 'Stack creation failed or rolled back in AWS. Check event logs below.');
       } else {
-        // Poll again in 3 seconds
-        setTimeout(() => pollStackStatus(gatewayId), 3000);
+        // Poll AWS CloudFormation & heartbeat status every 4 seconds
+        setTimeout(() => pollStackStatus(gatewayId), 4000);
       }
     } catch {
       setIsDeploying(false);
-    }
-  };
-
-  const handleTriggerFirstBeacon = async () => {
-    if (onSimulateHandshake) {
-      await onSimulateHandshake();
-      setIsStackComplete(true);
-      toast.success('First Beacon Received', 'Satellite daemon handshake completed. Gateway status updated to ONLINE.');
     }
   };
 
@@ -115,39 +164,29 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
       maxWidth="xl"
     >
       <div className="space-y-4">
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs - Clean 2 Options */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
           <button
             type="button"
             onClick={() => setEnrollTab('auto-cloud')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${enrollTab === 'auto-cloud' ? 'pill-tab-active bg-blue-600 text-white shadow-sm' : 'pill-tab-inactive'
-              }`}
+            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              enrollTab === 'auto-cloud'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/60'
+            }`}
           >
-            🚀 Auto-Deploy to VPC (In-Console)
+            🚀 AWS VPC Auto-Deploy (In-Console)
           </button>
           <button
             type="button"
-            onClick={() => setEnrollTab('cloudformation')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${enrollTab === 'cloudformation' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
+            onClick={() => setEnrollTab('on-prem')}
+            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              enrollTab === 'on-prem'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/60'
+            }`}
           >
-            ☁️ Manual AWS Stack
-          </button>
-          <button
-            type="button"
-            onClick={() => setEnrollTab('userdata')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${enrollTab === 'userdata' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-            ⚡ EC2 User Data
-          </button>
-          <button
-            type="button"
-            onClick={() => setEnrollTab('docker')}
-            className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${enrollTab === 'docker' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-            🐳 Docker / ECS
+            🏢 On-Premises / VM / Docker
           </button>
         </div>
 
@@ -179,6 +218,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 type="text"
                                 value={gatewayName}
                                 onChange={(e) => setGatewayName(e.target.value)}
+                                placeholder="e.g. prod-vpc-gateway-01"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />
                             </div>
@@ -195,6 +235,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 <option value="eu-west-1">eu-west-1 (Ireland)</option>
                                 <option value="eu-central-1">eu-central-1 (Frankfurt)</option>
                                 <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
+                                <option value="ap-south-1">ap-south-1 (Mumbai)</option>
                               </select>
                             </div>
 
@@ -204,7 +245,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 type="text"
                                 value={awsAccountId}
                                 onChange={(e) => setAwsAccountId(e.target.value)}
-                                placeholder="12-digit AWS Account"
+                                placeholder="e.g. 123456789012"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />
                             </div>
@@ -215,7 +256,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 type="text"
                                 value={awsRoleArn}
                                 onChange={(e) => setAwsRoleArn(e.target.value)}
-                                placeholder="arn:aws:iam::...:role/..."
+                                placeholder="arn:aws:iam::123456789012:role/CLM-CrossAccount-Provisioner"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />
                             </div>
@@ -225,19 +266,19 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                               <input
                                 type="text"
                                 value={vpcId}
-                                onChange={(e) => setVpcId(e.target.value)}
-                                placeholder="vpc-..."
+                                onChange={(e) => setVpcId(extractAwsResourceId(e.target.value, 'vpc-'))}
+                                placeholder="vpc-0123456789abcdef0"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />
                             </div>
 
                             <div>
-                              <label className="text-[11px] font-bold text-slate-700">Private Subnet ID</label>
+                              <label className="text-[11px] font-bold text-slate-700">Subnet ID (Public or Private w/ NAT)</label>
                               <input
                                 type="text"
                                 value={subnetId}
-                                onChange={(e) => setSubnetId(e.target.value)}
-                                placeholder="subnet-..."
+                                onChange={(e) => setSubnetId(extractAwsResourceId(e.target.value, 'subnet-'))}
+                                placeholder="subnet-0123456789abcdef0"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />
                             </div>
@@ -249,7 +290,9 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 onChange={(e) => setInstanceType(e.target.value)}
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                               >
-                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM)</option>
+                                <option value="t3.micro">t3.micro (2 vCPU, 1 GiB RAM — Free Tier)</option>
+                                <option value="t3.small">t3.small (2 vCPU, 2 GiB RAM)</option>
+                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM — Recommended)</option>
                                 <option value="t3.large">t3.large (2 vCPU, 8 GiB RAM)</option>
                                 <option value="c6i.large">c6i.large (Compute Optimized)</option>
                               </select>
@@ -261,10 +304,10 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 type="button"
                                 onClick={handleStartCloudProvisioning}
                                 disabled={isDeploying}
-                                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-md shadow-blue-500/20 transition-all cursor-pointer disabled:opacity-50"
+                                className="primary-gradient-btn px-5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 shadow-md shadow-blue-500/20 transition-all cursor-pointer disabled:opacity-50"
                               >
-                                {isDeploying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4 text-amber-300" />}
-                                <span>Deploy Gateway Directly into VPC</span>
+                                {isDeploying ? <Loader2 className="h-4 w-4 animate-spin text-white" /> : <Zap className="h-4 w-4 text-amber-300" />}
+                                <span className="text-white">Deploy Gateway Directly into VPC</span>
                               </button>
                             </div>
                           </div>
@@ -278,6 +321,15 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                   {isStackComplete ? (
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                       CREATE_COMPLETE &bull; ONLINE
+                                    </span>
+                                  ) : stackStatus === 'CREATE_COMPLETE' ? (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      CREATE_COMPLETE &bull; BOOTING
+                                    </span>
+                                  ) : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS' ? (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                      {stackStatus}
                                     </span>
                                   ) : (
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
@@ -306,15 +358,15 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                     <div className="flex justify-center mb-1 text-emerald-600"><CheckCircle2 className="h-4 w-4" /></div>
                                     <div className="font-extrabold text-[11px] text-emerald-900">2. Security Group</div>
                                   </div>
-                                  <div className={`p-2.5 rounded-xl border ${isStackComplete ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-blue-50 border-blue-200 text-blue-900'}`}>
+                                  <div className={`p-2.5 rounded-xl border ${isStackComplete || stackStatus === 'CREATE_COMPLETE' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-blue-50 border-blue-200 text-blue-900'}`}>
                                     <div className="flex justify-center mb-1">
-                                      {isStackComplete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Loader2 className="h-4 w-4 animate-spin text-blue-600" />}
+                                      {isStackComplete || stackStatus === 'CREATE_COMPLETE' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Loader2 className="h-4 w-4 animate-spin text-blue-600" />}
                                     </div>
                                     <div className="font-extrabold text-[11px]">3. EC2 Instance</div>
                                   </div>
-                                  <div className={`p-2.5 rounded-xl border ${isStackComplete ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                  <div className={`p-2.5 rounded-xl border ${isStackComplete ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : stackStatus === 'CREATE_COMPLETE' ? 'bg-blue-50 border-blue-200 text-blue-900' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
                                     <div className="flex justify-center mb-1">
-                                      {isStackComplete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Clock className="h-4 w-4" />}
+                                      {isStackComplete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : stackStatus === 'CREATE_COMPLETE' ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> : <Clock className="h-4 w-4" />}
                                     </div>
                                     <div className="font-extrabold text-[11px]">4. Beacon Online</div>
                                   </div>
@@ -342,29 +394,32 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                     </div>
                                   </div>
 
-                                  {/* Handshake Simulator / Final Action */}
+                                  {/* Live AWS Stack & Heartbeat Status Footer */}
                                   <div className="flex justify-between items-center pt-2">
-                                    {!isStackComplete ? (
-                                      <button
-                                        type="button"
-                                        onClick={handleTriggerFirstBeacon}
-                                        disabled={isSimulatingHandshake}
-                                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-                                      >
-                                        {isSimulatingHandshake ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5 text-amber-600" />}
-                                        <span>Simulate Initial Heartbeat Beacon Handshake</span>
-                                      </button>
-                                    ) : (
+                                    {isStackComplete ? (
                                       <div className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
                                         <CheckCircle2 className="h-4 w-4" />
-                                        <span>Zero-Trust Gateway Online & Ready for Deployment!</span>
+                                        <span>Zero-Trust Gateway Online &amp; Ready for Deployment!</span>
+                                      </div>
+                                    ) : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS' ? (
+                                      <div className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                                        <span>AWS Stack {stackStatus} — inspect event reasons above.</span>
+                                      </div>
+                                    ) : (
+                                      <div className="text-xs font-semibold text-blue-700 flex items-center gap-2">
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>
+                                          {stackStatus === 'CREATE_COMPLETE'
+                                            ? 'EC2 launched — waiting for satellite daemon heartbeat...'
+                                            : 'Provisioning CloudFormation stack in AWS...'}
+                                        </span>
                                       </div>
                                     )}
 
                                     <button
                                       type="button"
                                       onClick={onClose}
-                                      className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800"
+                                      className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
                                     >
                                       Done
                                     </button>
@@ -374,75 +429,93 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                             </div>
         )}
 
-                              {/* Tab 2: Manual CloudFormation Stack Download */}
-                              {enrollTab === 'cloudformation' && (
-                                <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-4">
-                                  <h4 className="text-xs font-bold text-slate-800">Manual AWS CloudFormation Template</h4>
-                                  <p className="text-xs text-slate-600">
-                                    Download the CloudFormation template YAML if your organization requires approval through an internal CI/CD or Terraform pipeline.
-                                  </p>
-                                  <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-2">
-                                    <div className="text-[11px] font-bold text-slate-700">Bootstrap Token:</div>
-                                    <div className="flex items-center justify-between p-2 bg-slate-50 border border-slate-200 rounded-lg font-mono text-[11px]">
-                                      <span className="truncate pr-2">{enrollToken}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => copyToClipboard(enrollToken)}
-                                        className="px-2.5 py-1 rounded bg-slate-800 text-white text-[10px] font-bold"
-                                      >
-                                        {copiedToken ? 'Copied' : 'Copy'}
-                                      </button>
-                                    </div>
-                                  </div>
-                                  <a
-                                    href={`${API_BASE_URL}/ingress/gateway/cloudformation.yaml`}
-                                    download="clm-satellite-gateway.yaml"
-                                    className="py-2 px-3 rounded-xl text-xs font-bold bg-white border border-slate-300 hover:bg-slate-50 inline-flex items-center gap-2"
-                                  >
-                                    <Download className="h-4 w-4 text-blue-600" />
-                                    <span>Download Template (.yaml)</span>
-                                  </a>
-                                </div>
-                              )}
+        {/* Tab 2: On-Premises / VM / Docker Deployment */}
+        {enrollTab === 'on-prem' && (
+          <div className="space-y-4">
+            <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-4">
+              <div>
+                <h4 className="text-xs font-bold text-slate-800">1-Line Automated Linux VM Installation</h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Run this command on your on-premises Ubuntu, Debian, or RHEL server. Private keys stay locked in local keystore.
+                </p>
+              </div>
 
-                              {/* Tab 3: User Data */}
-                              {enrollTab === 'userdata' && (
-                                      <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-3">
-                                        <h4 className="text-xs font-bold text-slate-800">Linux EC2 User Data / Shell Script</h4>
-                                        <div className="p-3 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px]">
-                                          <pre className="whitespace-pre-wrap break-all">
-                                            {`#!/bin/bash
-curl -sSL ${API_BASE_URL}/ingress/gateway/install.sh | bash -s -- --token ${enrollToken || 'TOKEN'} --control-plane ${API_BASE_URL}`}
-                                          </pre>
-                                        </div>
-                                      </div>
-        )}
+              {!localToken ? (
+                <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/60 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">Ready to install on local VM / Datacenter?</div>
+                    <div className="text-[11px] text-slate-500">Generate a unique 24-hour bootstrap token for this gateway.</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateOnPremToken}
+                    disabled={isGeneratingToken}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isGeneratingToken ? 'Generating...' : 'Generate Install Command'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="relative group">
+                    <div className="p-3.5 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
+                      <pre className="whitespace-pre-wrap break-all">
+                        {`curl -sSL ${API_BASE_URL}/ingress/gateway/install.sh | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                      </pre>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(
+                          `curl -sSL ${API_BASE_URL}/ingress/gateway/install.sh | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
+                        )
+                      }
+                      className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                    >
+                      {copiedToken ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
 
-                                      {/* Tab 4: Docker */}
-                                      {enrollTab === 'docker' && (
-                                              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-3">
-                                                <h4 className="text-xs font-bold text-slate-800">Docker Container</h4>
-                                                <div className="p-3 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px]">
-                                                  <pre className="whitespace-pre-wrap break-all">
-                                                    {`docker run -d --restart=always --name clm-satellite-gateway \\
+                  <div className="pt-2 border-t border-slate-200">
+                    <h4 className="text-xs font-bold text-slate-800 mb-1">Docker Container Alternative</h4>
+                    <div className="relative group">
+                      <div className="p-3.5 rounded-xl bg-slate-900 text-blue-300 font-mono text-[11px] overflow-x-auto">
+                        <pre className="whitespace-pre-wrap break-all">
+                          {`docker run -d --restart=always --name clm-satellite-gateway \\
   -e CLM_CONTROL_PLANE_URL="${API_BASE_URL}" \\
-  -e CLM_ENROLLMENT_TOKEN="${enrollToken || 'TOKEN'}" \\
+  -e CLM_ENROLLMENT_TOKEN="${localToken}" \\
   node:20-alpine sh -c "wget -qO- ${API_BASE_URL}/ingress/gateway/runner.js > /runner.js && node /runner.js"`}
-                                                  </pre>
-                                                </div>
-                                              </div>
+                        </pre>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(
+                            `docker run -d --restart=always --name clm-satellite-gateway \\\n  -e CLM_CONTROL_PLANE_URL="${API_BASE_URL}" \\\n  -e CLM_ENROLLMENT_TOKEN="${localToken}" \\\n  node:20-alpine sh -c "wget -qO- ${API_BASE_URL}/ingress/gateway/runner.js > /runner.js && node /runner.js"`
+                          )
+                        }
+                        className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                      >
+                        {copiedToken ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         )}
 
-                                              <div className="flex justify-end pt-2 border-t border-slate-100">
-                                                <button
-                                                  type="button"
-                                                  onClick={onClose}
-                                                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                                                >
-                                                  Close
-                                                </button>
-                                              </div>
-                                          </div>
-                                        </Modal>
-                                      );
+        <div className="flex justify-end pt-2 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
 };

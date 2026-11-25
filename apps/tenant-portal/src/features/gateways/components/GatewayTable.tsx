@@ -6,13 +6,11 @@ import {
   Search,
   Plus,
   Lock,
-  ExternalLink,
-  Loader2,
-  Zap,
+  Eye,
 } from 'lucide-react';
 import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
-import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
-import { api } from '../../../config/api';
+import { StatusBadge, ConfirmDialog } from '@clm/ui';
+import { GatewayDetailsModal } from './GatewayDetailsModal';
 
 interface GatewayTableProps {
   gateways: Gateway[];
@@ -36,41 +34,8 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
+  const [selectedGatewayForDetails, setSelectedGatewayForDetails] = useState<Gateway | null>(null);
   const [showCleanOfflineConfirm, setShowCleanOfflineConfirm] = useState(false);
-  const [jumpingGatewayId, setJumpingGatewayId] = useState<string | null>(null);
-  const [upgradingGatewayId, setUpgradingGatewayId] = useState<string | null>(null);
-
-  const handleUpgradeGateway = async (gw: Gateway) => {
-    setUpgradingGatewayId(gw.id);
-    try {
-      const res = await api.gateways.triggerUpgrade(gw.id, '1.2.0');
-      toast.success('Rolling Upgrade Dispatched', res.message || `Upgrading ${gw.name} to Enterprise v1.2.0`);
-      gw.version = '1.2.0';
-    } catch (err: any) {
-      toast.error('Upgrade Failed', err.message || 'Could not dispatch upgrade command');
-    } finally {
-      setUpgradingGatewayId(null);
-    }
-  };
-
-  const handleSsoJump = async (gw: Gateway) => {
-    setJumpingGatewayId(gw.id);
-    try {
-      const res = await api.auth.createGatewayJumpToken({
-        gatewayId: gw.id,
-        gatewayHost: gw.ipAddress || 'localhost',
-        gatewayPort: 8080,
-      });
-      toast.success('Keycloak SSO Jump Initiated', `Opening Edge Gateway Console (:8080) for ${gw.name}`);
-      window.open(res.jumpUrl, '_blank');
-    } catch {
-      const fallbackUrl = `http://localhost:8080/auth/sso?token=demo-sso-jump-token&gatewayId=${gw.id}`;
-      toast.info('Opening Gateway Console', `Connecting to Edge Gateway Portal at ${fallbackUrl}`);
-      window.open(fallbackUrl, '_blank');
-    } finally {
-      setJumpingGatewayId(null);
-    }
-  };
 
   const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
 
@@ -256,10 +221,10 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       {/* Network Info */}
                       <td className="py-3.5 px-4">
                         <div className="font-mono text-slate-700 text-[11px] font-semibold">
-                          {gw.ipAddress}
+                          {gw.ipAddress && gw.ipAddress !== '0.0.0.0' ? gw.ipAddress : 'Pending'}
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          v{gw.version || '1.0.0'}
+                          {gw.version && gw.version !== 'unknown' ? `v${gw.version}` : 'Pending'}
                         </div>
                       </td>
 
@@ -311,48 +276,18 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          {gw.version !== '1.2.0' && (
-                            <button
-                              type="button"
-                              onClick={() => handleUpgradeGateway(gw)}
-                              disabled={upgradingGatewayId === gw.id}
-                              className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              title="Trigger rolling upgrade to Enterprise v1.2.0"
-                            >
-                              {upgradingGatewayId === gw.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700" />
-                              ) : (
-                                <Zap className="h-3.5 w-3.5 text-amber-700" />
-                              )}
-                              <span>Upgrade v1.2.0</span>
-                            </button>
-                          )}
                           <button
                             type="button"
-                            onClick={() => handleSsoJump(gw)}
-                            disabled={jumpingGatewayId === gw.id}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-all flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-50"
-                            title="1-Click Keycloak SSO Jump into Gateway Local Console (:8080)"
+                            onClick={() => setSelectedGatewayForDetails(gw)}
+                            className="p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            title="View Gateway Details, Releases & Actions"
                           >
-                            {jumpingGatewayId === gw.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                            ) : (
-                              <ExternalLink className="h-3.5 w-3.5 text-indigo-600" />
-                            )}
-                            <span>SSO Jump (:8080)</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onViewCertificates(gw)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                            title="View certificate details"
-                          >
-                            View Certs
+                            <Eye className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setGatewayToDelete(gw)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                             title={`Delete ${gw.name}`}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -367,6 +302,15 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Gateway Details & Release Inspector Modal */}
+      <GatewayDetailsModal
+        gateway={selectedGatewayForDetails}
+        isOpen={!!selectedGatewayForDetails}
+        onClose={() => setSelectedGatewayForDetails(null)}
+        onViewCertificates={onViewCertificates}
+        onDeleteGateway={(gw) => setGatewayToDelete(gw)}
+      />
 
       {/* Delete Single Gateway Confirmation Dialog */}
       <ConfirmDialog

@@ -7,7 +7,6 @@ export function useGateways() {
   const [gateways, setGateways] = useState<Gateway[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
-  const [enrollToken, setEnrollToken] = useState<string>('');
   const [isSimulatingHandshake, setIsSimulatingHandshake] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedGatewayForCerts, setSelectedGatewayForCerts] = useState<Gateway | null>(null);
@@ -66,24 +65,12 @@ export function useGateways() {
     }
   };
 
-  const handleOpenEnrollModal = async () => {
+  const handleOpenEnrollModal = () => {
     setShowEnrollModal(true);
-    try {
-      const res = await api.gateways.enroll({
-        name: `gateway-satellite-${Math.random().toString(16).substring(2, 6)}`,
-        targetTypesSupported: [DeployTargetType.AWS_ACM, DeployTargetType.NGINX],
-      });
-      setEnrollToken(res.token);
-      toast.info('Gateway Token Ready', 'Generated single-use 24h enrollment token from database.');
-    } catch (err: any) {
-      const msg = err.message || 'Database error: Could not enroll gateway';
-      setEnrollToken('');
-      toast.error('Enrollment Failed', msg);
-    }
   };
 
-  const handleSimulateHandshake = async () => {
-    if (!enrollToken) return;
+  const handleSimulateHandshake = async (token?: string) => {
+    if (!token) return;
     setIsSimulatingHandshake(true);
     try {
       const backendUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
@@ -92,7 +79,7 @@ export function useGateways() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          token: enrollToken,
+          token,
           hostname: 'gw-satellite-vpc-01.internal',
           ipAddress: '10.0.1.42',
           version: '1.4.2',
@@ -121,7 +108,6 @@ export function useGateways() {
     isDeleting,
     showEnrollModal,
     setShowEnrollModal,
-    enrollToken,
     isSimulatingHandshake,
     selectedGatewayForCerts,
     setSelectedGatewayForCerts,

@@ -102,7 +102,7 @@ export class TenantsRepository {
         orgMetadata,
       };
 
-      // 1. Insert Tenant with PENDING_APPROVAL status and user-submitted orgMetadata in settings
+      // 1. Insert Tenant with ACTIVE status immediately (no admin approval delay required)
       const tenantRes = await client.query(
         `INSERT INTO tenants (
           name, slug, status, tier, max_certificates, max_gateways, settings
@@ -111,7 +111,7 @@ export class TenantsRepository {
         [
           dto.organizationName,
           dto.slug,
-          TenantStatus.PENDING_APPROVAL,
+          TenantStatus.ACTIVE,
           SubscriptionTier.COMMUNITY,
           50,
           2,

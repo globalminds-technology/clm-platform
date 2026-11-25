@@ -11,6 +11,7 @@ export interface TopHeaderProps {
   searchPlaceholder?: string;
   unreadNotifications?: boolean;
   userInitials?: string;
+  showProfileMenu?: boolean;
   actionButton?: React.ReactNode;
   className?: string;
 }
@@ -24,20 +25,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   searchPlaceholder = 'Search...',
   unreadNotifications = false,
   userInitials = 'AD',
+  showProfileMenu = false,
   actionButton,
   className,
 }) => {
   return (
-    <header className={cn('h-16 flex items-center justify-between mb-4 pr-3 shrink-0', className)}>
-      <div className="flex items-center gap-3">
+    <header className={cn('min-h-16 py-1 flex flex-wrap items-center justify-between gap-3 mb-4 pr-3 shrink-0', className)}>
+      <div className="flex items-center gap-3 min-w-0">
         {icon && (
-          <div className="h-10 w-10 rounded-2xl bg-white border border-slate-100 flex items-center justify-center text-blue-600 shadow-xs">
+          <div className="h-10 w-10 rounded-2xl bg-white border border-slate-100 flex items-center justify-center text-blue-600 shadow-xs shrink-0">
             {icon}
           </div>
         )}
-        <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-[#0F172A]">{title}</h2>
-          {subtitle && <p className="text-xs text-slate-500 font-medium">{subtitle}</p>}
+        <div className="min-w-0">
+          <h2 className="text-xl font-extrabold tracking-tight text-[#0F172A] leading-tight">{title}</h2>
+          {subtitle && <p className="text-xs text-slate-500 font-medium leading-snug">{subtitle}</p>}
         </div>
       </div>
 
@@ -50,7 +52,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               placeholder={searchPlaceholder}
               value={searchValue}
               onChange={e => onSearchChange(e.target.value)}
-              className="w-72 pl-9 pr-4 py-2 bg-white rounded-full text-xs border border-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs"
+              className="w-56 xl:w-72 pl-9 pr-4 py-2 bg-white rounded-full text-xs border border-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs"
             />
           </div>
         )}
@@ -65,12 +67,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </button>
 
-        <div className="flex items-center gap-2 pl-1 pr-2 py-1 bg-white rounded-full border border-slate-100 shadow-xs cursor-pointer">
-          <div className="h-7 w-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
-            {userInitials}
+        {showProfileMenu && (
+          <div className="flex items-center gap-2 pl-1 pr-2 py-1 bg-white rounded-full border border-slate-100 shadow-xs cursor-pointer">
+            <div className="h-7 w-7 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center">
+              {userInitials}
+            </div>
+            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
           </div>
-          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-        </div>
+        )}
 
         {actionButton}
       </div>
