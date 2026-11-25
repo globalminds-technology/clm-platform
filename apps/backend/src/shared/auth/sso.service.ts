@@ -64,10 +64,23 @@ export class SsoService {
       expiresIn: `${expiresInSeconds}s`,
     });
 
-    const host = dto.gatewayHost || 'localhost';
-    const port = dto.gatewayPort || 8080;
-    const protocol = host.includes('localhost') || host.includes('127.0.0.1') ? 'http' : 'https';
-    const jumpUrl = `${protocol}://${host}:${port}/auth/sso?token=${encodeURIComponent(jumpToken)}`;
+    const configuredPortalUrl = this.configService.get<string>('GATEWAY_PORTAL_URL');
+    let baseUrl: string;
+    if (configuredPortalUrl) {
+      baseUrl = configuredPortalUrl.replace(/\/+$/, '');
+    } else {
+      const host = dto.gatewayHost || 'localhost';
+      const port = dto.gatewayPort || 8080;
+      const isPrivateOrLocal =
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '0.0.0.0' ||
+        host.startsWith('10.') ||
+        host.startsWith('192.168.') ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+      baseUrl = isPrivateOrLocal ? `http://localhost:${port}` : `https://${host}:${port}`;
+    }
+    const jumpUrl = `${baseUrl}/auth/sso?token=${encodeURIComponent(jumpToken)}`;
 
     this.logger.log(
       `Generated 1-click Gateway SSO Jump Token for user ${user.email} -> Gateway ${dto.gatewayId}`,
@@ -109,7 +122,11 @@ export class SsoService {
         throw new UnauthorizedException('Token was not issued for this gateway');
       }
 
-      // Generate edge console session token (valid 8 hours)
+      // Generate edge console session token (valid 8 hours) signed with JWT_SECRET so backend guards accept it
+      const jwtSecret = this.configService.get<string>(
+        'JWT_SECRET',
+        'clm-super-secure-jwt-secret-key-change-in-production-32bytes!',
+      );
       const sessionToken = this.jwtService.sign(
         {
           sub: decoded.sub,
@@ -120,7 +137,7 @@ export class SsoService {
           scope: 'GATEWAY_EDGE_CONSOLE',
         },
         {
-          secret: ssoSecret,
+          secret: jwtSecret,
           expiresIn: '8h',
         },
       );

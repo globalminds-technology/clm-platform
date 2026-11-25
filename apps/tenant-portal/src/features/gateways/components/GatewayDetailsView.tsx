@@ -59,8 +59,9 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const isInProgress =
     !isOnline &&
     !isFailed &&
-    isAwsCloudFormation &&
-    (stackStatus === 'CREATE_IN_PROGRESS' || stackStatus === 'CREATE_COMPLETE' || isWithinBootstrapWindow);
+    (isAwsCloudFormation
+      ? stackStatus === 'CREATE_IN_PROGRESS' || stackStatus === 'CREATE_COMPLETE' || isWithinBootstrapWindow
+      : isWithinBootstrapWindow);
 
   const loadStackStatus = useCallback(async (silent = false) => {
     if (!isAwsCloudFormation) return;
@@ -129,12 +130,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
         gatewayHost: gateway.ipAddress || 'localhost',
         gatewayPort: 8080,
       });
-      toast.success('Keycloak SSO Jump Initiated', `Opening Edge Gateway Console (:8080) for ${gateway.name}`);
+      toast.success('SSO Jump Initiated', `Opening Edge Gateway Console for ${gateway.name}`);
       window.open(res.jumpUrl, '_blank');
-    } catch {
-      const fallbackUrl = `http://localhost:8080/auth/sso?token=demo-sso-jump-token&gatewayId=${gateway.id}`;
-      toast.info('Opening Gateway Console', `Connecting to Edge Gateway Portal at ${fallbackUrl}`);
-      window.open(fallbackUrl, '_blank');
+    } catch (err: any) {
+      toast.error('SSO Jump Failed', err.message || 'Could not generate SSO jump token');
     } finally {
       setIsJumpingSso(false);
     }
@@ -210,6 +209,28 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Live Manual / On-Prem / Client-EC2 Connection Tracker */}
+      {!isAwsCloudFormation && !isOnline && isWithinBootstrapWindow && (
+        <div className="bg-white rounded-[28px] soft-card p-6 flex items-center justify-between gap-4 border border-blue-100">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Loader2 className="h-4 w-4 animate-spin" />
+            </div>
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-900">
+                Waiting for Satellite Agent Connection...
+              </h4>
+              <p className="text-xs text-slate-500">
+                Run the bootstrap script on your EC2 / Linux server. Auto-checking for heartbeat every 4 seconds.
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+            IN PROGRESS
+          </span>
+        </div>
+      )}
 
       {/* Live AWS Provisioning Stepper (visible while provisioning / waiting for first beacon) */}
       {isAwsCloudFormation && !isOnline && (

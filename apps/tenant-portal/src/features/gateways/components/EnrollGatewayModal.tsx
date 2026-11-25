@@ -25,9 +25,10 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   enrollToken: initialEnrollToken,
   onDeploymentInitiated,
 }) => {
-  const [enrollTab, setEnrollTab] = useState<'auto-cloud' | 'on-prem'>('auto-cloud');
+  const [enrollTab, setEnrollTab] = useState<'auto-cloud' | 'existing-ec2' | 'on-prem'>('auto-cloud');
   const [copiedToken, setCopiedToken] = useState(false);
   const [localToken, setLocalToken] = useState(initialEnrollToken || '');
+  const [generatedGatewayId, setGeneratedGatewayId] = useState<string | null>(null);
   const [isGeneratingToken, setIsGeneratingToken] = useState(false);
 
   // Auto Cloud Provisioning Form State (Clean defaults with helpful placeholders)
@@ -56,7 +57,8 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
         targetTypesSupported: ['AWS_ACM' as any, 'NGINX' as any],
       });
       setLocalToken(res.token);
-      toast.success('Enrollment Token Generated', 'Ready for on-premises installation.');
+      setGeneratedGatewayId(res.gatewayId);
+      toast.success('Enrollment Token Generated', 'Ready for installation.');
     } catch (err: any) {
       toast.error('Token Generation Failed', err.message || 'Could not generate token');
     } finally {
@@ -170,29 +172,40 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
       maxWidth="xl"
     >
       <div className="space-y-4">
-        {/* Navigation Tabs - Clean 2 Options */}
+        {/* Navigation Tabs */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
           <button
             type="button"
             onClick={() => setEnrollTab('auto-cloud')}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               enrollTab === 'auto-cloud'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/60'
             }`}
           >
-            🚀 AWS VPC Auto-Deploy (In-Console)
+            🚀 AWS VPC Auto-Deploy
+          </button>
+          <button
+            type="button"
+            onClick={() => setEnrollTab('existing-ec2')}
+            className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              enrollTab === 'existing-ec2'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/60'
+            }`}
+          >
+            ☁️ Existing AWS EC2
           </button>
           <button
             type="button"
             onClick={() => setEnrollTab('on-prem')}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`flex-1 py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               enrollTab === 'on-prem'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/60'
             }`}
           >
-            🏢 On-Premises / VM / Docker
+            🏢 On-Premises / Docker
           </button>
         </div>
 
@@ -435,7 +448,117 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                             </div>
         )}
 
-        {/* Tab 2: On-Premises / VM / Docker Deployment */}
+        {/* Tab 2: Existing AWS EC2 (Client-Managed Infrastructure) */}
+        {enrollTab === 'existing-ec2' && (
+          <div className="space-y-4">
+            <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-4">
+              <div>
+                <h4 className="text-xs font-bold text-slate-800">
+                  Client-Managed AWS EC2 Installation (No Cross-Account Role Needed)
+                </h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Already created your own EC2, Security Group, and IAM Instance Role? Generate a bootstrap script to install the Satellite Gateway directly onto your EC2.
+                </p>
+              </div>
+
+              {!localToken ? (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700">Gateway Name (Optional)</label>
+                    <input
+                      type="text"
+                      value={gatewayName}
+                      onChange={(e) => setGatewayName(e.target.value)}
+                      placeholder="e.g. aws-existing-ec2-01"
+                      className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/60 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">Generate EC2 Bootstrap Script</div>
+                      <div className="text-[11px] text-slate-500">
+                        Creates a 24-hour single-use token for your EC2 User Data or SSM Session.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleGenerateOnPremToken}
+                      disabled={isGeneratingToken}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {isGeneratingToken ? 'Generating...' : 'Generate Script'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-700 mb-1">
+                      Option A: Run via AWS EC2 SSH / SSM Session Manager
+                    </div>
+                    <div className="relative group">
+                      <div className="p-3.5 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
+                        <pre className="whitespace-pre-wrap break-all">
+                          {`curl -fsSL ${API_BASE_URL}/ingress/gateway/install.sh | sudo bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                        </pre>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(
+                            `curl -fsSL ${API_BASE_URL}/ingress/gateway/install.sh | sudo bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
+                          )
+                        }
+                        className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                      >
+                        {copiedToken ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200">
+                    <div className="text-[11px] font-bold text-slate-700 mb-1">
+                      Option B: Paste into EC2 Launch Template → Advanced → User Data
+                    </div>
+                    <div className="relative group">
+                      <div className="p-3.5 rounded-xl bg-slate-900 text-blue-300 font-mono text-[11px] overflow-x-auto">
+                        <pre className="whitespace-pre-wrap break-all">
+                          {`#!/bin/bash\nset -e\ncurl -fsSL --retry 5 --retry-delay 10 "${API_BASE_URL}/ingress/gateway/install.sh" | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                        </pre>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(
+                            `#!/bin/bash\nset -e\ncurl -fsSL --retry 5 --retry-delay 10 "${API_BASE_URL}/ingress/gateway/install.sh" | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
+                          )
+                        }
+                        className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                      >
+                        {copiedToken ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {generatedGatewayId && onDeploymentInitiated && (
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onDeploymentInitiated(generatedGatewayId)}
+                        className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+                      >
+                        <Zap className="h-3.5 w-3.5 text-amber-300" />
+                        <span className="text-white">Track Connection &rarr;</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: On-Premises / VM / Docker Deployment */}
         {enrollTab === 'on-prem' && (
           <div className="space-y-4">
             <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200 space-y-4">
@@ -512,7 +635,19 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
           </div>
         )}
 
-        <div className="flex justify-end pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+          {localToken && generatedGatewayId && onDeploymentInitiated && enrollTab === 'on-prem' ? (
+            <button
+              type="button"
+              onClick={() => onDeploymentInitiated(generatedGatewayId)}
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
+            >
+              <Zap className="h-3.5 w-3.5 text-amber-300" />
+              <span className="text-white">Track Connection &rarr;</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={onClose}
