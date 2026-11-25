@@ -196,7 +196,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
             ) : (
               <ExternalLink className="h-3.5 w-3.5" />
             )}
-            <span>SSO Jump (:8080)</span>
+            <span>Open Edge Console (SSO)</span>
           </button>
 
           <button
