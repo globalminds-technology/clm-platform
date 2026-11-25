@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog } from '@clm/ui';
-import { GatewayDetailsModal } from './GatewayDetailsModal';
 
 interface GatewayTableProps {
   gateways: Gateway[];
@@ -19,6 +18,7 @@ interface GatewayTableProps {
   onDeleteGateway: (id: string, name: string) => Promise<void>;
   onDeleteOfflineGateways: () => Promise<void>;
   onViewCertificates: (gateway: Gateway) => void;
+  onViewDetails: (gateway: Gateway) => void;
   isDeleting: boolean;
 }
 
@@ -29,12 +29,12 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
   onDeleteGateway,
   onDeleteOfflineGateways,
   onViewCertificates,
+  onViewDetails,
   isDeleting,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
-  const [selectedGatewayForDetails, setSelectedGatewayForDetails] = useState<Gateway | null>(null);
   const [showCleanOfflineConfirm, setShowCleanOfflineConfirm] = useState(false);
 
   const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
@@ -278,7 +278,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedGatewayForDetails(gw)}
+                            onClick={() => onViewDetails(gw)}
                             className="p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                             title="View Gateway Details, Releases & Actions"
                           >
@@ -302,15 +302,6 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
           </table>
         </div>
       </div>
-
-      {/* Gateway Details & Release Inspector Modal */}
-      <GatewayDetailsModal
-        gateway={selectedGatewayForDetails}
-        isOpen={!!selectedGatewayForDetails}
-        onClose={() => setSelectedGatewayForDetails(null)}
-        onViewCertificates={onViewCertificates}
-        onDeleteGateway={(gw) => setGatewayToDelete(gw)}
-      />
 
       {/* Delete Single Gateway Confirmation Dialog */}
       <ConfirmDialog

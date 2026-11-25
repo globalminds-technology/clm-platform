@@ -5,6 +5,7 @@ import { GatewayTable } from './GatewayTable';
 import { GatewayGrid } from './GatewayGrid';
 import { EnrollGatewayModal } from './EnrollGatewayModal';
 import { GatewayCertsModal } from './GatewayCertsModal';
+import { GatewayDetailsView } from './GatewayDetailsView';
 
 interface GatewaysViewProps {
   gateways: Gateway[];
@@ -46,7 +47,31 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
   onNavigateToCertificates,
 }) => {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [selectedGatewayForDetails, setSelectedGatewayForDetails] = useState<Gateway | null>(null);
   const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
+
+  if (selectedGatewayForDetails) {
+    const freshGateway =
+      gateways.find((g) => g.id === selectedGatewayForDetails.id) || selectedGatewayForDetails;
+    return (
+      <>
+        <GatewayDetailsView
+          gateway={freshGateway}
+          onBack={() => setSelectedGatewayForDetails(null)}
+          onViewCertificates={loadGatewayCerts}
+          onDeleteGateway={onDeleteGateway}
+        />
+        <GatewayCertsModal
+          gateway={selectedGatewayForCerts}
+          certificates={gatewayCerts}
+          isLoading={isLoadingCerts}
+          isOpen={!!selectedGatewayForCerts}
+          onClose={() => setSelectedGatewayForCerts(null)}
+          onNavigateToCertificates={onNavigateToCertificates}
+        />
+      </>
+    );
+  }
 
   return (
       <div className="space-y-6">
@@ -137,6 +162,7 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
               onDeleteGateway={onDeleteGateway}
               onDeleteOfflineGateways={onDeleteOfflineGateways}
               onViewCertificates={loadGatewayCerts}
+              onViewDetails={(gw) => setSelectedGatewayForDetails(gw)}
               isDeleting={isDeleting}
             />
           ) : (

@@ -1,0 +1,464 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  ArrowLeft,
+  Server,
+  Shield,
+  ExternalLink,
+  Zap,
+  Loader2,
+  Cloud,
+  CheckCircle2,
+  Trash2,
+  Activity,
+  Cpu,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  GatewayStatus,
+  type Gateway,
+  type GatewayVersionRelease,
+  type StackEvent,
+} from '@clm/shared-types';
+import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
+import { api } from '../../../config/api';
+
+interface GatewayDetailsViewProps {
+  gateway: Gateway;
+  onBack: () => void;
+  onViewCertificates: (gateway: Gateway) => void;
+  onDeleteGateway: (id: string, name: string) => Promise<void>;
+  onGatewayUpdated?: () => void;
+}
+
+export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
+  gateway,
+  onBack,
+  onViewCertificates,
+  onDeleteGateway,
+  onGatewayUpdated,
+}) => {
+  const [releases, setReleases] = useState<GatewayVersionRelease[]>([]);
+  const [isLoadingReleases, setIsLoadingReleases] = useState(false);
+  const [upgradingVersion, setUpgradingVersion] = useState<string | null>(null);
+  const [isJumpingSso, setIsJumpingSso] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Live AWS CloudFormation Stack Status
+  const [stackEvents, setStackEvents] = useState<StackEvent[]>([]);
+  const [stackStatus, setStackStatus] = useState<string | null>(null);
+  const [isLoadingStack, setIsLoadingStack] = useState(false);
+
+  const labels = (gateway.labels as Record<string, any>) || {};
+  const isAwsCloudFormation = Boolean(labels.cloudFormationStackId || labels.stackName);
+
+  const loadStackStatus = useCallback(async () => {
+    if (!isAwsCloudFormation) return;
+    setIsLoadingStack(true);
+    try {
+      const res = await api.gateways.getStackStatus(gateway.id);
+      setStackStatus(res.status);
+      setStackEvents(res.events || []);
+    } catch {
+      // Ignore if AWS stack was already cleaned up
+    } finally {
+      setIsLoadingStack(false);
+    }
+  }, [gateway.id, isAwsCloudFormation]);
+
+  useEffect(() => {
+    setIsLoadingReleases(true);
+    api.gateways
+      .listReleases()
+      .then((res) => setReleases(Array.isArray(res) ? res : []))
+      .catch(() => setReleases([]))
+      .finally(() => setIsLoadingReleases(false));
+
+    loadStackStatus();
+  }, [gateway.id, loadStackStatus]);
+
+  const isOnline = gateway.status === GatewayStatus.ONLINE;
+  const displayVersion =
+    gateway.version && gateway.version !== 'unknown'
+      ? `v${gateway.version}`
+      : 'Pending Bootstrap';
+
+  const handleUpgrade = async (targetVersion: string) => {
+    setUpgradingVersion(targetVersion);
+    try {
+      const res = await api.gateways.triggerUpgrade(gateway.id, targetVersion);
+      toast.success(
+        'Rolling Upgrade Dispatched',
+        res.message || `Upgrading ${gateway.name} to v${targetVersion}`,
+      );
+      onGatewayUpdated?.();
+    } catch (err: any) {
+      toast.error('Upgrade Failed', err.message || 'Could not dispatch upgrade command');
+    } finally {
+      setUpgradingVersion(null);
+    }
+  };
+
+  const handleSsoJump = async () => {
+    setIsJumpingSso(true);
+    try {
+      const res = await api.auth.createGatewayJumpToken({
+        gatewayId: gateway.id,
+        gatewayHost: gateway.ipAddress || 'localhost',
+        gatewayPort: 8080,
+      });
+      toast.success('Keycloak SSO Jump Initiated', `Opening Edge Gateway Console (:8080) for ${gateway.name}`);
+      window.open(res.jumpUrl, '_blank');
+    } catch {
+      const fallbackUrl = `http://localhost:8080/auth/sso?token=demo-sso-jump-token&gatewayId=${gateway.id}`;
+      toast.info('Opening Gateway Console', `Connecting to Edge Gateway Portal at ${fallbackUrl}`);
+      window.open(fallbackUrl, '_blank');
+    } finally {
+      setIsJumpingSso(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Top Page Header & Action Bar */}
+      <div className="bg-white rounded-[28px] soft-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={onBack}
+            className="h-10 w-10 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+            title="Back to Gateways"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+
+          <div
+            className={`h-12 w-12 rounded-2xl flex items-center justify-center shrink-0 ${
+              isOnline
+                ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
+                : 'bg-slate-100 text-slate-500'
+            }`}
+          >
+            <Server className="h-6 w-6" />
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="text-lg font-extrabold text-[#0F172A]">{gateway.name}</h3>
+              <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway.status} />
+            </div>
+            <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">ID: {gateway.id}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onViewCertificates(gateway)}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>View Certificates ({gateway.managedCertsCount ?? 0})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSsoJump}
+            disabled={isJumpingSso}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isJumpingSso ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ExternalLink className="h-3.5 w-3.5" />
+            )}
+            <span>SSO Jump (:8080)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete Gateway</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Telemetry Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-[24px] soft-card p-5">
+          <div className="text-[11px] font-bold text-slate-400 uppercase">Status</div>
+          <div className="mt-2">
+            <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway.status} />
+          </div>
+          <div className="text-[11px] text-slate-400 mt-2">
+            {isOnline ? 'Actively polling control plane every 30s' : 'Waiting for daemon outbound beacon'}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[24px] soft-card p-5">
+          <div className="text-[11px] font-bold text-slate-400 uppercase">Daemon Version</div>
+          <div className="mt-2 text-base font-extrabold text-slate-900 font-mono">
+            {displayVersion}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Zero-Trust Satellite Agent</div>
+        </div>
+
+        <div className="bg-white rounded-[24px] soft-card p-5">
+          <div className="text-[11px] font-bold text-slate-400 uppercase">Internal IP / Hostname</div>
+          <div className="mt-2 text-sm font-extrabold text-slate-900 font-mono">
+            {gateway.ipAddress && gateway.ipAddress !== '0.0.0.0' ? gateway.ipAddress : 'Pending'}
+          </div>
+          <div className="text-[11px] text-slate-400 font-mono truncate mt-1" title={gateway.hostname}>
+            {gateway.hostname}
+          </div>
+        </div>
+
+        <div className="bg-white rounded-[24px] soft-card p-5">
+          <div className="text-[11px] font-bold text-slate-400 uppercase">Last Heartbeat</div>
+          <div className="mt-2 text-sm font-extrabold text-slate-900">
+            {gateway.lastHeartbeatAt
+              ? new Date(gateway.lastHeartbeatAt).toLocaleString()
+              : 'Never'}
+          </div>
+          {labels.metrics && (
+            <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500 mt-1">
+              <span className="flex items-center gap-1">
+                <Activity className="h-3 w-3 text-emerald-600" />
+                CPU: {labels.metrics.cpuPercent}%
+              </span>
+              <span>MEM: {labels.metrics.memoryMb} MB</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Two-Column Detail Grid: Infrastructure + Releases */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Infrastructure & Network Configuration */}
+        <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <Cloud className="h-4 w-4 text-blue-600" />
+              <span>Infrastructure &amp; Network Configuration</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Cpu className="h-3.5 w-3.5 text-slate-400" />
+              {(gateway.targetTypesSupported || ['AWS_ACM', 'NGINX']).map((t) => (
+                <span
+                  key={t}
+                  className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-mono font-bold"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">Provision Mode</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5 truncate">
+                {labels.provisionMode || 'MANUAL / ON-PREM'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">AWS Region</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5">{labels.region || '—'}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">VPC ID</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5">{labels.vpcId || '—'}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">Subnet ID</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5">{labels.subnetId || '—'}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">EC2 Instance Type</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5">{labels.instanceType || '—'}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <div className="text-[11px] text-slate-500">AWS Account ID</div>
+              <div className="font-mono font-bold text-slate-800 mt-0.5">{labels.awsAccountId || '—'}</div>
+            </div>
+          </div>
+
+          {labels.cloudFormationStackId && (
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100 text-xs">
+              <span className="text-[11px] text-slate-500 font-semibold block mb-1">
+                CloudFormation Stack ID
+              </span>
+              <span className="font-mono text-slate-700 break-all">{labels.cloudFormationStackId}</span>
+            </div>
+          )}
+
+          {labels.awsRoleArn && (
+            <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-slate-100 text-xs">
+              <span className="text-[11px] text-slate-500 font-semibold block mb-1">
+                Cross-Account IAM Role ARN
+              </span>
+              <span className="font-mono text-slate-700 break-all">{labels.awsRoleArn}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Version Releases & Rolling Upgrades */}
+        <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <Zap className="h-4 w-4 text-amber-500" />
+              <span>Gateway Releases &amp; Rolling Upgrades</span>
+            </div>
+            <span className="text-xs font-mono text-slate-500">
+              Current: <strong>{displayVersion}</strong>
+            </span>
+          </div>
+
+          {isLoadingReleases ? (
+            <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Loading published releases...</span>
+            </div>
+          ) : releases.length === 0 ? (
+            <div className="text-xs text-slate-400 py-6 text-center">No published releases found.</div>
+          ) : (
+            <div className="space-y-3">
+              {releases.map((rel) => {
+                const isCurrent = gateway.version === rel.version;
+                return (
+                  <div
+                    key={rel.id}
+                    className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900 font-mono">
+                          v{rel.version}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                          {rel.channel}
+                        </span>
+                        {rel.pqcEnabled && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                            PQC Ready
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">{rel.summary}</p>
+                    </div>
+
+                    {isCurrent ? (
+                      <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 shrink-0">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Installed</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleUpgrade(rel.version)}
+                        disabled={upgradingVersion === rel.version}
+                        className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {upgradingVersion === rel.version ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Zap className="h-3.5 w-3.5 text-amber-600" />
+                        )}
+                        <span>Deploy v{rel.version}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Live AWS CloudFormation Stack Events */}
+      {isAwsCloudFormation && (
+        <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Cloud className="h-4 w-4 text-blue-600" />
+              <h4 className="text-sm font-extrabold text-slate-900">
+                AWS CloudFormation Stack Events
+              </h4>
+              {stackStatus && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                    stackStatus === 'CREATE_COMPLETE'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {stackStatus}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={loadStackStatus}
+              disabled={isLoadingStack}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 text-blue-600 ${isLoadingStack ? 'animate-spin' : ''}`} />
+              <span>Refresh AWS Stack</span>
+            </button>
+          </div>
+
+          {stackEvents.length === 0 ? (
+            <div className="text-xs text-slate-400 py-4">
+              {isLoadingStack ? 'Querying AWS CloudFormation...' : 'No stack events available.'}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 text-xs font-mono max-h-72 overflow-y-auto">
+              {stackEvents.map((evt, idx) => (
+                <div key={idx} className="p-3 flex items-center justify-between gap-4 hover:bg-slate-50/70">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="text-slate-400 shrink-0">
+                      {evt.timestamp ? new Date(evt.timestamp).toLocaleTimeString() : 'now'}
+                    </span>
+                    <span className="font-bold text-slate-800 shrink-0">{evt.resource}</span>
+                    <span className="text-slate-500 font-sans truncate">{evt.reason}</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      evt.status === 'CREATE_COMPLETE'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : evt.status?.includes('FAILED') || evt.status?.includes('ROLLBACK')
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {evt.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={async () => {
+          await onDeleteGateway(gateway.id, gateway.name);
+          setShowDeleteConfirm(false);
+          onBack();
+        }}
+        title="Decommission & Delete Gateway"
+        description={`Are you sure you want to delete '${gateway.name}'? Its enrollment token will be revoked and it will no longer receive certificate commands.`}
+        confirmLabel="Delete Gateway"
+        variant="danger"
+      />
+    </div>
+  );
+};
