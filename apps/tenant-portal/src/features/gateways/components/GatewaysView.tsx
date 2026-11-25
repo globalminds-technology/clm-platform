@@ -10,7 +10,7 @@ interface GatewaysViewProps {
   gateways: Gateway[];
   showEnrollModal: boolean;
   setShowEnrollModal: (open: boolean) => void;
-  enrollToken: string;
+  enrollToken?: string;
   onOpenEnroll: () => void;
   onSimulateHandshake: () => Promise<void>;
   isSimulatingHandshake: boolean;

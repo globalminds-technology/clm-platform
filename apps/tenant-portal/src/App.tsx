@@ -172,8 +172,12 @@ function AuthenticatedApp() {
         <GatewaysView
           gateways={gatewaysHook.gateways}
           showEnrollModal={gatewaysHook.showEnrollModal}
-          setShowEnrollModal={gatewaysHook.setShowEnrollModal}
-          enrollToken={gatewaysHook.enrollToken}
+          setShowEnrollModal={(open) => {
+            gatewaysHook.setShowEnrollModal(open);
+            if (!open) {
+              gatewaysHook.fetchGateways();
+            }
+          }}
           onOpenEnroll={gatewaysHook.handleOpenEnrollModal}
           onSimulateHandshake={gatewaysHook.handleSimulateHandshake}
           isSimulatingHandshake={gatewaysHook.isSimulatingHandshake}
