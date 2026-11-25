@@ -191,6 +191,7 @@ function AuthenticatedApp() {
           isLoadingCerts={gatewaysHook.isLoadingCerts}
           loadGatewayCerts={gatewaysHook.loadGatewayCerts}
           onNavigateToCertificates={() => setActiveTab('certificates')}
+          onRefreshGateways={gatewaysHook.fetchGateways}
         />
       )}
 

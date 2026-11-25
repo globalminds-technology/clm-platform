@@ -25,6 +25,7 @@ interface GatewaysViewProps {
   isLoadingCerts: boolean;
   loadGatewayCerts: (gw: Gateway) => Promise<void>;
   onNavigateToCertificates?: () => void;
+  onRefreshGateways?: () => Promise<void>;
 }
 
 export const GatewaysView: React.FC<GatewaysViewProps> = ({
@@ -45,21 +46,25 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
   isLoadingCerts,
   loadGatewayCerts,
   onNavigateToCertificates,
+  onRefreshGateways,
 }) => {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
-  const [selectedGatewayForDetails, setSelectedGatewayForDetails] = useState<Gateway | null>(null);
+  const [selectedGatewayId, setSelectedGatewayId] = useState<string | null>(null);
   const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
 
+  const selectedGatewayForDetails = selectedGatewayId
+    ? gateways.find((g) => g.id === selectedGatewayId) || null
+    : null;
+
   if (selectedGatewayForDetails) {
-    const freshGateway =
-      gateways.find((g) => g.id === selectedGatewayForDetails.id) || selectedGatewayForDetails;
     return (
       <>
         <GatewayDetailsView
-          gateway={freshGateway}
-          onBack={() => setSelectedGatewayForDetails(null)}
+          gateway={selectedGatewayForDetails}
+          onBack={() => setSelectedGatewayId(null)}
           onViewCertificates={loadGatewayCerts}
           onDeleteGateway={onDeleteGateway}
+          onGatewayUpdated={onRefreshGateways}
         />
         <GatewayCertsModal
           gateway={selectedGatewayForCerts}
@@ -162,7 +167,7 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
               onDeleteGateway={onDeleteGateway}
               onDeleteOfflineGateways={onDeleteOfflineGateways}
               onViewCertificates={loadGatewayCerts}
-              onViewDetails={(gw) => setSelectedGatewayForDetails(gw)}
+              onViewDetails={(gw) => setSelectedGatewayId(gw.id)}
               isDeleting={isDeleting}
             />
           ) : (
@@ -192,6 +197,11 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
             enrollToken={enrollToken}
             onSimulateHandshake={onSimulateHandshake}
             isSimulatingHandshake={isSimulatingHandshake}
+            onDeploymentInitiated={async (gatewayId) => {
+              setShowEnrollModal(false);
+              await onRefreshGateways?.();
+              setSelectedGatewayId(gatewayId);
+            }}
           />
         </div>
       </div>

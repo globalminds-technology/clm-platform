@@ -12,6 +12,7 @@ import {
   Activity,
   Cpu,
   RefreshCw,
+  Clock,
 } from 'lucide-react';
 import {
   GatewayStatus,
@@ -50,20 +51,33 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
 
   const labels = (gateway.labels as Record<string, any>) || {};
   const isAwsCloudFormation = Boolean(labels.cloudFormationStackId || labels.stackName);
+  const isOnline = gateway.status === GatewayStatus.ONLINE;
+  const isWithinBootstrapWindow =
+    !gateway.lastHeartbeatAt &&
+    Date.now() - new Date(gateway.createdAt).getTime() < 15 * 60 * 1000;
+  const isFailed = stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS';
+  const isInProgress =
+    !isOnline &&
+    !isFailed &&
+    isAwsCloudFormation &&
+    (stackStatus === 'CREATE_IN_PROGRESS' || stackStatus === 'CREATE_COMPLETE' || isWithinBootstrapWindow);
 
-  const loadStackStatus = useCallback(async () => {
+  const loadStackStatus = useCallback(async (silent = false) => {
     if (!isAwsCloudFormation) return;
-    setIsLoadingStack(true);
+    if (!silent) setIsLoadingStack(true);
     try {
       const res = await api.gateways.getStackStatus(gateway.id);
       setStackStatus(res.status);
       setStackEvents(res.events || []);
+      if (res.heartbeatReceived) {
+        onGatewayUpdated?.();
+      }
     } catch {
       // Ignore if AWS stack was already cleaned up
     } finally {
-      setIsLoadingStack(false);
+      if (!silent) setIsLoadingStack(false);
     }
-  }, [gateway.id, isAwsCloudFormation]);
+  }, [gateway.id, isAwsCloudFormation, onGatewayUpdated]);
 
   useEffect(() => {
     setIsLoadingReleases(true);
@@ -74,9 +88,18 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
       .finally(() => setIsLoadingReleases(false));
 
     loadStackStatus();
-  }, [gateway.id, loadStackStatus]);
+  }, [gateway.id]);
 
-  const isOnline = gateway.status === GatewayStatus.ONLINE;
+  // Auto-poll AWS CloudFormation & gateway heartbeat every 4 seconds while provisioning
+  useEffect(() => {
+    if (!isInProgress) return;
+    const timer = setInterval(() => {
+      loadStackStatus(true);
+      onGatewayUpdated?.();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [isInProgress, loadStackStatus, onGatewayUpdated]);
+
   const displayVersion =
     gateway.version && gateway.version !== 'unknown'
       ? `v${gateway.version}`
@@ -144,7 +167,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h3 className="text-lg font-extrabold text-[#0F172A]">{gateway.name}</h3>
-              <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway.status} />
+              <StatusBadge
+                variant={isOnline ? 'healthy' : isInProgress ? 'warning' : 'critical'}
+                label={isOnline ? 'ONLINE' : isInProgress ? 'IN PROGRESS' : isFailed ? 'FAILED' : gateway.status}
+              />
             </div>
             <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">ID: {gateway.id}</p>
           </div>
@@ -185,15 +211,115 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
         </div>
       </div>
 
+      {/* Live AWS Provisioning Stepper (visible while provisioning / waiting for first beacon) */}
+      {isAwsCloudFormation && !isOnline && (
+        <div className="bg-white rounded-[28px] soft-card p-6 space-y-4 border border-blue-100">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              {isFailed ? (
+                <div className="h-8 w-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <Trash2 className="h-4 w-4" />
+                </div>
+              ) : (
+                <div className="h-8 w-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </div>
+              )}
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900">
+                  {isFailed
+                    ? 'AWS CloudFormation Deployment Failed'
+                    : stackStatus === 'CREATE_COMPLETE'
+                      ? 'EC2 Launched — Waiting for Satellite Daemon Heartbeat...'
+                      : 'Provisioning Satellite Gateway in AWS VPC...'}
+                </h4>
+                <p className="text-xs text-slate-500">
+                  {isFailed
+                    ? 'Inspect the CloudFormation Stack Events below for the exact AWS error.'
+                    : 'Auto-refreshing AWS CloudFormation & heartbeat status every 4 seconds.'}
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              {isFailed ? stackStatus : 'IN PROGRESS'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+            <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div className="flex justify-center mb-1 text-emerald-600">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
+              <div className="font-extrabold text-[11px] text-emerald-900">1. IAM Assumed</div>
+            </div>
+            <div
+              className={`p-3 rounded-2xl border ${
+                stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+              }`}
+            >
+              <div className="flex justify-center mb-1">
+                {stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE' ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                )}
+              </div>
+              <div className="font-extrabold text-[11px]">2. Security Group</div>
+            </div>
+            <div
+              className={`p-3 rounded-2xl border ${
+                stackStatus === 'CREATE_COMPLETE'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+              }`}
+            >
+              <div className="flex justify-center mb-1">
+                {stackStatus === 'CREATE_COMPLETE' ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                )}
+              </div>
+              <div className="font-extrabold text-[11px]">3. EC2 Instance</div>
+            </div>
+            <div
+              className={`p-3 rounded-2xl border ${
+                stackStatus === 'CREATE_COMPLETE'
+                  ? 'bg-blue-50 border-blue-200 text-blue-900'
+                  : 'bg-slate-50 border-slate-200 text-slate-500'
+              }`}
+            >
+              <div className="flex justify-center mb-1">
+                {stackStatus === 'CREATE_COMPLETE' ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                ) : (
+                  <Clock className="h-4 w-4" />
+                )}
+              </div>
+              <div className="font-extrabold text-[11px]">4. Beacon Online</div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Telemetry Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-[24px] soft-card p-5">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Status</div>
           <div className="mt-2">
-            <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway.status} />
+            <StatusBadge
+              variant={isOnline ? 'healthy' : isInProgress ? 'warning' : 'critical'}
+              label={isOnline ? 'ONLINE' : isInProgress ? 'IN PROGRESS' : isFailed ? 'FAILED' : gateway.status}
+            />
           </div>
           <div className="text-[11px] text-slate-400 mt-2">
-            {isOnline ? 'Actively polling control plane every 30s' : 'Waiting for daemon outbound beacon'}
+            {isOnline
+              ? 'Actively polling control plane every 30s'
+              : isInProgress
+                ? 'Provisioning & waiting for first daemon beacon'
+                : 'Waiting for daemon outbound beacon'}
           </div>
         </div>
 
@@ -403,7 +529,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
 
             <button
               type="button"
-              onClick={loadStackStatus}
+              onClick={() => loadStackStatus(false)}
               disabled={isLoadingStack}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >

@@ -16,12 +16,14 @@ interface EnrollGatewayModalProps {
   enrollToken?: string;
   onSimulateHandshake?: () => Promise<void>;
   isSimulatingHandshake?: boolean;
+  onDeploymentInitiated?: (gatewayId: string) => void;
 }
 
 export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   isOpen,
   onClose,
   enrollToken: initialEnrollToken,
+  onDeploymentInitiated,
 }) => {
   const [enrollTab, setEnrollTab] = useState<'auto-cloud' | 'on-prem'>('auto-cloud');
   const [copiedToken, setCopiedToken] = useState(false);
@@ -122,11 +124,15 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
         instanceType,
       });
 
-      setDeploymentResult(res);
-      toast.success('Direct Cloud Stack Initiated', `Creating CloudFormation stack ${res.stackName} in ${vpcId}`);
+      toast.success('Deployment Initiated', `Creating CloudFormation stack ${res.stackName}. Tracking live progress...`);
+      setIsDeploying(false);
 
-      // Poll stack events
-      pollStackStatus(res.gatewayId);
+      if (onDeploymentInitiated) {
+        onDeploymentInitiated(res.gatewayId);
+      } else {
+        setDeploymentResult(res);
+        pollStackStatus(res.gatewayId);
+      }
     } catch (err: any) {
       toast.error('Provisioning Failed', err.message || 'Could not initiate CloudFormation stack.');
       setIsDeploying(false);
