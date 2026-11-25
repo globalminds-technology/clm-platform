@@ -175,6 +175,12 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
               ) : (
                 filteredGateways.map((gw) => {
                   const isOnline = gw.status === GatewayStatus.ONLINE;
+                  const labels = (gw.labels as Record<string, any>) || {};
+                  const isProvisioning =
+                    !isOnline &&
+                    labels.provisionMode === 'AUTOMATED_CLOUDFORMATION' &&
+                    !gw.lastHeartbeatAt &&
+                    Date.now() - new Date(gw.createdAt).getTime() < 15 * 60 * 1000;
                   const certCount = gw.managedCertsCount ?? 0;
 
                   return (
@@ -213,8 +219,8 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         <StatusBadge
-                          variant={isOnline ? 'healthy' : 'critical'}
-                          label={gw.status}
+                          variant={isOnline ? 'healthy' : isProvisioning ? 'warning' : 'critical'}
+                          label={isOnline ? 'ONLINE' : isProvisioning ? 'IN PROGRESS' : gw.status}
                         />
                       </td>
 
