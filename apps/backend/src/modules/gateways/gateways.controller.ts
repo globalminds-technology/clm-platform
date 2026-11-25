@@ -41,6 +41,51 @@ export class GatewaysController {
     return this.gatewaysService.findAll(tenantId);
   }
 
+  @Get('releases')
+  @Roles(
+    Role.SUPER_ADMIN,
+    Role.SAAS_OPERATOR,
+    Role.TENANT_ADMIN,
+    Role.SECURITY_LEAD,
+    Role.DEVOPS_ENGINEER,
+    Role.AUDITOR,
+    Role.READ_ONLY,
+  )
+  @ApiOperation({ summary: 'List all published gateway daemon versions' })
+  @ApiResponse({ status: 200, description: 'List of gateway releases returned' })
+  async listReleases(): Promise<GatewayVersionRelease[]> {
+    return this.gatewaysService.listReleases();
+  }
+
+  @Post('releases')
+  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @ApiOperation({ summary: 'Publish a new gateway daemon release version' })
+  @ApiResponse({ status: 201, description: 'Release published' })
+  async publishRelease(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: PublishGatewayReleaseRequest,
+    @CurrentUser() user: any,
+  ): Promise<GatewayVersionRelease> {
+    const release = this.gatewaysService.publishRelease(dto);
+
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_VERSION_PUBLISHED,
+      resourceType: 'GATEWAY_RELEASE',
+      resourceId: release.id,
+      metadata: {
+        version: release.version,
+        channel: release.channel,
+        cvePatches: release.cvePatches,
+        pqcEnabled: release.pqcEnabled,
+      },
+    });
+
+    return release;
+  }
+
   @Get(':id')
   @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR, Role.READ_ONLY)
   @ApiOperation({ summary: 'Get gateway fleet details' })
@@ -196,51 +241,6 @@ export class GatewaysController {
     @Param('id') id: string,
   ): Promise<GatewayStackStatusResponse> {
     return this.gatewaysService.getStackStatus(tenantId, id);
-  }
-
-  @Get('releases')
-  @Roles(
-    Role.SUPER_ADMIN,
-    Role.SAAS_OPERATOR,
-    Role.TENANT_ADMIN,
-    Role.SECURITY_LEAD,
-    Role.DEVOPS_ENGINEER,
-    Role.AUDITOR,
-    Role.READ_ONLY,
-  )
-  @ApiOperation({ summary: 'List all published gateway daemon versions' })
-  @ApiResponse({ status: 200, description: 'List of gateway releases returned' })
-  async listReleases(): Promise<GatewayVersionRelease[]> {
-    return this.gatewaysService.listReleases();
-  }
-
-  @Post('releases')
-  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
-  @ApiOperation({ summary: 'Publish a new gateway daemon release version' })
-  @ApiResponse({ status: 201, description: 'Release published' })
-  async publishRelease(
-    @CurrentTenant() tenantId: string,
-    @Body() dto: PublishGatewayReleaseRequest,
-    @CurrentUser() user: any,
-  ): Promise<GatewayVersionRelease> {
-    const release = this.gatewaysService.publishRelease(dto);
-
-    await this.auditLogsService.log(tenantId, {
-      actorType: AuditActorType.USER,
-      actorId: user?.id || 'system',
-      actorEmail: user?.email,
-      action: AuditAction.GATEWAY_VERSION_PUBLISHED,
-      resourceType: 'GATEWAY_RELEASE',
-      resourceId: release.id,
-      metadata: {
-        version: release.version,
-        channel: release.channel,
-        cvePatches: release.cvePatches,
-        pqcEnabled: release.pqcEnabled,
-      },
-    });
-
-    return release;
   }
 
   @Post(':id/upgrade')
