@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="100%" height="100%" style="background-color: #0b1120; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="portalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="cpGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="edgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <!-- Arrow marker -->
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="600" y="45" text-anchor="middle" fill="#f8fafc" font-size="24" font-weight="800" letter-spacing="1">CLM PLATFORM — ZERO-TRUST ARCHITECTURE</text>
+  <text x="600" y="70" text-anchor="middle" fill="#94a3b8" font-size="13" font-weight="500">3-Portal Operational Hierarchy &amp; Customer Edge Security Model</text>
+
+  <!-- ================= 1. PORTALS LAYER ================= -->
+  <rect x="50" y="100" width="1100" height="175" rx="16" fill="#0f172a" stroke="#334155" stroke-width="1.5" stroke-dasharray="6,6"/>
+  <text x="75" y="125" fill="#38bdf8" font-size="12" font-weight="800" letter-spacing="1">LAYER 1: USER PORTALS</text>
+
+  <!-- Super Admin Portal -->
+  <g transform="translate(80, 140)">
+    <rect width="320" height="115" rx="12" fill="url(#portalGrad)" stroke="#3b82f6" stroke-width="2"/>
+    <rect width="320" height="28" rx="12" fill="url(#blueGrad)"/>
+    <text x="160" y="19" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Super Admin Portal (:3002)</text>
+    <text x="160" y="55" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Tech Ops &amp; Platform Infrastructure</text>
+    <text x="25" y="80" fill="#94a3b8" font-size="10.5">• Multi-Cloud IAM Endpoints (AWS/GCP/Azure)</text>
+    <text x="25" y="98" fill="#94a3b8" font-size="10.5">• Fleet Health &amp; CA Pools ($14k DigiCert)</text>
+  </g>
+
+  <!-- SaaS Controller Portal -->
+  <g transform="translate(440, 140)">
+    <rect width="320" height="115" rx="12" fill="url(#portalGrad)" stroke="#10b981" stroke-width="2"/>
+    <rect width="320" height="28" rx="12" fill="url(#emeraldGrad)"/>
+    <text x="160" y="19" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">SaaS Controller Portal (:3001)</text>
+    <text x="160" y="55" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Business, Subscriptions &amp; Billing</text>
+    <text x="25" y="80" fill="#94a3b8" font-size="10.5">• Tenant Organizations Directory (RLS)</text>
+    <text x="25" y="98" fill="#94a3b8" font-size="10.5">• AWS Metered Billing &amp; Release Center</text>
+  </g>
+
+  <!-- Tenant Portal -->
+  <g transform="translate(800, 140)">
+    <rect width="320" height="115" rx="12" fill="url(#portalGrad)" stroke="#06b6d4" stroke-width="2"/>
+    <rect width="320" height="28" rx="12" fill="url(#cyanGrad)"/>
+    <text x="160" y="19" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">Tenant Portal (:3000)</text>
+    <text x="160" y="55" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Customer DevOps &amp; SecOps Hub</text>
+    <text x="25" y="80" fill="#94a3b8" font-size="10.5">• Certificate Inventory &amp; Auto-Renewals</text>
+    <text x="25" y="98" fill="#94a3b8" font-size="10.5">• Integrated Gateways Hub (1-Click Deploy)</text>
+  </g>
+
+  <!-- ================= 2. CENTRAL CONTROL PLANE ================= -->
+  <rect x="50" y="320" width="750" height="230" rx="16" fill="url(#cpGrad)" stroke="#10b981" stroke-width="2"/>
+  <text x="75" y="345" fill="#34d399" font-size="12" font-weight="800" letter-spacing="1">LAYER 2: CENTRAL CONTROL PLANE (:4000)</text>
+
+  <!-- Sub components in control plane -->
+  <!-- NestJS Core -->
+  <rect x="80" y="365" width="320" height="75" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <text x="95" y="390" fill="#38bdf8" font-size="13" font-weight="700">NestJS Core API Services</text>
+  <text x="95" y="410" fill="#94a3b8" font-size="11">REST Endpoints, Roles &amp; Permissions</text>
+  <text x="95" y="426" fill="#94a3b8" font-size="11">Audit Logging &amp; Discovery Orchestration</text>
+
+  <!-- PostgreSQL RLS -->
+  <rect x="440" y="365" width="330" height="75" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+  <text x="455" y="390" fill="#34d399" font-size="13" font-weight="700">PostgreSQL (Row-Level Security)</text>
+  <text x="455" y="410" fill="#cbd5e1" font-size="11">Tenant Isolation: app.current_tenant_id</text>
+  <text x="455" y="428" fill="#f43f5e" font-size="11" font-weight="700">🔒 ZERO PRIVATE KEYS STORED HERE</text>
+
+  <!-- Redis -->
+  <rect x="80" y="455" width="320" height="75" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+  <text x="95" y="480" fill="#f87171" font-size="13" font-weight="700">Redis &amp; Lifecycle Scheduler</text>
+  <text x="95" y="500" fill="#94a3b8" font-size="11">Automated Expiry Checks (Hourly)</text>
+  <text x="95" y="516" fill="#94a3b8" font-size="11">Outage Prevention &amp; Job Queues</text>
+
+  <!-- Keycloak SSO -->
+  <rect x="440" y="455" width="330" height="75" rx="10" fill="#0f172a" stroke="#818cf8" stroke-width="1.5"/>
+  <text x="455" y="480" fill="#a5b4fc" font-size="13" font-weight="700">Keycloak Identity Provider (:8081)</text>
+  <text x="455" y="500" fill="#94a3b8" font-size="11">Single Sign-On (SSO) &amp; OIDC Tokens</text>
+  <text x="455" y="516" fill="#94a3b8" font-size="11">1-Click Jump to Gateway Edge Console</text>
+
+  <!-- ================= 3. EXTERNAL INTEGRATIONS ================= -->
+  <rect x="830" y="320" width="320" height="230" rx="16" fill="#0f172a" stroke="#8b5cf6" stroke-width="2"/>
+  <text x="855" y="345" fill="#a78bfa" font-size="12" font-weight="800" letter-spacing="1">LAYER 3: EXTERNAL SERVICES</text>
+
+  <rect x="850" y="365" width="280" height="75" rx="10" fill="#1e1e38" stroke="#475569" stroke-width="1"/>
+  <text x="865" y="390" fill="#c084fc" font-size="12" font-weight="700">Public Certificate Authorities</text>
+  <text x="865" y="410" fill="#94a3b8" font-size="10.5">• DigiCert CertCentral API</text>
+  <text x="865" y="426" fill="#94a3b8" font-size="10.5">• Let's Encrypt ACME &amp; Sectigo</text>
+
+  <rect x="850" y="455" width="280" height="75" rx="10" fill="#1e1e38" stroke="#475569" stroke-width="1"/>
+  <text x="865" y="480" fill="#38bdf8" font-size="12" font-weight="700">Cloud KMS &amp; DNS APIs</text>
+  <text x="865" y="500" fill="#94a3b8" font-size="10.5">• AWS Route53 (DNS-01 Challenges)</text>
+  <text x="865" y="516" fill="#94a3b8" font-size="10.5">• AWS ACM, ALB &amp; Cloud KMS</text>
+
+  <!-- ================= 4. CUSTOMER VPC / EDGE ================= -->
+  <rect x="50" y="600" width="1100" height="210" rx="16" fill="url(#edgeGrad)" stroke="#38bdf8" stroke-width="2"/>
+  <text x="75" y="628" fill="#38bdf8" font-size="12" font-weight="800" letter-spacing="1">LAYER 4: CUSTOMER VPC / ON-PREMISES EDGE ENVIRONMENT (ZERO-TRUST)</text>
+
+  <!-- Gateway Box -->
+  <rect x="80" y="645" width="340" height="145" rx="12" fill="#0f172a" stroke="#06b6d4" stroke-width="1.5"/>
+  <text x="100" y="675" fill="#22d3ee" font-size="14" font-weight="800">CLM Satellite Gateway Daemon</text>
+  <text x="100" y="698" fill="#94a3b8" font-size="11">• Outbound-Only mTLS / Port 443 Tunnel</text>
+  <text x="100" y="716" fill="#94a3b8" font-size="11">• Emits 30-Second Heartbeat Beacon</text>
+  <text x="100" y="734" fill="#94a3b8" font-size="11">• Polls Signed Deployment Commands</text>
+  <text x="100" y="756" fill="#4ade80" font-size="11" font-weight="700">🛡️ ZERO INBOUND PORTS OPEN</text>
+
+  <!-- Keystore Box -->
+  <rect x="450" y="645" width="320" height="145" rx="12" fill="#0f172a" stroke="#10b981" stroke-width="2"/>
+  <text x="470" y="675" fill="#34d399" font-size="14" font-weight="800">Local Keystore (POSIX 0600)</text>
+  <text x="470" y="698" fill="#cbd5e1" font-size="11">Path: <tspan fill="#facc15" font-family="monospace">ssl/{domain}.key</tspan></text>
+  <text x="470" y="718" fill="#94a3b8" font-size="11">• Permissions: <tspan fill="#4ade80" font-weight="700">chmod 0600 (Root-Only)</tspan></text>
+  <text x="470" y="738" fill="#94a3b8" font-size="11">• Automated Backup: <tspan fill="#94a3b8" font-family="monospace">.key.bak / .crt.bak</tspan></text>
+  <text x="470" y="760" fill="#f43f5e" font-size="11" font-weight="700">🔒 KEYS NEVER LEAVE THE CUSTOMER VPC</text>
+
+  <!-- Local Targets -->
+  <rect x="800" y="645" width="320" height="145" rx="12" fill="#0f172a" stroke="#818cf8" stroke-width="1.5"/>
+  <text x="820" y="675" fill="#a5b4fc" font-size="14" font-weight="800">Target Web Servers &amp; ALBs</text>
+  <text x="820" y="698" fill="#94a3b8" font-size="11">• NGINX (<tspan font-family="monospace">nginx -t &amp;&amp; nginx -s reload</tspan>)</text>
+  <text x="820" y="718" fill="#94a3b8" font-size="11">• Apache (<tspan font-family="monospace">apachectl configtest &amp;&amp; reload</tspan>)</text>
+  <text x="820" y="738" fill="#94a3b8" font-size="11">• Envoy / Traefik / F5 BIG-IP</text>
+  <text x="820" y="758" fill="#94a3b8" font-size="11">• AWS Application Load Balancer (ALB)</text>
+
+  <!-- ================= CONNECTORS / ARROWS ================= -->
+  <!-- Portals to Control Plane -->
+  <path d="M 240 255 L 240 320" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 600 255 L 600 320" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 960 255 L 750 320" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Control Plane to External -->
+  <path d="M 800 400 L 830 400" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 800 490 L 830 490" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Control Plane to Gateway (mTLS Outbound Tunnel) -->
+  <path d="M 250 645 L 250 550" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+  <rect x="155" y="565" width="200" height="22" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1"/>
+  <text x="255" y="580" text-anchor="middle" fill="#34d399" font-size="9.5" font-weight="700">Outbound mTLS Beacon (30s)</text>
+
+  <!-- Gateway to Keystore and Targets -->
+  <path d="M 420 715 L 450 715" stroke="#06b6d4" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 770 715 L 800 715" stroke="#06b6d4" stroke-width="2" marker-end="url(#arrow)"/>
+</svg>

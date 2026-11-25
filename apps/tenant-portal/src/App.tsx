@@ -172,12 +172,25 @@ function AuthenticatedApp() {
         <GatewaysView
           gateways={gatewaysHook.gateways}
           showEnrollModal={gatewaysHook.showEnrollModal}
-          setShowEnrollModal={gatewaysHook.setShowEnrollModal}
-          enrollToken={gatewaysHook.enrollToken}
+          setShowEnrollModal={(open) => {
+            gatewaysHook.setShowEnrollModal(open);
+            if (!open) {
+              gatewaysHook.fetchGateways();
+            }
+          }}
           onOpenEnroll={gatewaysHook.handleOpenEnrollModal}
           onSimulateHandshake={gatewaysHook.handleSimulateHandshake}
           isSimulatingHandshake={gatewaysHook.isSimulatingHandshake}
           currentTenant={currentTenant}
+          onDeleteGateway={gatewaysHook.handleDeleteGateway}
+          onDeleteOfflineGateways={gatewaysHook.handleDeleteOfflineGateways}
+          isDeleting={gatewaysHook.isDeleting}
+          selectedGatewayForCerts={gatewaysHook.selectedGatewayForCerts}
+          setSelectedGatewayForCerts={gatewaysHook.setSelectedGatewayForCerts}
+          gatewayCerts={gatewaysHook.gatewayCerts}
+          isLoadingCerts={gatewaysHook.isLoadingCerts}
+          loadGatewayCerts={gatewaysHook.loadGatewayCerts}
+          onNavigateToCertificates={() => setActiveTab('certificates')}
         />
       )}
 

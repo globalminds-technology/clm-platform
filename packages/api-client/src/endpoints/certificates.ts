@@ -9,6 +9,7 @@ import {
   type LiveTlsProbeResult,
   type ReprobeCertificateResponse,
   type RenewalContextResponse,
+  type ZeroTrustAuditResponse,
 } from '@clm/shared-types';
 
 export class CertificatesEndpoint {
@@ -67,6 +68,10 @@ export class CertificatesEndpoint {
 
     delete (id: string): Promise < void> {
       return this.http.delete<void>(`certificates/${id}`);
+    }
+
+    getZeroTrustAudit(): Promise<ZeroTrustAuditResponse> {
+      return this.http.get<ZeroTrustAuditResponse>('certificates/zero-trust-audit');
     }
   }
 

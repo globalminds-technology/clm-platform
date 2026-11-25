@@ -14,7 +14,12 @@ export class GatewaysRepository {
   async findAll(tenantId: string): Promise<Gateway[]> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const res = await client.query(
-        'SELECT * FROM gateways WHERE tenant_id = $1 ORDER BY created_at DESC;',
+        `SELECT g.*, COUNT(c.id)::int as managed_certs_count
+         FROM gateways g
+         LEFT JOIN certificates c ON c.gateway_id = g.id AND c.tenant_id = g.tenant_id
+         WHERE g.tenant_id = $1
+         GROUP BY g.id
+         ORDER BY g.created_at DESC;`,
         [tenantId],
       );
       return res.rows.map(r => this.mapRowToGateway(r));
@@ -64,6 +69,18 @@ export class GatewaysRepository {
         ],
       );
       return this.mapRowToGateway(res.rows[0]);
+    });
+  }
+
+  async updateLabels(tenantId: string, gatewayId: string, labelsPatch: Record<string, any>): Promise<void> {
+    await this.tenantContextService.withTenantContext(tenantId, async client => {
+      await client.query(
+        `UPDATE gateways
+         SET labels = COALESCE(labels, '{}'::jsonb) || $1::jsonb,
+             updated_at = NOW()
+         WHERE id = $2 AND tenant_id = $3;`,
+        [JSON.stringify(labelsPatch), gatewayId, tenantId],
+      );
     });
   }
 
@@ -234,6 +251,63 @@ export class GatewaysRepository {
     });
   }
 
+  async delete(tenantId: string, id: string): Promise<boolean> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      await client.query('UPDATE certificates SET gateway_id = NULL WHERE gateway_id = $1 AND tenant_id = $2;', [id, tenantId]);
+      await client.query('DELETE FROM gateway_commands WHERE gateway_id = $1;', [id]);
+      await client.query('DELETE FROM gateway_enrollment_tokens WHERE gateway_id = $1;', [id]);
+      const res = await client.query('DELETE FROM gateways WHERE id = $1 AND tenant_id = $2;', [id, tenantId]);
+      return (res.rowCount ?? 0) > 0;
+    });
+  }
+
+  async deleteOffline(tenantId: string): Promise<number> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const offlineGws = await client.query(
+        `SELECT id FROM gateways WHERE tenant_id = $1 AND status = 'OFFLINE';`,
+        [tenantId],
+      );
+      if (offlineGws.rows.length === 0) return 0;
+      const ids = offlineGws.rows.map(r => r.id);
+      await client.query(
+        `UPDATE certificates SET gateway_id = NULL WHERE gateway_id = ANY($1) AND tenant_id = $2;`,
+        [ids, tenantId],
+      );
+      await client.query(`DELETE FROM gateway_commands WHERE gateway_id = ANY($1);`, [ids]);
+      await client.query(`DELETE FROM gateway_enrollment_tokens WHERE gateway_id = ANY($1);`, [ids]);
+      const res = await client.query(`DELETE FROM gateways WHERE id = ANY($1) AND tenant_id = $2;`, [ids, tenantId]);
+      return res.rowCount ?? 0;
+    });
+  }
+
+  async findCertificatesByGateway(tenantId: string, gatewayId: string): Promise<any[]> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const res = await client.query(
+        `SELECT * FROM certificates WHERE tenant_id = $1 AND gateway_id = $2 ORDER BY not_after ASC;`,
+        [tenantId, gatewayId],
+      );
+      return res.rows.map(row => {
+        const notAfter = new Date(row.not_after);
+        const daysRemaining = Math.max(0, Math.ceil((notAfter.getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+        return {
+          id: row.id,
+          domain: row.domain,
+          sans: row.sans || [row.domain],
+          status: row.status,
+          keyAlgorithm: row.key_algorithm,
+          issuer: row.issuer,
+          serialNumber: row.serial_number,
+          fingerprintSha256: row.fingerprint_sha256,
+          notBefore: row.not_before,
+          notAfter: row.not_after,
+          daysRemaining,
+          autoRenew: row.auto_renew,
+          deploymentTargetType: row.deployment_target_type || 'GATEWAY',
+        };
+      });
+    });
+  }
+
   private mapRowToGateway(row: any): Gateway {
     return {
       id: row.id,
@@ -245,6 +319,7 @@ export class GatewaysRepository {
       status: row.status as GatewayStatus,
       targetTypesSupported: row.target_types_supported as DeployTargetType[],
       labels: typeof row.labels === 'string' ? JSON.parse(row.labels) : row.labels || {},
+      managedCertsCount: row.managed_certs_count !== undefined ? parseInt(row.managed_certs_count, 10) : 0,
       lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at).toISOString() : null,
       enrolledAt: row.enrolled_at ? new Date(row.enrolled_at).toISOString() : new Date().toISOString(),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),

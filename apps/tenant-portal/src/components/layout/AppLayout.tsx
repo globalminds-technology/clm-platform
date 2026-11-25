@@ -9,19 +9,14 @@ import {
   Settings,
   Plus,
   RefreshCw,
-  Lock,
-  LogOut,
   ShieldAlert,
-  Clock,
-  CheckCircle2,
   AlertCircle,
-  Shield,
   LayoutDashboard,
   Boxes,
   ArrowLeft,
 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
-import { Sidebar, TopHeader, StatusBadge } from '@clm/ui';
+import { Sidebar, TopHeader } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 
 export type AppTab =
@@ -47,7 +42,7 @@ interface AppLayoutProps {
   onSyncDb: () => void;
   isSyncing: boolean;
   onOpenAddCert: () => void;
-  onOpenEnrollGateway: () => void;
+  onOpenEnrollGateway?: () => void;
   children: React.ReactNode;
 }
 
@@ -62,14 +57,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onSyncDb,
   isSyncing,
   onOpenAddCert,
-  onOpenEnrollGateway,
   children,
 }) => {
-  const { currentUser, currentTenant, logout, checkTenantVerificationStatus, isCheckingStatus, can } =
+  const { currentUser, currentTenant, logout, can } =
     useAuth();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-
-  const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
 
   const allNavItems = [
     {
@@ -173,7 +165,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           initials: currentUser
             ? `${currentUser.firstName?.[0] || 'U'}${currentUser.lastName?.[0] || ''}`.toUpperCase()
             : 'GU',
+          email: currentUser?.email,
         }}
+        onLogout={logout}
+        onOpenProfile={() => setActiveTab('settings')}
       />
 
       {/* 2. Main Workspace */}
@@ -253,16 +248,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={logout}
-                title="Sign Out"
-                className="px-3 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-rose-50 hover:text-rose-600 transition-colors shadow-sm cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Logout</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={onSyncDb}
                 disabled={isSyncing}
                 title="Refresh from PostgreSQL database"
@@ -274,19 +259,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <span className="hidden sm:inline">Sync DB</span>
               </button>
 
-              {isPendingApproval ? (
-                <button
-                  type="button"
-                  disabled
-                  title="Action locked: Workspace is under security review"
-                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-80"
-                >
-                  <Lock className="h-4 w-4 text-slate-400" />
-                  <span>
-                    {activeTab === 'gateways' ? 'Enroll Gateway (Locked)' : 'Add Certificate (Locked)'}
-                  </span>
-                </button>
-              ) : activeTab === 'add-certificate' ? (
+              {activeTab === 'add-certificate' ? (
                 <button
                   type="button"
                   onClick={() => setActiveTab('certificates')}
@@ -295,18 +268,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <ArrowLeft className="h-4 w-4 text-slate-500" />
                   <span>Back to Certificates</span>
                 </button>
-              ) : activeTab === 'gateways' ? (
-                can('enrollGateway') ? (
-                  <button
-                    type="button"
-                    onClick={onOpenEnrollGateway}
-                    className="primary-gradient-btn px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>Enroll Gateway</span>
-                  </button>
-                ) : null
-              ) : activeTab === 'dashboard' ? null : (
+              ) : activeTab === 'dashboard' || activeTab === 'gateways' ? null : (
                 can('addCert') ? (
                   <button
                     type="button"
@@ -345,85 +307,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </div>
         )}
 
-        {/* GATED STATE: Organization Pending Security Verification Dashboard */}
-        {isPendingApproval ? (
-          <div className="bg-white rounded-[28px] soft-card p-8 mr-3 mb-6 space-y-6">
-            <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="h-12 w-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold border border-amber-100">
-                  <Clock className="h-6 w-6 animate-pulse" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-black text-[#0F172A]">{currentTenant?.name}</h3>
-                    <StatusBadge variant="warning" label="Under Security Review" />
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Your organization application has been submitted and is currently in verification by CLM platform security engineers.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => checkTenantVerificationStatus(true)}
-                disabled={isCheckingStatus}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 text-blue-600 ${isCheckingStatus ? 'animate-spin' : ''}`}
-                />
-                <span>Check Status</span>
-              </button>
-            </div>
-
-            {/* 3-Step Verification Stepper */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-emerald-700 uppercase">Step 1</span>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                </div>
-                <h4 className="font-extrabold text-xs text-emerald-950">Workspace Registration</h4>
-                <p className="text-[11px] text-emerald-800">
-                  Organization account and administrator credentials provisioned.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-amber-700 uppercase">Step 2 • In Review</span>
-                  <Clock className="h-4 w-4 text-amber-600" />
-                </div>
-                <h4 className="font-extrabold text-xs text-amber-950">Domain &amp; Compliance Review</h4>
-                <p className="text-[11px] text-amber-800">
-                  Awaiting Super Admin verification and domain compliance approval.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/60 space-y-2 opacity-60">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase">Step 3</span>
-                  <Lock className="h-4 w-4 text-slate-400" />
-                </div>
-                <h4 className="font-extrabold text-xs text-slate-700">Issuance &amp; Gateway Privileges</h4>
-                <p className="text-[11px] text-slate-500">
-                  Live ACME issuance, ALB integration, and gateway tunnels unlocked upon approval.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between text-xs text-slate-600">
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-blue-600" />
-                <span>
-                  Estimated verification turnaround: <strong>15–30 minutes</strong>
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-400">Auto-refreshing status every 15s</span>
-            </div>
-          </div>
-        ) : currentTenant?.status === TenantStatus.REJECTED ? (
+        {currentTenant?.status === TenantStatus.REJECTED ? (
           <div className="bg-white rounded-[28px] soft-card p-8 mr-3 mb-6 space-y-4 text-center">
             <div className="h-12 w-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
               <AlertCircle className="h-6 w-6" />

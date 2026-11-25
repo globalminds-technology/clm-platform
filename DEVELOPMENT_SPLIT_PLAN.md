@@ -26,8 +26,9 @@ flowchart TD
 
     subgraph Dev2["Developer 2 (Portals & User Experience)"]
         direction TB
-        TENANT_UI["apps/tenant-portal (React + Vite)"]
-        ADMIN_UI["apps/admin-portal (React + Vite)"]
+        TENANT_UI["apps/tenant-portal (Customer Operations)"]
+        SAAS_UI["apps/saas-controller (Business & Billing)"]
+        SUPER_UI["apps/super-admin (Platform & TechOps)"]
         COMPONENTS["packages/ui (Feature Components)"]
         FORMS["Form Schemas & Table Views"]
     end
@@ -36,12 +37,13 @@ flowchart TD
     Shared --> Dev2
     BE_CORE -->|"Exports Schema"| API_CLIENT_GEN
     API_CLIENT_GEN -->|"Consumed by"| TENANT_UI
-    API_CLIENT_GEN -->|"Consumed by"| ADMIN_UI
+    API_CLIENT_GEN -->|"Consumed by"| SAAS_UI
+    API_CLIENT_GEN -->|"Consumed by"| SUPER_UI
 ```
 
 | Area                   | Developer 1 (Lead & Backend)                                                                                       | Developer 2 (Frontend & UX)                                                                                                      |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Primary Workspaces** | `apps/backend`<br>`apps/gateway`<br>`infra/docker`<br>`packages/proto`                                             | `apps/tenant-portal`<br>`apps/admin-portal`<br>`packages/ui`<br>`packages/api-client` (UI consumption)                           |
+| **Primary Workspaces** | `apps/backend`<br>`apps/gateway`<br>`infra/docker`<br>`packages/proto`                                             | `apps/tenant-portal`<br>`apps/saas-controller`<br>`apps/super-admin`<br>`packages/ui`<br>`packages/api-client` (UI consumption)   |
 | **Domain Focus**       | Database RLS, NestJS controllers/services/repositories, background jobs, mTLS gateway daemon, AWS deployment APIs. | Page composition, interactive tables (TanStack Table), form handling (`react-hook-form` + `zod`), dialogs, dashboard stat cards. |
 | **Local Environment**  | Runs Docker (PostgreSQL, Redis) + NestJS + Go compiler.                                                            | Runs lightweight Vite dev server (`pnpm --filter tenant-portal dev`), UI component development with mock data or local backend.  |
 
