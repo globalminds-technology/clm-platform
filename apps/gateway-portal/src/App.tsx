@@ -67,776 +67,776 @@ export function App() {
     setAuthLoading(true);
     setAuthError(null);
     try {
-      const resp = await fetch(`${API_BASE_URL}/auth/sso/verify-gateway-jump`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: token.trim() }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data.valid || !data.sessionToken) {
-        throw new Error(data.message || 'Invalid or expired SSO Jump Token');
-      }
+        const resp = await fetch(`${API_BASE_URL}/auth/sso/verify-gateway-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: token.trim() }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if(!resp.ok || !data.valid || !data.sessionToken) {
+          throw new Error(data.message || 'Invalid or expired SSO Jump Token');
+    }
 
       const newSession: GatewaySession = {
-        sessionToken: data.sessionToken,
-        gatewayId: data.gatewayId,
-        user: data.user,
-      };
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
-      setSession(newSession);
+      sessionToken: data.sessionToken,
+      gatewayId: data.gatewayId,
+      user: data.user,
+    };
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
+    setSession(newSession);
 
-      // Clean token from URL bar
-      if (window.location.search.includes('token=')) {
-        window.history.replaceState({}, document.title, '/');
-      }
-    } catch (err: any) {
-      setAuthError(err.message || 'SSO token verification failed');
-      localStorage.removeItem(SESSION_STORAGE_KEY);
-      setSession(null);
-    } finally {
-      setAuthLoading(false);
+    // Clean token from URL bar
+    if (window.location.search.includes('token=')) {
+      window.history.replaceState({}, document.title, '/');
     }
-  }, []);
-
-  // On mount: check ?token=... in URL or existing session in localStorage
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get('token');
-    if (urlToken) {
-      verifyJumpToken(urlToken);
-      return;
-    }
-
-    const saved = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved) as GatewaySession;
-        if (parsed?.sessionToken && parsed?.gatewayId) {
-          setSession(parsed);
-          setAuthLoading(false);
-          return;
-        }
-      } catch {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
-      }
-    }
-    setAuthLoading(false);
-  }, [verifyJumpToken]);
-
-  const authFetch = useCallback(
-    async (path: string, options: RequestInit = {}) => {
-      if (!session?.sessionToken) throw new Error('Not authenticated');
-      const resp = await fetch(`${API_BASE_URL}${path}`, {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.sessionToken}`,
-          ...(options.headers || {}),
-        },
-      });
-      if (resp.status === 401) {
-        localStorage.removeItem(SESSION_STORAGE_KEY);
-        setSession(null);
-        setAuthError('Edge console session expired. Please launch SSO Jump again from Tenant Portal.');
-        throw new Error('Session expired');
-      }
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data.message || `Request failed (${resp.status})`);
-      }
-      return data;
-    },
-    [session],
-  );
-
-  const loadGatewayData = useCallback(async () => {
-    if (!session) return;
-    setIsLoadingData(true);
-    setDataError(null);
-    try {
-      const [gwRes, certsRes, logsRes] = await Promise.all([
-        authFetch(`/gateways/${session.gatewayId}`),
-        authFetch(`/gateways/${session.gatewayId}/certificates`).catch(() => []),
-        authFetch(`/audit-logs`).catch(() => []),
-      ]);
-      setGateway(gwRes);
-      setCertificates(Array.isArray(certsRes) ? certsRes : []);
-      const allLogs = Array.isArray(logsRes) ? logsRes : [];
-      setAuditLogs(
-        allLogs.filter(
-          (l: any) =>
-            l.resourceId === session.gatewayId ||
-            l.resourceType === 'GATEWAY' ||
-            l.resourceType === 'CERTIFICATE',
-        ),
-      );
-    } catch (err: any) {
-      setDataError(err.message || 'Failed to load gateway data from control plane');
-    } finally {
-      setIsLoadingData(false);
-    }
-  }, [session, authFetch]);
-
-  useEffect(() => {
-    if (session) {
-      loadGatewayData();
-    }
-  }, [session, loadGatewayData]);
-
-  const handleLogout = () => {
+  } catch (err: any) {
+    setAuthError(err.message || 'SSO token verification failed');
     localStorage.removeItem(SESSION_STORAGE_KEY);
     setSession(null);
-    setGateway(null);
-    setCertificates([]);
-    setAuditLogs([]);
-  };
+  } finally {
+    setAuthLoading(false);
+  }
+}, []);
 
-  const handleRunPreflight = async (domain?: string) => {
-    if (!session) return;
-    setIsRunningPreflight(true);
-    setActionMsg(null);
-    try {
-      const res = await authFetch(`/gateways/${session.gatewayId}/preflight`, {
-        method: 'POST',
-        body: JSON.stringify({
-          targetType: 'NGINX',
-          domain: domain || certificates[0]?.domain || 'edge-gateway.internal',
-        }),
-      });
-      setActionMsg(
-        res.message ||
-          `Pre-flight check ${res.success ? 'PASSED' : 'completed'} on ${gateway?.name || session.gatewayId}`,
-      );
-      await loadGatewayData();
-    } catch (err: any) {
-      setDataError(err.message || 'Pre-flight check failed');
-    } finally {
-      setIsRunningPreflight(false);
-    }
-  };
-
-  const handleImportExternalCert = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session || !importDomain.trim()) return;
-    setIsImporting(true);
-    setDataError(null);
-    try {
-      await authFetch('/certificates', {
-        method: 'POST',
-        body: JSON.stringify({
-          domain: importDomain.trim(),
-          issuer: importIssuer.trim() || 'External Paid CA',
-          gatewayId: session.gatewayId,
-          certificatePem: importCert.trim() || undefined,
-          autoRenew: false,
-        }),
-      });
-      setActionMsg(`Certificate for ${importDomain.trim()} registered and bound to gateway ${gateway?.name}.`);
-      setShowImportModal(false);
-      setImportDomain('');
-      setImportCert('');
-      await loadGatewayData();
-    } catch (err: any) {
-      setDataError(err.message || 'Failed to register external certificate');
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  // Loading Screen during SSO Token Verification
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center p-6">
-        <div className="bg-white rounded-[28px] soft-card p-8 max-w-md w-full text-center space-y-3">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto" />
-          <h2 className="text-base font-extrabold text-[#0F172A]">Verifying SSO Jump Token...</h2>
-          <p className="text-xs text-slate-500">
-            Validating cryptographic session with CLM Control Plane.
-          </p>
-        </div>
-      </div>
-    );
+// On mount: check ?token=... in URL or existing session in localStorage
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
+  const urlToken = params.get('token');
+  if (urlToken) {
+    verifyJumpToken(urlToken);
+    return;
   }
 
-  // Unauthenticated Guard Screen (Zero Dummy Fallback)
-  if (!session) {
-    return (
-      <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center p-6 font-sans">
-        <div className="bg-white rounded-[28px] soft-card p-8 max-w-lg w-full space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-extrabold text-[#0F172A]">
-                Gateway Edge Console Authentication Required
-              </h1>
-              <p className="text-xs text-slate-500">
-                Protected by CLM Zero-Trust SSO Jump Tokens
-              </p>
-            </div>
-          </div>
-
-          {authError && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Open your <strong>CLM Tenant Portal → Gateways → View Details</strong> and click{' '}
-            <strong>Open Edge Console (SSO)</strong> to launch an authenticated session for that gateway.
-          </p>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (manualTokenInput.trim()) verifyJumpToken(manualTokenInput);
-            }}
-            className="space-y-3 pt-2 border-t border-slate-100"
-          >
-            <label className="block text-[11px] font-bold text-slate-600">
-              Or paste a signed SSO Jump Token:
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={manualTokenInput}
-                onChange={(e) => setManualTokenInput(e.target.value)}
-                placeholder="eyJhbGciOiJIUzI1NiIs..."
-                className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
-              >
-                Verify
-              </button>
-            </div>
-          </form>
-
-          <div className="pt-2 flex justify-end">
-            <a
-              href={TENANT_PORTAL_URL}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700"
-            >
-              <span>Go to Tenant Portal</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        </div>
-      </div>
-    );
+  const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved) as GatewaySession;
+      if (parsed?.sessionToken && parsed?.gatewayId) {
+        setSession(parsed);
+        setAuthLoading(false);
+        return;
+      }
+    } catch {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
   }
+  setAuthLoading(false);
+}, [verifyJumpToken]);
 
-  const labels = (gateway?.labels as Record<string, any>) || {};
-  const isOnline = gateway?.status === 'ONLINE';
-  const filteredCerts = certificates.filter(
-    (c) =>
-      !searchTerm ||
-      c.domain?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.issuer?.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+const authFetch = useCallback(
+  async (path: string, options: RequestInit = {}) => {
+    if (!session?.sessionToken) throw new Error('Not authenticated');
+    const resp = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.sessionToken}`,
+        ...(options.headers || {}),
+      },
+    });
+    if (resp.status === 401) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      setSession(null);
+      setAuthError('Edge console session expired. Please launch SSO Jump again from Tenant Portal.');
+      throw new Error('Session expired');
+    }
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.message || `Request failed (${resp.status})`);
+    }
+    return data;
+  },
+  [session],
+);
 
-  const navItems = [
-    {
-      id: 'local-console',
-      label: 'Edge Console',
-      icon: <Radio className="h-5 w-5" />,
-      badge: gateway?.status || 'LOADING',
-      active: activeTab === 'local-console',
-      onClick: () => setActiveTab('local-console'),
-    },
-    {
-      id: 'keystore',
-      label: 'Zero-Trust Keystore',
-      icon: <Key className="h-5 w-5" />,
-      badge: `${certificates.length}`,
-      active: activeTab === 'keystore',
-      onClick: () => setActiveTab('keystore'),
-    },
-    {
-      id: 'discovery',
-      label: 'X.509 Discovery',
-      icon: <Search className="h-5 w-5" />,
-      badge: `${certificates.length}`,
-      active: activeTab === 'discovery',
-      onClick: () => setActiveTab('discovery'),
-    },
-    {
-      id: 'ca-import',
-      label: 'Import Paid CA Cert',
-      icon: <Upload className="h-5 w-5" />,
-      active: activeTab === 'ca-import',
-      onClick: () => setActiveTab('ca-import'),
-    },
-    {
-      id: 'commands',
-      label: 'Command Execution',
-      icon: <Terminal className="h-5 w-5" />,
-      badge: `${auditLogs.length}`,
-      active: activeTab === 'commands',
-      onClick: () => setActiveTab('commands'),
-    },
-    {
-      id: 'local-rbac',
-      label: 'Edge RBAC & SSO',
-      icon: <Lock className="h-5 w-5" />,
-      active: activeTab === 'local-rbac',
-      onClick: () => setActiveTab('local-rbac'),
-    },
-  ];
+const loadGatewayData = useCallback(async () => {
+  if (!session) return;
+  setIsLoadingData(true);
+  setDataError(null);
+  try {
+    const [gwRes, certsRes, logsRes] = await Promise.all([
+      authFetch(`/gateways/${session.gatewayId}`),
+      authFetch(`/gateways/${session.gatewayId}/certificates`).catch(() => []),
+      authFetch(`/audit-logs`).catch(() => []),
+    ]);
+    setGateway(gwRes);
+    setCertificates(Array.isArray(certsRes) ? certsRes : []);
+    const allLogs = Array.isArray(logsRes) ? logsRes : [];
+    setAuditLogs(
+      allLogs.filter(
+        (l: any) =>
+          l.resourceId === session.gatewayId ||
+          l.resourceType === 'GATEWAY' ||
+          l.resourceType === 'CERTIFICATE',
+      ),
+    );
+  } catch (err: any) {
+    setDataError(err.message || 'Failed to load gateway data from control plane');
+  } finally {
+    setIsLoadingData(false);
+  }
+}, [session, authFetch]);
 
-  const userInitials = session.user.email.slice(0, 2).toUpperCase();
+useEffect(() => {
+  if (session) {
+    loadGatewayData();
+  }
+}, [session, loadGatewayData]);
 
+const handleLogout = () => {
+  localStorage.removeItem(SESSION_STORAGE_KEY);
+  setSession(null);
+  setGateway(null);
+  setCertificates([]);
+  setAuditLogs([]);
+};
+
+const handleRunPreflight = async (domain?: string) => {
+  if (!session) return;
+  setIsRunningPreflight(true);
+  setActionMsg(null);
+  try {
+    const res = await authFetch(`/gateways/${session.gatewayId}/preflight`, {
+      method: 'POST',
+      body: JSON.stringify({
+        targetType: 'NGINX',
+        domain: domain || certificates[0]?.domain || 'edge-gateway.internal',
+      }),
+    });
+    setActionMsg(
+      res.message ||
+      `Pre-flight check ${res.success ? 'PASSED' : 'completed'} on ${gateway?.name || session.gatewayId}`,
+    );
+    await loadGatewayData();
+  } catch (err: any) {
+    setDataError(err.message || 'Pre-flight check failed');
+  } finally {
+    setIsRunningPreflight(false);
+  }
+};
+
+const handleImportExternalCert = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!session || !importDomain.trim()) return;
+  setIsImporting(true);
+  setDataError(null);
+  try {
+    await authFetch('/certificates', {
+      method: 'POST',
+      body: JSON.stringify({
+        domain: importDomain.trim(),
+        issuer: importIssuer.trim() || 'External Paid CA',
+        gatewayId: session.gatewayId,
+        certificatePem: importCert.trim() || undefined,
+        autoRenew: false,
+      }),
+    });
+    setActionMsg(`Certificate for ${importDomain.trim()} registered and bound to gateway ${gateway?.name}.`);
+    setShowImportModal(false);
+    setImportDomain('');
+    setImportCert('');
+    await loadGatewayData();
+  } catch (err: any) {
+    setDataError(err.message || 'Failed to register external certificate');
+  } finally {
+    setIsImporting(false);
+  }
+};
+
+// Loading Screen during SSO Token Verification
+if (authLoading) {
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans">
-      <Sidebar
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        brandName={gateway?.name || 'Gateway Console'}
-        brandIcon={<ShieldCheck className="h-6 w-6" />}
-        items={navItems}
-        user={{
-          name: session.user.email,
-          role: session.user.role,
-          initials: userInitials,
-          email: session.user.email,
-        }}
-        onLogout={handleLogout}
-        onOpenProfile={() => setActiveTab('local-rbac')}
+    <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center p-6">
+      <div className="bg-white rounded-[28px] soft-card p-8 max-w-md w-full text-center space-y-3">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600 mx-auto" />
+        <h2 className="text-base font-extrabold text-[#0F172A]">Verifying SSO Jump Token...</h2>
+        <p className="text-xs text-slate-500">
+          Validating cryptographic session with CLM Control Plane.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Unauthenticated Guard Screen (Zero Dummy Fallback)
+if (!session) {
+  return (
+    <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center p-6 font-sans">
+      <div className="bg-white rounded-[28px] soft-card p-8 max-w-lg w-full space-y-5">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+            <Lock className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-extrabold text-[#0F172A]">
+              Gateway Edge Console Authentication Required
+            </h1>
+            <p className="text-xs text-slate-500">
+              Protected by CLM Zero-Trust SSO Jump Tokens
+            </p>
+          </div>
+        </div>
+
+        {authError && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{authError}</span>
+          </div>
+        )}
+
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Open your <strong>CLM Tenant Portal → Gateways → View Details</strong> and click{' '}
+          <strong>Open Edge Console (SSO)</strong> to launch an authenticated session for that gateway.
+        </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (manualTokenInput.trim()) verifyJumpToken(manualTokenInput);
+          }}
+          className="space-y-3 pt-2 border-t border-slate-100"
+        >
+          <label className="block text-[11px] font-bold text-slate-600">
+            Or paste a signed SSO Jump Token:
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={manualTokenInput}
+              onChange={(e) => setManualTokenInput(e.target.value)}
+              placeholder="eyJhbGciOiJIUzI1NiIs..."
+              className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Verify
+            </button>
+          </div>
+        </form>
+
+        <div className="pt-2 flex justify-end">
+          <a
+            href={TENANT_PORTAL_URL}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700"
+          >
+            <span>Go to Tenant Portal</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const labels = (gateway?.labels as Record<string, any>) || {};
+const isOnline = gateway?.status === 'ONLINE';
+const filteredCerts = certificates.filter(
+  (c) =>
+    !searchTerm ||
+    c.domain?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.issuer?.toLowerCase().includes(searchTerm.toLowerCase()),
+);
+
+const navItems = [
+  {
+    id: 'local-console',
+    label: 'Edge Console',
+    icon: <Radio className="h-5 w-5" />,
+    badge: gateway?.status || 'LOADING',
+    active: activeTab === 'local-console',
+    onClick: () => setActiveTab('local-console'),
+  },
+  {
+    id: 'keystore',
+    label: 'Zero-Trust Keystore',
+    icon: <Key className="h-5 w-5" />,
+    badge: `${certificates.length}`,
+    active: activeTab === 'keystore',
+    onClick: () => setActiveTab('keystore'),
+  },
+  {
+    id: 'discovery',
+    label: 'X.509 Discovery',
+    icon: <Search className="h-5 w-5" />,
+    badge: `${certificates.length}`,
+    active: activeTab === 'discovery',
+    onClick: () => setActiveTab('discovery'),
+  },
+  {
+    id: 'ca-import',
+    label: 'Import Paid CA Cert',
+    icon: <Upload className="h-5 w-5" />,
+    active: activeTab === 'ca-import',
+    onClick: () => setActiveTab('ca-import'),
+  },
+  {
+    id: 'commands',
+    label: 'Command Execution',
+    icon: <Terminal className="h-5 w-5" />,
+    badge: `${auditLogs.length}`,
+    active: activeTab === 'commands',
+    onClick: () => setActiveTab('commands'),
+  },
+  {
+    id: 'local-rbac',
+    label: 'Edge RBAC & SSO',
+    icon: <Lock className="h-5 w-5" />,
+    active: activeTab === 'local-rbac',
+    onClick: () => setActiveTab('local-rbac'),
+  },
+];
+
+const userInitials = session.user.email.slice(0, 2).toUpperCase();
+
+return (
+  <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans">
+    <Sidebar
+      isCollapsed={isSidebarCollapsed}
+      onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+      brandName={gateway?.name || 'Gateway Console'}
+      brandIcon={<ShieldCheck className="h-6 w-6" />}
+      items={navItems}
+      user={{
+        name: session.user.email,
+        role: session.user.role,
+        initials: userInitials,
+        email: session.user.email,
+      }}
+      onLogout={handleLogout}
+      onOpenProfile={() => setActiveTab('local-rbac')}
+    />
+
+    <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto">
+      <TopHeader
+        icon={<Server className="h-5 w-5 text-blue-600" />}
+        title={gateway ? `Edge Console: ${gateway.name}` : 'CLM Satellite Gateway Console'}
+        subtitle={`Gateway ID: ${session.gatewayId} • Real-time Control Plane Sync`}
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search certificates, domains, issuers..."
+        userInitials={userInitials}
+        actionButton={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadGatewayData}
+              disabled={isLoadingData}
+              className="primary-gradient-btn px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoadingData ? 'animate-spin' : ''}`} />
+              <span>Refresh Live Data</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-rose-600 flex items-center gap-1 cursor-pointer"
+              title="Sign out of Edge Console"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Exit</span>
+            </button>
+          </div>
+        }
       />
 
-      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto">
-        <TopHeader
-          icon={<Server className="h-5 w-5 text-blue-600" />}
-          title={gateway ? `Edge Console: ${gateway.name}` : 'CLM Satellite Gateway Console'}
-          subtitle={`Gateway ID: ${session.gatewayId} • Real-time Control Plane Sync`}
-          searchValue={searchTerm}
-          onSearchChange={setSearchTerm}
-          searchPlaceholder="Search certificates, domains, issuers..."
-          userInitials={userInitials}
-          actionButton={
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={loadGatewayData}
-                disabled={isLoadingData}
-                className="primary-gradient-btn px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isLoadingData ? 'animate-spin' : ''}`} />
-                <span>Refresh Live Data</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-rose-600 flex items-center gap-1 cursor-pointer"
-                title="Sign out of Edge Console"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Exit</span>
-              </button>
-            </div>
-          }
-        />
+      {dataError && (
+        <div className="mb-4 mr-3 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{dataError}</span>
+        </div>
+      )}
 
-        {dataError && (
-          <div className="mb-4 mr-3 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{dataError}</span>
-          </div>
-        )}
+      {actionMsg && (
+        <div className="mb-4 mr-3 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{actionMsg}</span>
+        </div>
+      )}
 
-        {actionMsg && (
-          <div className="mb-4 mr-3 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{actionMsg}</span>
-          </div>
-        )}
-
-        <div className="space-y-6 mr-3 pb-8">
-          {/* TAB 1: Edge Console */}
-          {activeTab === 'local-console' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-[28px] soft-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="h-11 w-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
-                    <Lock className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-extrabold text-slate-900">
-                      Zero-Trust Cryptographic Guarantee Active
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Private keys stay inside the customer VPC edge. The SaaS database stores exactly{' '}
-                      <strong>0 private keys</strong>.
-                    </p>
-                  </div>
+      <div className="space-y-6 mr-3 pb-8">
+        {/* TAB 1: Edge Console */}
+        {activeTab === 'local-console' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-[28px] soft-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
+                  <Lock className="h-5 w-5" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway?.status || 'UNKNOWN'} />
-                  <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                    POSIX 0600 Edge
-                  </span>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Zero-Trust Cryptographic Guarantee Active
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Private keys stay inside the customer VPC edge. The SaaS database stores exactly{' '}
+                    <strong>0 private keys</strong>.
+                  </p>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div className="bg-white rounded-[24px] soft-card p-5">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Daemon Status</div>
-                  <div className={`text-xl font-black mt-1 ${isOnline ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {gateway?.status || '—'}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
-                    {gateway?.lastHeartbeatAt
-                      ? `Last: ${new Date(gateway.lastHeartbeatAt).toLocaleTimeString()}`
-                      : 'No heartbeat received yet'}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-[24px] soft-card p-5">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Daemon Version</div>
-                  <div className="text-xl font-black text-purple-600 mt-1 font-mono">
-                    {gateway?.version && gateway.version !== 'unknown' ? `v${gateway.version}` : 'Pending'}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
-                    {labels.provisionMode || 'STANDARD'}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-[24px] soft-card p-5">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">Bound Certificates</div>
-                  <div className="text-xl font-black text-slate-900 mt-1">{certificates.length}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">Managed via this edge node</div>
-                </div>
-
-                <div className="bg-white rounded-[24px] soft-card p-5">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase">SaaS Key Residue</div>
-                  <div className="text-xl font-black text-emerald-600 mt-1">0 Keys in DB</div>
-                  <div className="text-[11px] text-slate-400 mt-1">100% Zero-Trust Isolated</div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-extrabold text-slate-900">
-                      Runtime Instance &amp; VPC Topology
-                    </h4>
-                    <p className="text-xs text-slate-500">
-                      Live telemetry reported by this gateway to the CLM Control Plane.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRunPreflight()}
-                    disabled={isRunningPreflight}
-                    className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {isRunningPreflight ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Search className="h-3.5 w-3.5" />
-                    )}
-                    <span>Run Pre-Flight Check</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                    <div className="text-[11px] font-bold text-slate-400 uppercase">
-                      Gateway Hostname &amp; Private IP
-                    </div>
-                    <div className="text-sm font-extrabold text-slate-900 font-mono mt-1">
-                      {gateway?.hostname || 'pending-connection'}
-                    </div>
-                    <div className="text-xs text-slate-500 font-mono mt-0.5">
-                      IP: {gateway?.ipAddress && gateway.ipAddress !== '0.0.0.0' ? gateway.ipAddress : 'Pending'}
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                    <div className="text-[11px] font-bold text-slate-400 uppercase">
-                      VPC &amp; Control Plane Egress
-                    </div>
-                    <div className="text-sm font-extrabold text-blue-600 font-mono mt-1 truncate">
-                      {labels.vpcId ? `${labels.vpcId} (${labels.region || 'us-east-1'})` : API_BASE_URL}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      Outbound Port 443 Egress (Zero Inbound Ports)
-                    </div>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge variant={isOnline ? 'healthy' : 'critical'} label={gateway?.status || 'UNKNOWN'} />
+                <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                  POSIX 0600 Edge
+                </span>
               </div>
             </div>
-          )}
 
-          {/* TAB 2: Zero-Trust Keystore */}
-          {activeTab === 'keystore' && (
-            <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Zero-Trust Edge Keystore Bindings
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Private keys for certificates managed by this gateway reside strictly on local edge disk (`chmod 0600`).
-                </p>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="bg-white rounded-[24px] soft-card p-5">
+                <div className="text-[11px] font-bold text-slate-400 uppercase">Daemon Status</div>
+                <div className={`text-xl font-black mt-1 ${isOnline ? 'text-emerald-600' : 'text-rose-600'}`}>
+                  {gateway?.status || '—'}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1">
+                  {gateway?.lastHeartbeatAt
+                    ? `Last: ${new Date(gateway.lastHeartbeatAt).toLocaleTimeString()}`
+                    : 'No heartbeat received yet'}
+                </div>
               </div>
 
-              {filteredCerts.length === 0 ? (
-                <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
-                  No certificates are bound to this gateway yet.
+              <div className="bg-white rounded-[24px] soft-card p-5">
+                <div className="text-[11px] font-bold text-slate-400 uppercase">Daemon Version</div>
+                <div className="text-xl font-black text-purple-600 mt-1 font-mono">
+                  {gateway?.version && gateway.version !== 'unknown' ? `v${gateway.version}` : 'Pending'}
                 </div>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
-                  {filteredCerts.map((cert) => (
-                    <div key={cert.id} className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50/60">
-                      <div>
-                        <div className="text-xs font-extrabold text-slate-900">{cert.domain}</div>
-                        <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                          /etc/clm-gateway/ssl/{cert.domain}.key &bull; {cert.keyAlgorithm || 'RSA_2048'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold font-mono">
-                          chmod 0600 (Edge-Only)
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                <div className="text-[11px] text-slate-400 mt-1">
+                  {labels.provisionMode || 'STANDARD'}
                 </div>
-              )}
-            </div>
-          )}
+              </div>
 
-          {/* TAB 3: Local X.509 Discovery */}
-          {activeTab === 'discovery' && (
+              <div className="bg-white rounded-[24px] soft-card p-5">
+                <div className="text-[11px] font-bold text-slate-400 uppercase">Bound Certificates</div>
+                <div className="text-xl font-black text-slate-900 mt-1">{certificates.length}</div>
+                <div className="text-[11px] text-slate-400 mt-1">Managed via this edge node</div>
+              </div>
+
+              <div className="bg-white rounded-[24px] soft-card p-5">
+                <div className="text-[11px] font-bold text-slate-400 uppercase">SaaS Key Residue</div>
+                <div className="text-xl font-black text-emerald-600 mt-1">0 Keys in DB</div>
+                <div className="text-[11px] text-slate-400 mt-1">100% Zero-Trust Isolated</div>
+              </div>
+            </div>
+
             <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    Certificates Managed / Discovered by Gateway
-                  </h3>
+                  <h4 className="text-sm font-extrabold text-slate-900">
+                    Runtime Instance &amp; VPC Topology
+                  </h4>
                   <p className="text-xs text-slate-500">
-                    Real certificate metadata synced from PostgreSQL for {gateway?.name}.
+                    Live telemetry reported by this gateway to the CLM Control Plane.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleRunPreflight()}
                   disabled={isRunningPreflight}
-                  className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  {isRunningPreflight ? 'Checking...' : 'Run Pre-Flight Check'}
+                  {isRunningPreflight ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  <span>Run Pre-Flight Check</span>
                 </button>
               </div>
 
-              {filteredCerts.length === 0 ? (
-                <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
-                  No discovered or managed certificates on this gateway yet.
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                  <div className="text-[11px] font-bold text-slate-400 uppercase">
+                    Gateway Hostname &amp; Private IP
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900 font-mono mt-1">
+                    {gateway?.hostname || 'pending-connection'}
+                  </div>
+                  <div className="text-xs text-slate-500 font-mono mt-0.5">
+                    IP: {gateway?.ipAddress && gateway.ipAddress !== '0.0.0.0' ? gateway.ipAddress : 'Pending'}
+                  </div>
                 </div>
-              ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
-                      <tr>
-                        <th className="py-3 px-4">Domain</th>
-                        <th className="py-3 px-4">Issuer</th>
-                        <th className="py-3 px-4">Algorithm</th>
-                        <th className="py-3 px-4">Expires</th>
-                        <th className="py-3 px-4">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredCerts.map((cert) => (
-                        <tr key={cert.id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-4 font-bold text-slate-900">{cert.domain}</td>
-                          <td className="py-3 px-4 text-slate-600">{cert.issuer}</td>
-                          <td className="py-3 px-4 font-mono text-slate-500">{cert.keyAlgorithm}</td>
-                          <td className="py-3 px-4 text-slate-600">
-                            {cert.notAfter ? new Date(cert.notAfter).toLocaleDateString() : '—'}
-                          </td>
-                          <td className="py-3 px-4">
-                            <StatusBadge
-                              variant={cert.status === 'ACTIVE' ? 'healthy' : 'warning'}
-                              label={cert.status}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+
+                <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                  <div className="text-[11px] font-bold text-slate-400 uppercase">
+                    VPC &amp; Control Plane Egress
+                  </div>
+                  <div className="text-sm font-extrabold text-blue-600 font-mono mt-1 truncate">
+                    {labels.vpcId ? `${labels.vpcId} (${labels.region || 'us-east-1'})` : API_BASE_URL}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    Outbound Port 443 Egress (Zero Inbound Ports)
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* TAB 4: Import Paid CA Cert */}
-          {activeTab === 'ca-import' && (
-            <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    Import External / Paid CA Certificate
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Register a third-party signed certificate (DigiCert, Sectigo, Entrust) onto this gateway.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowImportModal(true)}
-                  className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>Import Certificate</span>
-                </button>
-              </div>
+        {/* TAB 2: Zero-Trust Keystore */}
+        {activeTab === 'keystore' && (
+          <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                Zero-Trust Edge Keystore Bindings
+              </h3>
               <p className="text-xs text-slate-500">
-                Only public certificate metadata is registered with the Control Plane; private keys stay inside the VPC.
+                Private keys for certificates managed by this gateway reside strictly on local edge disk (`chmod 0600`).
               </p>
             </div>
-          )}
 
-          {/* TAB 5: Command Execution */}
-          {activeTab === 'commands' && (
-            <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  Gateway Command &amp; Audit Execution Log
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Real audit trail from PostgreSQL for gateway enrollment, upgrades, and certificate operations.
-                </p>
+            {filteredCerts.length === 0 ? (
+              <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                No certificates are bound to this gateway yet.
               </div>
-
-              {auditLogs.length === 0 ? (
-                <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
-                  No command logs recorded for this gateway yet.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-xs">
-                  {auditLogs.slice(0, 25).map((log) => (
-                    <div key={log.id} className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70">
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-900 font-mono">{log.action}</div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          Actor: {log.actorEmail || log.actorType} &bull; Resource: {log.resourceType} ({log.resourceId})
-                        </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+                {filteredCerts.map((cert) => (
+                  <div key={cert.id} className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50/60">
+                    <div>
+                      <div className="text-xs font-extrabold text-slate-900">{cert.domain}</div>
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                        /etc/clm-gateway/ssl/{cert.domain}.key &bull; {cert.keyAlgorithm || 'RSA_2048'}
                       </div>
-                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                        {log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold font-mono">
+                        chmod 0600 (Edge-Only)
                       </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 6: Edge RBAC & SSO */}
-          {activeTab === 'local-rbac' && (
-            <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    Verified Edge SSO Session &amp; RBAC
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Cryptographically verified by CLM Backend (`/auth/sso/verify-gateway-jump`).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>End Edge Session</span>
-                </button>
+                  </div>
+                ))}
               </div>
+            )}
+          </div>
+        )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                  <div className="text-[11px] text-slate-500">Authenticated User</div>
-                  <div className="font-bold text-slate-900 mt-0.5">{session.user.email}</div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                  <div className="text-[11px] text-slate-500">RBAC Role</div>
-                  <div className="font-mono font-bold text-blue-700 mt-0.5">{session.user.role}</div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                  <div className="text-[11px] text-slate-500">Tenant ID (RLS Scope)</div>
-                  <div className="font-mono text-slate-700 mt-0.5 truncate">{session.user.tenantId}</div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-                  <div className="text-[11px] text-slate-500">Scoped Gateway ID</div>
-                  <div className="font-mono text-slate-700 mt-0.5 truncate">{session.gatewayId}</div>
-                </div>
+        {/* TAB 3: Local X.509 Discovery */}
+        {activeTab === 'discovery' && (
+          <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Certificates Managed / Discovered by Gateway
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Real certificate metadata synced from PostgreSQL for {gateway?.name}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRunPreflight()}
+                disabled={isRunningPreflight}
+                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isRunningPreflight ? 'Checking...' : 'Run Pre-Flight Check'}
+              </button>
+            </div>
+
+            {filteredCerts.length === 0 ? (
+              <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                No discovered or managed certificates on this gateway yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold">
+                    <tr>
+                      <th className="py-3 px-4">Domain</th>
+                      <th className="py-3 px-4">Issuer</th>
+                      <th className="py-3 px-4">Algorithm</th>
+                      <th className="py-3 px-4">Expires</th>
+                      <th className="py-3 px-4">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCerts.map((cert) => (
+                      <tr key={cert.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-bold text-slate-900">{cert.domain}</td>
+                        <td className="py-3 px-4 text-slate-600">{cert.issuer}</td>
+                        <td className="py-3 px-4 font-mono text-slate-500">{cert.keyAlgorithm}</td>
+                        <td className="py-3 px-4 text-slate-600">
+                          {cert.notAfter ? new Date(cert.notAfter).toLocaleDateString() : '—'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <StatusBadge
+                            variant={cert.status === 'ACTIVE' ? 'healthy' : 'warning'}
+                            label={cert.status}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: Import Paid CA Cert */}
+        {activeTab === 'ca-import' && (
+          <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Import External / Paid CA Certificate
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Register a third-party signed certificate (DigiCert, Sectigo, Entrust) onto this gateway.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Import Certificate</span>
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Only public certificate metadata is registered with the Control Plane; private keys stay inside the VPC.
+            </p>
+          </div>
+        )}
+
+        {/* TAB 5: Command Execution */}
+        {activeTab === 'commands' && (
+          <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900">
+                Gateway Command &amp; Audit Execution Log
+              </h3>
+              <p className="text-xs text-slate-500">
+                Real audit trail from PostgreSQL for gateway enrollment, upgrades, and certificate operations.
+              </p>
+            </div>
+
+            {auditLogs.length === 0 ? (
+              <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                No command logs recorded for this gateway yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                {auditLogs.slice(0, 25).map((log) => (
+                  <div key={log.id} className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 font-mono">{log.action}</div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        Actor: {log.actorEmail || log.actorType} &bull; Resource: {log.resourceType} ({log.resourceId})
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                      {log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 6: Edge RBAC & SSO */}
+        {activeTab === 'local-rbac' && (
+          <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Verified Edge SSO Session &amp; RBAC
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Cryptographically verified by CLM Backend (`/auth/sso/verify-gateway-token`).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>End Edge Session</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                <div className="text-[11px] text-slate-500">Authenticated User</div>
+                <div className="font-bold text-slate-900 mt-0.5">{session.user.email}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                <div className="text-[11px] text-slate-500">RBAC Role</div>
+                <div className="font-mono font-bold text-blue-700 mt-0.5">{session.user.role}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                <div className="text-[11px] text-slate-500">Tenant ID (RLS Scope)</div>
+                <div className="font-mono text-slate-700 mt-0.5 truncate">{session.user.tenantId}</div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+                <div className="text-[11px] text-slate-500">Scoped Gateway ID</div>
+                <div className="font-mono text-slate-700 mt-0.5 truncate">{session.gatewayId}</div>
               </div>
             </div>
-          )}
+          </div>
+        )}
+      </div>
+    </main>
+
+    {/* Import External CA Modal */}
+    <Modal
+      isOpen={showImportModal}
+      onClose={() => setShowImportModal(false)}
+      title="Import External CA Certificate"
+      description={`Bind a signed certificate to gateway ${gateway?.name || session.gatewayId}`}
+      maxWidth="md"
+    >
+      <form onSubmit={handleImportExternalCert} className="space-y-4">
+        <div>
+          <label className="text-[11px] font-bold text-slate-700">Domain (CN / SAN)</label>
+          <input
+            type="text"
+            required
+            value={importDomain}
+            onChange={(e) => setImportDomain(e.target.value)}
+            placeholder="api.yourdomain.com"
+            className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
+          />
         </div>
-      </main>
-
-      {/* Import External CA Modal */}
-      <Modal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        title="Import External CA Certificate"
-        description={`Bind a signed certificate to gateway ${gateway?.name || session.gatewayId}`}
-        maxWidth="md"
-      >
-        <form onSubmit={handleImportExternalCert} className="space-y-4">
-          <div>
-            <label className="text-[11px] font-bold text-slate-700">Domain (CN / SAN)</label>
-            <input
-              type="text"
-              required
-              value={importDomain}
-              onChange={(e) => setImportDomain(e.target.value)}
-              placeholder="api.yourdomain.com"
-              className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] font-bold text-slate-700">Certificate Authority / Issuer</label>
-            <input
-              type="text"
-              value={importIssuer}
-              onChange={(e) => setImportIssuer(e.target.value)}
-              className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] font-bold text-slate-700">Public Certificate PEM (Optional)</label>
-            <textarea
-              rows={4}
-              value={importCert}
-              onChange={(e) => setImportCert(e.target.value)}
-              placeholder="-----BEGIN CERTIFICATE-----"
-              className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowImportModal(false)}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isImporting}
-              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
-            >
-              {isImporting ? 'Registering...' : 'Register Certificate'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-    </div>
-  );
+        <div>
+          <label className="text-[11px] font-bold text-slate-700">Certificate Authority / Issuer</label>
+          <input
+            type="text"
+            value={importIssuer}
+            onChange={(e) => setImportIssuer(e.target.value)}
+            className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] font-bold text-slate-700">Public Certificate PEM (Optional)</label>
+          <textarea
+            rows={4}
+            value={importCert}
+            onChange={(e) => setImportCert(e.target.value)}
+            placeholder="-----BEGIN CERTIFICATE-----"
+            className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setShowImportModal(false)}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isImporting}
+            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            {isImporting ? 'Registering...' : 'Register Certificate'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  </div>
+);
 }
