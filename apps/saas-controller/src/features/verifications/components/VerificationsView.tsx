@@ -43,9 +43,6 @@ export const VerificationsView: React.FC<VerificationsViewProps> = ({
                   <div className="text-xs text-slate-500 mt-1">
                     Requested Tier: <strong>{org.tier}</strong> • Joined: {org.joinedAt}
                   </div>
-                  <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                    UUID: {org.id}
-                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button

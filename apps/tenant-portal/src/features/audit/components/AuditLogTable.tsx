@@ -36,7 +36,10 @@ export const AuditLogTable: React.FC<AuditLogTableProps> = ({ logs }) => {
                 <div>
                   <div className="font-bold text-xs text-[#0F172A]">{log.action}</div>
                   <div className="text-[11px] text-slate-500">
-                    {log.resourceType}: {log.resourceId}
+                    {log.resourceType}
+                    {(log.metadata as any)?.domain || (log.metadata as any)?.name
+                      ? `: ${(log.metadata as any)?.domain || (log.metadata as any)?.name}`
+                      : ''}
                   </div>
                 </div>
               </div>

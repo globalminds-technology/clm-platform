@@ -154,11 +154,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </button>
 
           <div
-            className={`h-12 w-12 rounded-2xl flex items-center justify-center shrink-0 ${
-              isOnline
+            className={`h-12 w-12 rounded-2xl flex items-center justify-center shrink-0 ${isOnline
                 ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
                 : 'bg-slate-100 text-slate-500'
-            }`}
+              }`}
           >
             <Server className="h-6 w-6" />
           </div>
@@ -171,7 +170,11 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
                 label={isOnline ? 'ONLINE' : isInProgress ? 'IN PROGRESS' : isFailed ? 'FAILED' : gateway.status}
               />
             </div>
-            <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">ID: {gateway.id}</p>
+            <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">
+              {gateway.hostname && gateway.hostname !== 'pending-connection'
+                ? gateway.hostname
+                : 'Zero-Trust Edge Gateway'}
+            </p>
           </div>
         </div>
 
@@ -274,11 +277,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
               <div className="font-extrabold text-[11px] text-emerald-900">1. IAM Assumed</div>
             </div>
             <div
-              className={`p-3 rounded-2xl border ${
-                stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE'
+              className={`p-3 rounded-2xl border ${stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : 'bg-blue-50 border-blue-200 text-blue-900'
-              }`}
+                }`}
             >
               <div className="flex justify-center mb-1">
                 {stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE' ? (
@@ -290,11 +292,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
               <div className="font-extrabold text-[11px]">2. Security Group</div>
             </div>
             <div
-              className={`p-3 rounded-2xl border ${
-                stackStatus === 'CREATE_COMPLETE'
+              className={`p-3 rounded-2xl border ${stackStatus === 'CREATE_COMPLETE'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : 'bg-blue-50 border-blue-200 text-blue-900'
-              }`}
+                }`}
             >
               <div className="flex justify-center mb-1">
                 {stackStatus === 'CREATE_COMPLETE' ? (
@@ -306,11 +307,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
               <div className="font-extrabold text-[11px]">3. EC2 Instance</div>
             </div>
             <div
-              className={`p-3 rounded-2xl border ${
-                stackStatus === 'CREATE_COMPLETE'
+              className={`p-3 rounded-2xl border ${stackStatus === 'CREATE_COMPLETE'
                   ? 'bg-blue-50 border-blue-200 text-blue-900'
                   : 'bg-slate-50 border-slate-200 text-slate-500'
-              }`}
+                }`}
             >
               <div className="flex justify-center mb-1">
                 {stackStatus === 'CREATE_COMPLETE' ? (
@@ -535,13 +535,12 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
               </h4>
               {stackStatus && (
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                    stackStatus === 'CREATE_COMPLETE'
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${stackStatus === 'CREATE_COMPLETE'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS'
                         ? 'bg-rose-50 text-rose-700 border-rose-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
-                  }`}
+                    }`}
                 >
                   {stackStatus}
                 </span>
@@ -575,13 +574,12 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
                     <span className="text-slate-500 font-sans truncate">{evt.reason}</span>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
-                      evt.status === 'CREATE_COMPLETE'
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${evt.status === 'CREATE_COMPLETE'
                         ? 'bg-emerald-100 text-emerald-700'
                         : evt.status?.includes('FAILED') || evt.status?.includes('ROLLBACK')
                           ? 'bg-rose-100 text-rose-700'
                           : 'bg-amber-100 text-amber-700'
-                    }`}
+                      }`}
                   >
                     {evt.status}
                   </span>
