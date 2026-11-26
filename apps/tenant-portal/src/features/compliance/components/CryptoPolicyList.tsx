@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Lock, Shield } from 'lucide-react';
 import { InfoBubble, toast } from '@clm/ui';
+import { useAuth } from '../../../context/AuthContext';
 import type { CryptoPolicy } from '../types';
 
 export const INITIAL_POLICIES: CryptoPolicy[] = [
@@ -52,7 +53,35 @@ export const INITIAL_POLICIES: CryptoPolicy[] = [
 ];
 
 export const CryptoPolicyList: React.FC = () => {
-  const [policies, setPolicies] = useState<CryptoPolicy[]>(INITIAL_POLICIES);
+  const { currentTenant } = useAuth();
+  const storageKey = `clm_crypto_policies_${currentTenant?.id || 'default'}`;
+
+  const [policies, setPolicies] = useState<CryptoPolicy[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, boolean>;
+        return INITIAL_POLICIES.map((p) =>
+          typeof parsed[p.id] === 'boolean' ? { ...p, enabled: parsed[p.id]! } : p
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_POLICIES;
+  });
+
+  useEffect(() => {
+    try {
+      const stateMap = policies.reduce<Record<string, boolean>>((acc, p) => {
+        acc[p.id] = p.enabled;
+        return acc;
+      }, {});
+      localStorage.setItem(storageKey, JSON.stringify(stateMap));
+    } catch {
+      // ignore storage errors
+    }
+  }, [policies, storageKey]);
 
   const togglePolicy = (id: string) => {
     setPolicies((prev) =>
@@ -97,18 +126,16 @@ export const CryptoPolicyList: React.FC = () => {
         {policies.map((policy) => (
           <div
             key={policy.id}
-            className={`p-4 rounded-2xl border transition-all ${
-              policy.enabled
+            className={`p-4 rounded-2xl border transition-all ${policy.enabled
                 ? 'bg-white border-slate-200 soft-card'
                 : 'bg-slate-50 border-slate-200/60 opacity-60'
-            }`}
+              }`}
           >
             <div className="flex items-start justify-between pb-2">
               <div className="flex items-center gap-2">
                 <div
-                  className={`p-2 rounded-xl ${
-                    policy.enabled ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'
-                  }`}
+                  className={`p-2 rounded-xl ${policy.enabled ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-500'
+                    }`}
                 >
                   <Lock className="h-4 w-4" />
                 </div>
@@ -122,14 +149,12 @@ export const CryptoPolicyList: React.FC = () => {
               <button
                 type="button"
                 onClick={() => togglePolicy(policy.id)}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                  policy.enabled ? 'bg-blue-600' : 'bg-slate-300'
-                }`}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${policy.enabled ? 'bg-blue-600' : 'bg-slate-300'
+                  }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    policy.enabled ? 'translate-x-4' : 'translate-x-0'
-                  }`}
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${policy.enabled ? 'translate-x-4' : 'translate-x-0'
+                    }`}
                 />
               </button>
             </div>
@@ -141,11 +166,10 @@ export const CryptoPolicyList: React.FC = () => {
                 {policy.ruleValue}
               </span>
               <span
-                className={`font-black uppercase text-[10px] px-2 py-0.5 rounded-full ${
-                  policy.enforcement === 'BLOCK'
+                className={`font-black uppercase text-[10px] px-2 py-0.5 rounded-full ${policy.enforcement === 'BLOCK'
                     ? 'bg-rose-50 text-rose-600'
                     : 'bg-amber-50 text-amber-600'
-                }`}
+                  }`}
               >
                 {policy.enforcement === 'BLOCK' ? 'Strict Block' : 'Audit Warning'}
               </span>

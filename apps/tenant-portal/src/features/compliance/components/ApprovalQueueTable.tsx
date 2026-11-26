@@ -1,36 +1,13 @@
 import React, { useState } from 'react';
 import { CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { Modal, toast, InfoBubble } from '@clm/ui';
+import { useAuth } from '../../../context/AuthContext';
 import type { ApprovalRequest } from '../types';
 
-export const INITIAL_APPROVAL_REQUESTS: ApprovalRequest[] = [
-  {
-    id: 'REQ-101',
-    domain: '*.api.production.internal',
-    environment: 'PRODUCTION',
-    requesterEmail: 'devops-lead@company.com',
-    requesterRole: 'OPERATOR',
-    requestedAt: '2026-11-18 14:20 UTC',
-    reason: 'Wildcard ingress router renewal for AWS EKS microservices cluster.',
-    keyAlgorithm: 'ECDSA_P256',
-    targetCa: 'DigiCert CertCentral',
-    status: 'PENDING',
-  },
-  {
-    id: 'REQ-102',
-    domain: 'checkout-vault.payments.corp',
-    environment: 'PRODUCTION',
-    requesterEmail: 'pci-admin@company.com',
-    requesterRole: 'OPERATOR',
-    requestedAt: '2026-11-18 10:45 UTC',
-    reason: 'High-security payment gateway HSM certificate for PCI-DSS v4.0 scope.',
-    keyAlgorithm: 'RSA_4096',
-    targetCa: 'HashiCorp Vault PKI',
-    status: 'PENDING',
-  },
-];
+export const INITIAL_APPROVAL_REQUESTS: ApprovalRequest[] = [];
 
 export const ApprovalQueueTable: React.FC = () => {
+  const { currentUser } = useAuth();
   const [requests, setRequests] = useState<ApprovalRequest[]>(INITIAL_APPROVAL_REQUESTS);
   const [selectedReq, setSelectedReq] = useState<ApprovalRequest | null>(null);
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
@@ -45,7 +22,7 @@ export const ApprovalQueueTable: React.FC = () => {
           return {
             ...r,
             status: actionType === 'APPROVE' ? 'APPROVED' : 'REJECTED',
-            approverEmail: 'security-admin@tenant.com',
+            approverEmail: currentUser?.email || 'security-officer',
             reviewedAt: new Date().toISOString(),
             reviewNotes: notes || (actionType === 'APPROVE' ? 'Approved by Certificate Officer.' : 'Rejected per policy.'),
           };
@@ -91,11 +68,10 @@ export const ApprovalQueueTable: React.FC = () => {
           </p>
         </div>
         <span
-          className={`px-2.5 py-1 rounded-full text-xs font-black ${
-            pendingCount > 0
+          className={`px-2.5 py-1 rounded-full text-xs font-black ${pendingCount > 0
               ? 'bg-amber-50 text-amber-700 border border-amber-200'
               : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-          }`}
+            }`}
         >
           {pendingCount} Pending Review
         </span>
@@ -114,79 +90,87 @@ export const ApprovalQueueTable: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-            {requests.map((req) => (
-              <tr key={req.id} className="hover:bg-slate-50/50 transition">
-                <td className="py-3.5 px-4">
-                  <div className="font-extrabold text-[#0F172A]">{req.domain}</div>
-                  <div className="text-[10px] text-slate-400 font-mono">{req.id} • {req.requestedAt}</div>
-                  <div className="text-[11px] text-slate-500 italic mt-0.5 max-w-xs truncate" title={req.reason}>
-                    "{req.reason}"
-                  </div>
-                </td>
-                <td className="py-3.5 px-4">
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                      req.environment === 'PRODUCTION'
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-blue-50 text-blue-700 border border-blue-200'
-                    }`}
-                  >
-                    {req.environment}
-                  </span>
-                </td>
-                <td className="py-3.5 px-4">
-                  <div className="font-bold text-[#0F172A]">{req.targetCa}</div>
-                  <div className="text-[10px] text-slate-400 font-mono">{req.keyAlgorithm}</div>
-                </td>
-                <td className="py-3.5 px-4">
-                  <div className="font-semibold text-slate-800">{req.requesterEmail}</div>
-                  <div className="text-[10px] text-slate-400">{req.requesterRole}</div>
-                </td>
-                <td className="py-3.5 px-4">
-                  {req.status === 'PENDING' ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
-                      <Clock className="h-3 w-3" /> Pending Review
-                    </span>
-                  ) : req.status === 'APPROVED' ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="h-3 w-3" /> Approved
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">
-                      <XCircle className="h-3 w-3" /> Rejected
-                    </span>
-                  )}
-                </td>
-                <td className="py-3.5 px-4 text-right">
-                  {req.status === 'PENDING' ? (
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => {
-                          setSelectedReq(req);
-                          setActionType('APPROVE');
-                        }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedReq(req);
-                          setActionType('REJECT');
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition cursor-pointer"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {req.approverEmail?.split('@')[0]}
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
+              {
+                requests.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 px-4 text-center text-xs text-slate-400">
+                      No pending 4-Eyes approval requests. High-risk requests (such as wildcard certificates) will appear here for dual sign-off.
+                    </td>
+                  </tr>
+                ) : (
+                  requests.map((req) => (
+                    <tr key={req.id} className="hover:bg-slate-50/50 transition">
+                      <td className="py-3.5 px-4">
+                        <div className="font-extrabold text-[#0F172A]">{req.domain}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">{req.id} • {req.requestedAt}</div>
+                        <div className="text-[11px] text-slate-500 italic mt-0.5 max-w-xs truncate" title={req.reason}>
+                          "{req.reason}"
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${req.environment === 'PRODUCTION'
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}
+                        >
+                          {req.environment}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#0F172A]">{req.targetCa}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">{req.keyAlgorithm}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800">{req.requesterEmail}</div>
+                        <div className="text-[10px] text-slate-400">{req.requesterRole}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {req.status === 'PENDING' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
+                            <Clock className="h-3 w-3" /> Pending Review
+                          </span>
+                        ) : req.status === 'APPROVED' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="h-3 w-3" /> Approved
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200">
+                            <XCircle className="h-3 w-3" /> Rejected
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {req.status === 'PENDING' ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => {
+                                setSelectedReq(req);
+                                setActionType('APPROVE');
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer flex items-center gap-1"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                            </button>
+                            <button
+                              onClick={() => {
+                                setSelectedReq(req);
+                                setActionType('REJECT');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            {req.approverEmail?.split('@')[0]}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+            ))
+            )}
           </tbody>
         </table>
       </div>
@@ -237,9 +221,8 @@ export const ApprovalQueueTable: React.FC = () => {
               <button
                 type="button"
                 onClick={handleActionConfirm}
-                className={`px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer ${
-                  actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
-                }`}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer ${actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
               >
                 {actionType === 'APPROVE' ? 'Authorize & Dispatch to CA' : 'Confirm Rejection'}
               </button>
