@@ -72,35 +72,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('dashboard'),
     },
     {
-      id: 'certificates',
-      label: 'Certificates',
-      icon: <FileText className="h-5 w-5" />,
-      active: activeTab === 'certificates',
-      onClick: () => setActiveTab('certificates'),
-    },
-    {
-      id: 'discovery',
-      label: 'Discovery & CT',
-      icon: <Radio className="h-5 w-5" />,
-      active: activeTab === 'discovery',
-      onClick: () => setActiveTab('discovery'),
-      hidden: !can('viewDiscovery'),
-    },
-    {
       id: 'gateways',
       label: 'Gateways',
       icon: <Server className="h-5 w-5" />,
       active: activeTab === 'gateways',
       onClick: () => setActiveTab('gateways'),
       hidden: !can('viewGateways'),
-    },
-    {
-      id: 'compliance',
-      label: 'Compliance & Policy',
-      icon: <ShieldCheck className="h-5 w-5" />,
-      active: activeTab === 'compliance',
-      onClick: () => setActiveTab('compliance'),
-      hidden: !can('viewCompliance'),
     },
     {
       id: 'integrations',
@@ -111,12 +88,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('manageSettings'),
     },
     {
-      id: 'audit',
-      label: 'Audit Logs',
-      icon: <Zap className="h-5 w-5" />,
-      active: activeTab === 'audit',
-      onClick: () => setActiveTab('audit'),
-      hidden: !can('viewAudit'),
+      id: 'compliance',
+      label: 'Compliance & Policy',
+      icon: <ShieldCheck className="h-5 w-5" />,
+      active: activeTab === 'compliance',
+      onClick: () => setActiveTab('compliance'),
+      hidden: !can('viewCompliance'),
+    },
+    {
+      id: 'discovery',
+      label: 'Discovery & CT',
+      icon: <Radio className="h-5 w-5" />,
+      active: activeTab === 'discovery',
+      onClick: () => setActiveTab('discovery'),
+      hidden: !can('viewDiscovery'),
+    },
+    {
+      id: 'certificates',
+      label: 'Certificates',
+      icon: <FileText className="h-5 w-5" />,
+      active: activeTab === 'certificates',
+      onClick: () => setActiveTab('certificates'),
     },
     {
       id: 'alerts',
@@ -125,6 +117,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'alerts',
       badge: criticalCount > 0 ? `${criticalCount}` : undefined,
       onClick: () => setActiveTab('alerts'),
+    },
+    {
+      id: 'audit',
+      label: 'Audit Logs',
+      icon: <Zap className="h-5 w-5" />,
+      active: activeTab === 'audit',
+      onClick: () => setActiveTab('audit'),
+      hidden: !can('viewAudit'),
     },
     {
       id: 'settings',
@@ -268,7 +268,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <ArrowLeft className="h-4 w-4 text-slate-500" />
                   <span>Back to Certificates</span>
                 </button>
-              ) : activeTab === 'dashboard' || activeTab === 'gateways' ? null : (
+              ) : activeTab !== 'certificates' ? null : (
                 can('addCert') ? (
                   <button
                     type="button"
