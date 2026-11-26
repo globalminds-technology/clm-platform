@@ -193,15 +193,22 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                         <div className="flex items-center gap-3">
                           <div
                             className={`h-9 w-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${isOnline
-                                ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
-                                : 'bg-slate-100 text-slate-400'
+                              ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
+                              : 'bg-slate-100 text-slate-400'
                               }`}
                           >
                             <Server className="h-4.5 w-4.5" />
                           </div>
                           <div>
                             <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                              <span>{gw.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => onViewDetails(gw)}
+                                className="hover:text-blue-600 transition-colors cursor-pointer text-left"
+                                title="View Gateway Details"
+                              >
+                                {gw.name}
+                              </button>
                               {isOnline && (
                                 <span className="relative flex h-2 w-2" title="Actively Heartbeating">
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>

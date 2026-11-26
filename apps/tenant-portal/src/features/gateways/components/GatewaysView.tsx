@@ -177,6 +177,7 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
               onOpenEnroll={onOpenEnroll}
               onDeleteGateway={onDeleteGateway}
               onViewCertificates={loadGatewayCerts}
+              onViewDetails={(gw) => setSelectedGatewayId(gw.id)}
             />
           )}
 

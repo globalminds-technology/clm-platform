@@ -45,6 +45,7 @@ interface CertificatesViewProps {
   exportAsCsv: () => void;
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
+  onNavigateToIntegrations?: () => void;
   currentTenant: Tenant | null;
 }
 
@@ -72,6 +73,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   exportAsCsv,
   isAddModalOpen,
   setIsAddModalOpen,
+  onNavigateToIntegrations,
   currentTenant,
 }) => {
   // Modals state
@@ -221,6 +223,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           setCerts((prev) => [newCert, ...prev]);
           setSelectedCertId(newCert.id);
         }}
+        onNavigateToIntegrations={onNavigateToIntegrations}
         gateways={gateways}
         currentTenant={currentTenant}
         caIntegrations={caIntegrations}

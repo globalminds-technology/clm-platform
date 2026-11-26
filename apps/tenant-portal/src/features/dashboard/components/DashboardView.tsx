@@ -52,6 +52,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <ExecutivePostureHero
                 metrics={metrics}
                 onViewCritical={() => onNavigateToCerts('CRITICAL')}
+                onNavigateToCerts={onNavigateToCerts}
               />
             </div>
             <div className="xl:col-span-5">
