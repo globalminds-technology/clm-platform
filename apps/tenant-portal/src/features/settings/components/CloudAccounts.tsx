@@ -25,6 +25,8 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
   const [azureClientSecret, setAzureClientSecret] = useState('');
   const [gcpProjectId, setGcpProjectId] = useState('');
   const [gcpServiceAccountJson, setGcpServiceAccountJson] = useState('');
+  const [cloudflareApiToken, setCloudflareApiToken] = useState('');
+  const [cloudflareZoneId, setCloudflareZoneId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [testingCloudId, setTestingCloudId] = useState<string | null>(null);
   const [syncingAcmId, setSyncingAcmId] = useState<string | null>(null);
@@ -89,6 +91,8 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
         azureClientSecret: azureClientSecret.trim() || undefined,
         gcpProjectId: gcpProjectId.trim() || undefined,
         gcpServiceAccountJson: gcpServiceAccountJson.trim() || undefined,
+        cloudflareApiToken: cloudflareApiToken.trim() || undefined,
+        cloudflareZoneId: cloudflareZoneId.trim() || undefined,
       });
 
       setShowAddCloudModal(false);
@@ -101,6 +105,8 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
       setAzureClientSecret('');
       setGcpProjectId('');
       setGcpServiceAccountJson('');
+      setCloudflareApiToken('');
+      setCloudflareZoneId('');
       toast.success(
         'Cloud Account Connected',
         'Credentials securely encrypted with AES-256-GCM in PostgreSQL.'
@@ -125,7 +131,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Connect AWS, Azure, or GCP accounts to discover and automatically deploy certificates to cloud targets (Step 2 Architecture Spec).
+            Connect AWS, Azure, GCP, or Cloudflare accounts for automated DNS-01 validation, cloud discovery, and renewals.
           </p>
         </div>
 
@@ -146,7 +152,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
           </div>
           <h5 className="font-extrabold text-sm text-slate-800">No Cloud Accounts Connected Yet</h5>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Link your AWS IAM Role, Azure Service Principal, or GCP Service Account to unlock automated cloud certificate discovery and renewals.
+            Link your AWS IAM Role, Azure Service Principal, GCP Service Account, or Cloudflare DNS API Token to unlock automated cloud discovery, DNS-01 validation, and renewals.
           </p>
           <button
             type="button"
@@ -154,7 +160,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Connect AWS / Azure / GCP</span>
+            <span>Connect AWS / Azure / GCP / Cloudflare</span>
           </button>
         </div>
       ) : (
@@ -167,13 +173,14 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2.5">
                   <span
-                    className={`px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider ${
-                      account.provider === CloudProvider.AWS
-                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                        : account.provider === CloudProvider.AZURE
+                    className={`px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider ${account.provider === CloudProvider.AWS
+                      ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                      : account.provider === CloudProvider.AZURE
                         ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                    }`}
+                        : account.provider === CloudProvider.CLOUDFLARE
+                          ? 'bg-orange-100 text-orange-800 border border-orange-200'
+                          : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      }`}
                   >
                     {account.provider}
                   </span>
@@ -257,50 +264,56 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
         maxWidth="lg"
       >
         <form onSubmit={handleCreateCloudAccount} className="space-y-4">
-          <div className="flex items-center gap-2 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-            <button
-              type="button"
-              onClick={() => setCloudProvider(CloudProvider.AWS)}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                cloudProvider === CloudProvider.AWS ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCloudProvider(CloudProvider.AWS)}
+                className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.AWS ? 'pill-tab-active' : 'pill-tab-inactive'
+                  }`}
+              >
+                AWS
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloudProvider(CloudProvider.AZURE)}
+              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.AZURE ? 'pill-tab-active' : 'pill-tab-inactive'
+                }`}
             >
-              Amazon Web Services (AWS)
-            </button>
-            <button
-              type="button"
-              onClick={() => setCloudProvider(CloudProvider.AZURE)}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                cloudProvider === CloudProvider.AZURE ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-            >
-              Microsoft Azure
+              Azure
             </button>
             <button
               type="button"
               onClick={() => setCloudProvider(CloudProvider.GCP)}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                cloudProvider === CloudProvider.GCP ? 'pill-tab-active' : 'pill-tab-inactive'
+              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.GCP ? 'pill-tab-active' : 'pill-tab-inactive'
+                }`}
+            >
+              GCP
+            </button>
+            <button
+              type="button"
+              onClick={() => setCloudProvider(CloudProvider.CLOUDFLARE)}
+              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.CLOUDFLARE ? 'pill-tab-active' : 'pill-tab-inactive'
               }`}
             >
-              Google Cloud (GCP)
-            </button>
-          </div>
+            Cloudflare
+          </button>
+        </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Account Label / Identifier
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. AWS Production East"
-              value={cloudAccountName}
-              onChange={(e) => setCloudAccountName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            Account Label / Identifier
+          </label>
+          <input
+            type="text"
+            required
+            placeholder={cloudProvider === CloudProvider.CLOUDFLARE ? 'e.g. Cloudflare Production DNS' : 'e.g. AWS Production East'}
+            value={cloudAccountName}
+            onChange={(e) => setCloudAccountName(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
+          />
+        </div>
 
+        {cloudProvider !== CloudProvider.CLOUDFLARE && (
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
               Cloud Region
@@ -313,139 +326,168 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
             />
           </div>
+        )}
 
-          {cloudProvider === CloudProvider.AWS && (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  AWS Access Key ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="AKIAIOSFODNN7EXAMPLE"
-                  value={awsAccessKey}
-                  onChange={(e) => setAwsAccessKey(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  AWS Secret Access Key
-                </label>
-                <PasswordInput
-                  value={awsSecretKey}
-                  onChange={(e) => setAwsSecretKey(e.target.value)}
-                  placeholder="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-                  className="bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Cross-Account Role ARN (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="arn:aws:iam::123456789012:role/CLMCloudIntegrationRole"
-                  value={awsRoleArn}
-                  onChange={(e) => setAwsRoleArn(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
-                />
-              </div>
+        {cloudProvider === CloudProvider.AWS && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                AWS Access Key ID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="AKIAIOSFODNN7EXAMPLE"
+                value={awsAccessKey}
+                onChange={(e) => setAwsAccessKey(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
             </div>
-          )}
-
-          {cloudProvider === CloudProvider.AZURE && (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Azure Tenant ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="00000000-0000-0000-0000-000000000000"
-                  value={azureTenantId}
-                  onChange={(e) => setAzureTenantId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Client ID (Application ID)
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="00000000-0000-0000-0000-000000000000"
-                  value={azureClientId}
-                  onChange={(e) => setAzureClientId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Client Secret
-                </label>
-                <PasswordInput
-                  value={azureClientSecret}
-                  onChange={(e) => setAzureClientSecret(e.target.value)}
-                  placeholder="Secret value from App Registrations"
-                  className="bg-white"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                AWS Secret Access Key
+              </label>
+              <PasswordInput
+                value={awsSecretKey}
+                onChange={(e) => setAwsSecretKey(e.target.value)}
+                placeholder="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+                className="bg-white"
+              />
             </div>
-          )}
-
-          {cloudProvider === CloudProvider.GCP && (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  GCP Project ID
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="my-gcp-project-12345"
-                  value={gcpProjectId}
-                  onChange={(e) => setGcpProjectId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Service Account Key (JSON)
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={gcpServiceAccountJson}
-                  onChange={(e) => setGcpServiceAccountJson(e.target.value)}
-                  placeholder='{"type": "service_account", "project_id": ...}'
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Cross-Account Role ARN (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="arn:aws:iam::123456789012:role/CLMCloudIntegrationRole"
+                value={awsRoleArn}
+                onChange={(e) => setAwsRoleArn(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
+              />
             </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setShowAddCloudModal(false)}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="primary-gradient-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50"
-            >
-              {isSaving ? 'Connecting...' : 'Save & Authenticate'}
-            </button>
           </div>
-        </form>
-      </Modal>
-    </div>
+        )}
+
+        {cloudProvider === CloudProvider.AZURE && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Azure Tenant ID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="00000000-0000-0000-0000-000000000000"
+                value={azureTenantId}
+                onChange={(e) => setAzureTenantId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Client ID (Application ID)
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="00000000-0000-0000-0000-000000000000"
+                value={azureClientId}
+                onChange={(e) => setAzureClientId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Client Secret
+              </label>
+              <PasswordInput
+                value={azureClientSecret}
+                onChange={(e) => setAzureClientSecret(e.target.value)}
+                placeholder="Secret value from App Registrations"
+                className="bg-white"
+              />
+            </div>
+          </div>
+        )}
+
+        {cloudProvider === CloudProvider.GCP && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                GCP Project ID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="my-gcp-project-12345"
+                value={gcpProjectId}
+                onChange={(e) => setGcpProjectId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Service Account Key (JSON)
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={gcpServiceAccountJson}
+                onChange={(e) => setGcpServiceAccountJson(e.target.value)}
+                placeholder='{"type": "service_account", "project_id": ...}'
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
+              />
+            </div>
+          </div>
+        )}
+
+        {cloudProvider === CloudProvider.CLOUDFLARE && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Cloudflare API Token (Zone:DNS:Edit)
+              </label>
+              <PasswordInput
+                value={cloudflareApiToken}
+                onChange={(e) => setCloudflareApiToken(e.target.value)}
+                placeholder="cf_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                className="bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Cloudflare Zone ID (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="Auto-resolved from domain if left blank"
+                value={cloudflareZoneId}
+                onChange={(e) => setCloudflareZoneId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setShowAddCloudModal(false)}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="primary-gradient-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50"
+          >
+            {isSaving ? 'Connecting...' : 'Save & Authenticate'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+    </div >
   );
 };

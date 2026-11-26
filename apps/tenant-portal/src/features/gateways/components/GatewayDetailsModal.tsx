@@ -222,7 +222,7 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800">
               <Zap className="h-4 w-4 text-amber-500" />
-              <span>Available Gateway Releases &amp; Rolling Upgrades</span>
+              <span>Gateway Agent Version &amp; Updates</span>
             </div>
             <span className="text-[11px] font-mono text-slate-500">
               Current: <strong>{displayVersion}</strong>
@@ -232,59 +232,68 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
           {isLoadingReleases ? (
             <div className="py-4 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading releases...</span>
+              <span>Checking release status...</span>
             </div>
           ) : releases.length === 0 ? (
-            <div className="text-xs text-slate-400 py-2">No published releases found.</div>
+            <div className="text-xs text-slate-400 py-2">
+              Running baseline release ({displayVersion}). Future updates will appear here.
+            </div>
           ) : (
             <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-              {releases.map((rel) => {
-                const isCurrent = gateway.version === rel.version;
-                return (
-                  <div
-                    key={rel.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-slate-900 font-mono">
-                          v{rel.version}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
-                          {rel.channel}
-                        </span>
-                        {rel.pqcEnabled && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                            PQC Ready
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">{rel.summary}</p>
-                    </div>
-
-                    {isCurrent ? (
-                      <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 shrink-0">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Installed</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleUpgrade(rel.version)}
-                        disabled={upgradingVersion === rel.version}
-                        className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                {
+                  releases.map((rel, idx) => {
+                    const isCurrent = gateway.version === rel.version;
+                    const isNewerThanCurrent = idx === 0 && !isCurrent && gateway.version && gateway.version !== 'unknown';
+                    return (
+                      <div
+                        key={rel.id}
+                        className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
                       >
-                        {upgradingVersion === rel.version ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-extrabold text-slate-900 font-mono">
+                              v{rel.version}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                              {rel.channel}
+                            </span>
+                            {rel.pqcEnabled && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                                PQC Ready
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5 truncate">{rel.summary}</p>
+                        </div>
+
+                        {isCurrent ? (
+                          <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 shrink-0">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Up to Date</span>
+                          </span>
+                        ): isNewerThanCurrent ? (
+                        <button
+                          type="button"
+                          onClick={() => handleUpgrade(rel.version)}
+                          disabled={upgradingVersion === rel.version}
+                          className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {upgradingVersion === rel.version ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Zap className="h-3.5 w-3.5 text-amber-600" />
+                          )}
+                          <span>Upgrade to v{rel.version}</span>
+                        </button>
                         ) : (
-                          <Zap className="h-3.5 w-3.5 text-amber-600" />
-                        )}
-                        <span>Deploy v{rel.version}</span>
-                      </button>
+                        <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold shrink-0">
+                          Baseline
+                        </span>
                     )}
-                  </div>
-                );
-              })}
+                      </div>
+                    );
+                  })
+                }
             </div>
           )}
         </div>

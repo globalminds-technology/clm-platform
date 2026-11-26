@@ -394,7 +394,7 @@ export class GatewaysService {
       };
     } catch (err: any) {
       // Roll back the gateway DB record so no orphan OFFLINE gateway remains if CloudFormation rejects the call
-      await this.gatewaysRepository.delete(tenantId, gatewayId).catch(() => {});
+      await this.gatewaysRepository.delete(tenantId, gatewayId).catch(() => { });
       this.logger.error(`AWS CloudFormation CreateStack failed: ${err.message}`);
       throw new BadRequestException(`AWS CloudFormation deployment failed: ${err.message}`);
     }
@@ -456,31 +456,17 @@ export class GatewaysService {
 
   private releases: GatewayVersionRelease[] = [
     {
-      id: 'rel-120',
-      version: '1.2.0',
-      releasedAt: '2026-11-20T10:00:00Z',
+      id: 'rel-100',
+      version: '1.0.0',
+      releasedAt: '2026-11-26T00:00:00Z',
       channel: 'STABLE_ENTERPRISE',
-      downloadUrl: 'https://cdn.clm-platform.internal/dist/gateway/v1.2.0/clm-gateway-linux-amd64.tar.gz',
-      sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
-      summary: 'Production Enterprise Release: Zero-Trust edge key isolation, PQC ML-KEM hybrid exchange, automated CloudFormation agent',
-      cvePatches: ['CVE-2026-4421', 'CVE-2026-1932'],
-      pqcEnabled: true,
-      adaptersAdded: ['NGINX-1.25+', 'Apache-2.4', 'HAProxy-2.8', 'AWS-ALB-Target'],
-      adoptionRate: '88% of enterprise fleet',
-      minSupportedVersion: '1.0.0',
-    },
-    {
-      id: 'rel-110',
-      version: '1.1.0',
-      releasedAt: '2026-08-15T08:00:00Z',
-      channel: 'STABLE_ENTERPRISE',
-      downloadUrl: 'https://cdn.clm-platform.internal/dist/gateway/v1.1.0/clm-gateway-linux-amd64.tar.gz',
-      sha256: '5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8',
-      summary: 'Maintenance baseline with classic RSA/ECDSA local storage and systemd auto-restart watchdog',
-      cvePatches: ['CVE-2025-9982'],
+      downloadUrl: '',
+      sha256: '',
+      summary: 'Initial Satellite Gateway baseline release (v1.0.0) with mTLS control plane sync and local keystore.',
+      cvePatches: [],
       pqcEnabled: false,
-      adaptersAdded: ['NGINX', 'Apache'],
-      adoptionRate: '12% of enterprise fleet',
+      adaptersAdded: ['NGINX', 'Apache', 'AWS-ACM', 'AWS-ALB'],
+      adoptionRate: 'Baseline',
       minSupportedVersion: '1.0.0',
     },
   ];

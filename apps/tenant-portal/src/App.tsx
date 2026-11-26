@@ -122,6 +122,7 @@ function AuthenticatedApp() {
             certsHook.setSelectedCertId(newCert.id);
             setActiveTab('certificates');
           }}
+          onNavigateToIntegrations={() => setActiveTab('integrations')}
           gateways={gatewaysHook.gateways}
           cloudAccounts={settingsHook.cloudAccounts}
           caIntegrations={settingsHook.caIntegrations}
@@ -154,6 +155,7 @@ function AuthenticatedApp() {
           exportAsCsv={certsHook.exportAsCsv}
           isAddModalOpen={isAddModalOpen}
           setIsAddModalOpen={setIsAddModalOpen}
+          onNavigateToIntegrations={() => setActiveTab('integrations')}
           currentTenant={currentTenant}
         />
       )}
@@ -202,6 +204,7 @@ function AuthenticatedApp() {
           caIntegrations={settingsHook.caIntegrations}
           cloudAccounts={settingsHook.cloudAccounts}
           onIntegrationsUpdated={settingsHook.fetchCaIntegrations}
+          onCloudAccountsUpdated={settingsHook.fetchCloudAccounts}
         />
       )}
 

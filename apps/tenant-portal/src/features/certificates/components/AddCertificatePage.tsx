@@ -34,6 +34,7 @@ import { api } from '../../../config/api';
 interface AddCertificatePageProps {
   onBack: () => void;
   onCreated: (newCert: Certificate) => void;
+  onNavigateToIntegrations?: () => void;
   gateways: Gateway[];
   cloudAccounts?: CloudAccount[];
   caIntegrations?: CaIntegration[];
@@ -43,6 +44,7 @@ interface AddCertificatePageProps {
 export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
   onBack,
   onCreated,
+  onNavigateToIntegrations,
   gateways,
   cloudAccounts = [],
   caIntegrations = [],
@@ -252,8 +254,8 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
             type="button"
             onClick={() => setActiveMode('issue')}
             className={`flex-1 sm:flex-initial px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeMode === 'issue'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-blue-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <Shield className="h-4 w-4 text-blue-600" />
@@ -263,8 +265,8 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
             type="button"
             onClick={() => setActiveMode('probe')}
             className={`flex-1 sm:flex-initial px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeMode === 'probe'
-                ? 'bg-white text-indigo-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-indigo-700 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
               }`}
           >
             <Radio className="h-4 w-4 text-indigo-600" />
@@ -333,8 +335,8 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                       }
                     }}
                     className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${certPurpose === p.id
-                        ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
-                        : 'bg-white border-slate-200 hover:bg-slate-50'
+                      ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
+                      : 'bg-white border-slate-200 hover:bg-slate-50'
                       }`}
                   >
                     <div className={`text-xs font-bold ${certPurpose === p.id ? 'text-blue-700' : 'text-slate-800'}`}>
@@ -595,399 +597,421 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                 {/* Sub-panels for active validation method */}
                 {validationMethod === ValidationMethod.DNS_01 && (
                   <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
-                      <span className="text-[11px] text-blue-600 font-semibold">Cloudflare &bull; AWS Route53 &bull; Azure DNS</span>
-                    </div>
-                    {cloudAccounts.length > 0 ? (
-                      <select
-                        value={selectedCloudAccountId}
-                        onChange={(e) => setSelectedCloudAccountId(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600 shadow-2xs"
-                      >
-                        {cloudAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.name} ({acc.provider}) — {acc.maskedSecret}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center justify-between">
-                        <span>No Cloud DNS account connected yet.</span>
-                        <span
-                          className="font-bold text-blue-700 underline cursor-pointer hover:text-blue-900"
-                          onClick={() => setValidationMethod(ValidationMethod.MANUAL)}
-                        >
-                          Switch to Manual DNS Verification
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
+                        <div className="flex items-center gap-3">
+                          <span className="text-[11px] text-blue-600 font-semibold">Cloudflare &bull; AWS Route53 &bull; Azure DNS</span>
+                          {cloudAccounts.length > 0 && onNavigateToIntegrations && (
+                            <button
+                              type="button"
+                              onClick={onNavigateToIntegrations}
+                              className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
+                            >
+                              + Connect Account
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {cloudAccounts.length > 0 ? (
+                        <select
+                          value={selectedCloudAccountId}
+                          onChange={(e) => setSelectedCloudAccountId(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600 shadow-2xs"
+                        >
+                          {cloudAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.name} ({acc.provider}) — {acc.maskedSecret}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                            <span>No Cloud DNS account connected yet.</span>
+                            <div className="flex items-center gap-3">
+                              {onNavigateToIntegrations && (
+                                <button
+                                  type="button"
+                                  onClick={onNavigateToIntegrations}
+                                  className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold hover:bg-blue-700 transition-colors cursor-pointer"
+                                >
+                                  Connect Cloud Account
+                                </button>
+                              )}
+                              <span
+                                className="font-bold text-blue-700 underline cursor-pointer hover:text-blue-900"
+                                onClick={() => setValidationMethod(ValidationMethod.MANUAL)}
+                              >
+                                Switch to Manual DNS Verification
+                              </span>
+                            </div>
+                          </div>
                     )}
-                  </div>
-                )}
+                        </div>
+                      )}
 
-                {validationMethod === ValidationMethod.MANUAL && (
-                  <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-700">Add this record in your domain registrar (GoDaddy, Namecheap, etc.):</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(`${dnsRecordName}  IN  TXT  "${dnsRecordValue}"`);
-                          setCopiedDnsRecord(true);
-                          setTimeout(() => setCopiedDnsRecord(false), 2000);
-                          toast.success('Record Copied', 'Paste this TXT record into your DNS registrar panel.');
-                        }}
-                        className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer"
-                      >
-                        {copiedDnsRecord ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{copiedDnsRecord ? 'Record Copied' : 'Copy DNS Record'}</span>
-                      </button>
+                      {validationMethod === ValidationMethod.MANUAL && (
+                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-700">Add this record in your domain registrar (GoDaddy, Namecheap, etc.):</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(`${dnsRecordName}  IN  TXT  "${dnsRecordValue}"`);
+                                setCopiedDnsRecord(true);
+                                setTimeout(() => setCopiedDnsRecord(false), 2000);
+                                toast.success('Record Copied', 'Paste this TXT record into your DNS registrar panel.');
+                              }}
+                              className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs cursor-pointer"
+                            >
+                              {copiedDnsRecord ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                              <span>{copiedDnsRecord ? 'Record Copied' : 'Copy DNS Record'}</span>
+                            </button>
+                          </div>
+
+                          <div className="p-3 bg-slate-900 text-slate-200 font-mono text-xs rounded-xl space-y-1.5">
+                            <div><span className="text-slate-400">Record Type:</span> <span className="text-emerald-400 font-bold">TXT</span></div>
+                            <div><span className="text-slate-400">Record Host:</span> <span className="text-white font-bold">{dnsRecordName}</span></div>
+                            <div className="truncate"><span className="text-slate-400">Record Value:</span> <span className="text-amber-300 font-bold">{dnsRecordValue}</span></div>
+                          </div>
+                        </div>
+                      )}
+
+                      {validationMethod === ValidationMethod.HTTP_01 && (
+                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs text-slate-700">
+                          <div className="font-bold text-slate-800">HTTP-01 Challenge Workflow:</div>
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            The CA will ping <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{cleanDomainForDns}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically expose this challenge token.
+                          </p>
+                        </div>
+                      )}
+
+                      {validationMethod === ValidationMethod.EMAIL && (
+                        <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
+                          <label className="font-bold text-slate-700 block">Authorized Verification Mailbox:</label>
+                          <input
+                            type="email"
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmail(e.target.value)}
+                            placeholder={`admin@${cleanDomainForDns}`}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono shadow-2xs"
+                          />
+                          <p className="text-[11px] text-slate-400">
+                            The CA sends a cryptographic approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
+                          </p>
+                        </div>
+                      )}
                     </div>
-
-                    <div className="p-3 bg-slate-900 text-slate-200 font-mono text-xs rounded-xl space-y-1.5">
-                      <div><span className="text-slate-400">Record Type:</span> <span className="text-emerald-400 font-bold">TXT</span></div>
-                      <div><span className="text-slate-400">Record Host:</span> <span className="text-white font-bold">{dnsRecordName}</span></div>
-                      <div className="truncate"><span className="text-slate-400">Record Value:</span> <span className="text-amber-300 font-bold">{dnsRecordValue}</span></div>
-                    </div>
-                  </div>
-                )}
-
-                {validationMethod === ValidationMethod.HTTP_01 && (
-                  <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs text-slate-700">
-                    <div className="font-bold text-slate-800">HTTP-01 Challenge Workflow:</div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      The CA will ping <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{cleanDomainForDns}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically expose this challenge token.
-                    </p>
-                  </div>
-                )}
-
-                {validationMethod === ValidationMethod.EMAIL && (
-                  <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
-                    <label className="font-bold text-slate-700 block">Authorized Verification Mailbox:</label>
-                    <input
-                      type="email"
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder={`admin@${cleanDomainForDns}`}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono shadow-2xs"
-                    />
-                    <p className="text-[11px] text-slate-400">
-                      The CA sends a cryptographic approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
-                    </p>
-                  </div>
-                )}
-              </div>
             )}
-          </div>
+                  </div>
 
           {/* Card 4: Autonomous Renewal & Deployment Target */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Zap className="h-4 w-4 text-blue-600" />
-                  <span>4. Autonomous Renewal &amp; Deployment Delivery</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Configure zero-touch automated renewals and target Satellite Gateway push delivery.
-                </p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoRenew}
-                  onChange={(e) => setAutoRenew(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                <span className="ml-2.5 text-xs font-bold text-slate-700">
-                  {autoRenew ? 'Autonomous Active' : 'Manual Renew'}
-                </span>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Renewal Threshold Horizon</span>
-                  <span className="text-xs font-mono font-bold text-blue-600">{renewBeforeDays} Days Before Expiry</span>
-                </label>
-                <select
-                  value={renewBeforeDays}
-                  onChange={(e) => setRenewBeforeDays(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-                >
-                  <option value={30}>30 Days Before Expiration (Recommended Standard)</option>
-                  <option value={21}>21 Days Before Expiration</option>
-                  <option value={14}>14 Days Before Expiration (Tight Schedule)</option>
-                  <option value={7}>7 Days Before Expiration (Critical Threshold)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Deploy to Satellite Gateway</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Private VPC Push</span>
-                </label>
-                <select
-                  value={selectedGatewayId}
-                  onChange={(e) => setSelectedGatewayId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-                >
-                  <option value="">None (Cloud ALB / Inventory Tracking Only)</option>
-                  {gateways.map((gw) => (
-                    <option key={gw.id} value={gw.id}>
-                      {gw.name} ({gw.status === 'ONLINE' ? '🟢 Online' : '⚪ Offline'}) — {gw.ipAddress || 'Daemon'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {selectedGatewayId && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 animate-in fade-in duration-200">
-                <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                  <Server className="h-4 w-4 text-blue-600" />
-                  <span>Satellite Gateway Safe Hot-Reload Hooks</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block text-slate-500 font-medium mb-1">Target Certificate Directory</label>
-                    <input
-                      type="text"
-                      value={targetCertPath}
-                      onChange={(e) => setTargetCertPath(e.target.value)}
-                      placeholder="/etc/ssl/certs/"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-500 font-medium mb-1">Web Server Reload Hook</label>
-                    <input
-                      type="text"
-                      value={reloadCommand}
-                      onChange={(e) => setReloadCommand(e.target.value)}
-                      placeholder="systemctl reload nginx"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Bottom Actions Bar */}
-          <div className="flex items-center justify-end gap-3 pt-3">
-            <button
-              type="button"
-              onClick={onBack}
-              disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || !newDomain.trim()}
-              className="primary-gradient-btn px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-50"
-            >
-              {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-              <span>{isSubmitting ? 'Issuing Certificate...' : `Issue & Track Certificate (${newValidityDays} Days)`}</span>
-            </button>
-          </div>
-        </form>
-      ) : (
-        /* ================= MODE 2: LIVE TLS WATCHDOG ================= */
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-              <Radio className="h-4 w-4 text-indigo-600" />
-              <span>Live TLS Endpoint Watchdog (Probe &amp; Discover)</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Probe any live domain or server over port 443 to inspect real-time X.509 certificate expiry and import it into tracking.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Target Live Hostname / Domain (FQDN)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="e.g. google.com, github.com, or your production app domain"
-                  value={probeDomain}
-                  onChange={(e) => setProbeDomain(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleProbeDomain();
-                    }
-                  }}
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                />
-                <div className="w-24">
-                  <input
-                    type="number"
-                    placeholder="Port"
-                    value={probePort}
-                    onChange={(e) => setProbePort(Number(e.target.value) || 443)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                    title="TLS Port (default 443)"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleProbeDomain()}
-                  disabled={isProbing || !probeDomain.trim()}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center gap-2 shrink-0 shadow-sm cursor-pointer"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isProbing ? 'animate-spin' : ''}`} />
-                  <span>{isProbing ? 'Probing...' : 'Probe Live TLS'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Test Chips */}
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="font-semibold text-slate-400">Quick Test:</span>
-              {['google.com', 'github.com', 'cloudflare.com', 'microsoft.com'].map((domain) => (
-                <button
-                  key={domain}
-                  type="button"
-                  onClick={() => {
-                    setProbeDomain(domain);
-                    handleProbeDomain(domain);
-                  }}
-                  className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-[10px] transition cursor-pointer"
-                >
-                  {domain}
-                </button>
-              ))}
-            </div>
-
-            {probeError && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-                <span>{probeError}</span>
-              </div>
-            )}
-
-            {/* Probe Result Box */}
-            {probeResult && (
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div className="flex items-center gap-3">
-                    <ShieldCheck className="h-6 w-6 text-emerald-600" />
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <div>
-                      <h4 className="text-sm font-bold text-slate-900">{probeResult.domain}</h4>
-                      <p className="text-xs text-slate-500">
-                        Issuer: {probeResult.issuer} &bull; Algorithm: {probeResult.keyAlgorithm}
+                      <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                        <Zap className="h-4 w-4 text-blue-600" />
+                        <span>4. Autonomous Renewal &amp; Deployment Delivery</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Configure zero-touch automated renewals and target Satellite Gateway push delivery.
                       </p>
                     </div>
-                  </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${probeResult.daysRemaining <= 15
-                      ? 'bg-rose-100 text-rose-700'
-                      : probeResult.daysRemaining <= 30
-                        ? 'bg-amber-100 text-amber-700'
-                        : 'bg-emerald-100 text-emerald-700'
-                      }`}
-                  >
-                    {probeResult.daysRemaining} Days Remaining
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid From</span>
-                    <span className="font-semibold text-slate-800 block mt-0.5">
-                      {new Date(probeResult.notBefore).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid To</span>
-                    <span className="font-semibold text-slate-800 block mt-0.5">
-                      {new Date(probeResult.notAfter).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Serial Number</span>
-                    <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
-                      {probeResult.serialNumber}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">SHA-256 Fingerprint</span>
-                    <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
-                      {probeResult.fingerprintSha256.substring(0, 14)}...
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 text-blue-600" />
-                    <span>Subject Alternative Names (SANs):</span>
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {probeResult.sans.map((san, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white text-slate-700 border border-slate-200"
-                      >
-                        {san}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Import Action Controls */}
-                <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
-                    <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-semibold">
+                    <label className="relative inline-flex items-center cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={probeAutoRenew}
-                        onChange={(e) => setProbeAutoRenew(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        checked={autoRenew}
+                        onChange={(e) => setAutoRenew(e.target.checked)}
+                        className="sr-only peer"
                       />
-                      <span>Enable Autonomous Renewal Watchdog</span>
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                      <span className="ml-2.5 text-xs font-bold text-slate-700">
+                        {autoRenew ? 'Autonomous Active' : 'Manual Renew'}
+                      </span>
                     </label>
+                  </div>
 
-                    {gateways.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                        <span>Renewal Threshold Horizon</span>
+                        <span className="text-xs font-mono font-bold text-blue-600">{renewBeforeDays} Days Before Expiry</span>
+                      </label>
                       <select
-                        value={probeGatewayId}
-                        onChange={(e) => setProbeGatewayId(e.target.value)}
-                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none"
+                        value={renewBeforeDays}
+                        onChange={(e) => setRenewBeforeDays(Number(e.target.value))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
                       >
-                        <option value="">No Gateway Binding</option>
+                        <option value={30}>30 Days Before Expiration (Recommended Standard)</option>
+                        <option value={21}>21 Days Before Expiration</option>
+                        <option value={14}>14 Days Before Expiration (Tight Schedule)</option>
+                        <option value={7}>7 Days Before Expiration (Critical Threshold)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                        <span>Deploy to Satellite Gateway</span>
+                        <span className="text-[10px] text-slate-400 font-normal">Private VPC Push</span>
+                      </label>
+                      <select
+                        value={selectedGatewayId}
+                        onChange={(e) => setSelectedGatewayId(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
+                      >
+                        <option value="">None (Cloud ALB / Inventory Tracking Only)</option>
                         {gateways.map((gw) => (
                           <option key={gw.id} value={gw.id}>
-                            Satellite: {gw.name}
+                            {gw.name} ({gw.status === 'ONLINE' ? '🟢 Online' : '⚪ Offline'}) — {gw.ipAddress || 'Daemon'}
                           </option>
                         ))}
                       </select>
-                    )}
+                    </div>
                   </div>
 
+                  {selectedGatewayId && (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 animate-in fade-in duration-200">
+                      <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                        <Server className="h-4 w-4 text-blue-600" />
+                        <span>Satellite Gateway Safe Hot-Reload Hooks</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div>
+                          <label className="block text-slate-500 font-medium mb-1">Target Certificate Directory</label>
+                          <input
+                            type="text"
+                            value={targetCertPath}
+                            onChange={(e) => setTargetCertPath(e.target.value)}
+                            placeholder="/etc/ssl/certs/"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-500 font-medium mb-1">Web Server Reload Hook</label>
+                          <input
+                            type="text"
+                            value={reloadCommand}
+                            onChange={(e) => setReloadCommand(e.target.value)}
+                            placeholder="systemctl reload nginx"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Bottom Actions Bar */}
+                <div className="flex items-center justify-end gap-3 pt-3">
                   <button
                     type="button"
+                    onClick={onBack}
                     disabled={isSubmitting}
-                    onClick={handleImportProbedCert}
-                    className="primary-gradient-btn px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !newDomain.trim()}
+                    className="primary-gradient-btn px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-50"
                   >
                     {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                    <span>Import to Active Monitoring Inventory</span>
+                    <span>{isSubmitting ? 'Issuing Certificate...' : `Issue & Track Certificate (${newValidityDays} Days)`}</span>
                   </button>
                 </div>
+              </form>
+            ) : (
+            /* ================= MODE 2: LIVE TLS WATCHDOG ================= */
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
+              <div className="border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                  <Radio className="h-4 w-4 text-indigo-600" />
+                  <span>Live TLS Endpoint Watchdog (Probe &amp; Discover)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Probe any live domain or server over port 443 to inspect real-time X.509 certificate expiry and import it into tracking.
+                </p>
               </div>
-            )}
-          </div>
-        </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Target Live Hostname / Domain (FQDN)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. google.com, github.com, or your production app domain"
+                      value={probeDomain}
+                      onChange={(e) => setProbeDomain(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleProbeDomain();
+                        }
+                      }}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
+                    />
+                    <div className="w-24">
+                      <input
+                        type="number"
+                        placeholder="Port"
+                        value={probePort}
+                        onChange={(e) => setProbePort(Number(e.target.value) || 443)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
+                        title="TLS Port (default 443)"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleProbeDomain()}
+                      disabled={isProbing || !probeDomain.trim()}
+                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center gap-2 shrink-0 shadow-sm cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isProbing ? 'animate-spin' : ''}`} />
+                      <span>{isProbing ? 'Probing...' : 'Probe Live TLS'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Test Chips */}
+                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                  <span className="font-semibold text-slate-400">Quick Test:</span>
+                  {['google.com', 'github.com', 'cloudflare.com', 'microsoft.com'].map((domain) => (
+                    <button
+                      key={domain}
+                      type="button"
+                      onClick={() => {
+                        setProbeDomain(domain);
+                        handleProbeDomain(domain);
+                      }}
+                      className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-[10px] transition cursor-pointer"
+                    >
+                      {domain}
+                    </button>
+                  ))}
+                </div>
+
+                {probeError && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                    <span>{probeError}</span>
+                  </div>
+                )}
+
+                {/* Probe Result Box */}
+                {probeResult && (
+                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 animate-in fade-in duration-200">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                      <div className="flex items-center gap-3">
+                        <ShieldCheck className="h-6 w-6 text-emerald-600" />
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{probeResult.domain}</h4>
+                          <p className="text-xs text-slate-500">
+                            Issuer: {probeResult.issuer} &bull; Algorithm: {probeResult.keyAlgorithm}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-bold ${probeResult.daysRemaining <= 15
+                          ? 'bg-rose-100 text-rose-700'
+                          : probeResult.daysRemaining <= 30
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                      >
+                        {probeResult.daysRemaining} Days Remaining
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-white border border-slate-200">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid From</span>
+                        <span className="font-semibold text-slate-800 block mt-0.5">
+                          {new Date(probeResult.notBefore).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-slate-200">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid To</span>
+                        <span className="font-semibold text-slate-800 block mt-0.5">
+                          {new Date(probeResult.notAfter).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-slate-200">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Serial Number</span>
+                        <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
+                          {probeResult.serialNumber}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-slate-200">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">SHA-256 Fingerprint</span>
+                        <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
+                          {probeResult.fingerprintSha256.substring(0, 14)}...
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <Layers className="h-3.5 w-3.5 text-blue-600" />
+                        <span>Subject Alternative Names (SANs):</span>
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {probeResult.sans.map((san, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white text-slate-700 border border-slate-200"
+                          >
+                            {san}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Import Action Controls */}
+                    <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-4 text-xs">
+                        <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={probeAutoRenew}
+                            onChange={(e) => setProbeAutoRenew(e.target.checked)}
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>Enable Autonomous Renewal Watchdog</span>
+                        </label>
+
+                        {gateways.length > 0 && (
+                          <select
+                            value={probeGatewayId}
+                            onChange={(e) => setProbeGatewayId(e.target.value)}
+                            className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none"
+                          >
+                            <option value="">No Gateway Binding</option>
+                            {gateways.map((gw) => (
+                              <option key={gw.id} value={gw.id}>
+                                Satellite: {gw.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={handleImportProbedCert}
+                        className="primary-gradient-btn px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer"
+                      >
+                        {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                        <span>Import to Active Monitoring Inventory</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
     )}
-  </div >
-);
+          </div >
+          );
 };
