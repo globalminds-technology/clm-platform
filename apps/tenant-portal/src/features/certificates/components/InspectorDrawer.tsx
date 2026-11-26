@@ -85,16 +85,11 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   // Identify bound Gateway
   const boundGateway = gateways.find((g) => g.id === (cert.gatewayId || selectedGatewayId));
 
-  const mockPemChain = `-----BEGIN CERTIFICATE-----
-MIIFazCCA1OgAwIBAgIRAP7x2/mY7E1zJq0...
-Domain: ${cert.domain}
-Serial: ${cert.serialNumber}
-Issuer: ${caDisplayName}
-SHA-256: ${cert.fingerprintSha256}
------END CERTIFICATE-----`;
+  const pemContent = (cert as any).certificatePem as string | undefined;
 
   const handleCopyPem = () => {
-    navigator.clipboard.writeText(mockPemChain);
+    if (!pemContent) return;
+    navigator.clipboard.writeText(pemContent);
     setCopiedPem(true);
     setTimeout(() => setCopiedPem(false), 2000);
   };
@@ -252,11 +247,11 @@ SHA-256: ${cert.fingerprintSha256}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/60">
               <div className="text-slate-500 font-medium">Assigned Gateway</div>
               <div className="font-bold text-slate-800 mt-0.5 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
-                <span>{boundGateway?.name || 'VPC Daemon Gateway'}</span>
+                <span className={`w-2 h-2 rounded-full inline-block ${boundGateway ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                <span>{boundGateway?.name || 'Unassigned'}</span>
               </div>
               <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                {boundGateway?.hostname || 'gw-prod-01.acme.internal'}
+                {boundGateway?.hostname || 'No gateway assigned'}
               </div>
             </div>
 
@@ -371,18 +366,24 @@ SHA-256: ${cert.fingerprintSha256}
               Chain Verified
             </span>
           </div>
-          <div className="relative">
-            <pre className="p-3.5 bg-slate-900 text-slate-300 font-mono text-[11px] rounded-xl overflow-x-auto leading-relaxed">
-              {mockPemChain}
-            </pre>
-            <button
-              onClick={handleCopyPem}
-              className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-colors"
-              title="Copy PEM block"
-            >
-              {copiedPem ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-          </div>
+          {pemContent ? (
+            <div className="relative">
+              <pre className="p-3.5 bg-slate-900 text-slate-300 font-mono text-[11px] rounded-xl overflow-x-auto leading-relaxed max-h-56">
+                {pemContent}
+              </pre>
+              <button
+                onClick={handleCopyPem}
+                className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                title="Copy PEM block"
+              >
+                {copiedPem ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500">
+              Public PEM chain is not cached in this view — use the <strong>PEM Bundle</strong> download button on the certificate header to export the full chain.
+            </div>
+          )}
         </div>
       </div>
     </Drawer>
