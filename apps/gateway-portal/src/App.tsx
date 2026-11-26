@@ -286,7 +286,7 @@ export function App() {
 
           <p className="text-xs text-slate-600 leading-relaxed">
             Open your <strong>CLM Tenant Portal → Gateways → View Details</strong> and click{' '}
-            <strong>SSO Jump (:8080)</strong> to launch an authenticated session for that gateway.
+            <strong>Open Edge Console (SSO)</strong> to launch an authenticated session for that gateway.
           </p>
 
           <form
