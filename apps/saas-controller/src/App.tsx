@@ -47,7 +47,7 @@ export function App() {
         <VerificationsView organizations={organizations} onApproveTenant={approveTenant} />
       )}
       {activeTab === 'subscriptions' && <SubscriptionsView />}
-      {activeTab === 'billing' && <BillingView />}
+      {activeTab === 'billing' && <BillingView organizations={organizations} />}
       {activeTab === 'releases' && (
         <ReleasesView releases={releases} onPublishRelease={publishRelease} />
       )}

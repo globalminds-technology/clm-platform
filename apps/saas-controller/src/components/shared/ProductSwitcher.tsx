@@ -66,20 +66,40 @@ export const ProductSwitcher: React.FC<ProductSwitcherProps> = ({
 interface AddOrgModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreateOrg: (name: string, slug: string, tier: string) => void;
+  onCreateOrg: (data: {
+    name: string;
+    slug: string;
+    tier: any;
+    adminEmail?: string;
+    adminFirstName?: string;
+    adminLastName?: string;
+  }) => Promise<void> | void;
 }
 
 export const AddOrgModal: React.FC<AddOrgModalProps> = ({ isOpen, onClose, onCreateOrg }) => {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [tier, setTier] = useState('ENTERPRISE');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!name) return;
-    onCreateOrg(name, slug, tier);
-    onClose();
-    setName('');
-    setSlug('');
+    setIsSubmitting(true);
+    try {
+      await onCreateOrg({
+        name,
+        slug,
+        tier,
+        adminEmail: adminEmail || undefined,
+      });
+      onClose();
+      setName('');
+      setSlug('');
+      setAdminEmail('');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -106,32 +126,44 @@ export const AddOrgModal: React.FC<AddOrgModalProps> = ({ isOpen, onClose, onCre
           />
         </div>
         <div>
+          <label className="text-xs font-bold text-slate-700">Admin Email</label>
+          <input
+            type="email"
+            value={adminEmail}
+            onChange={(e) => setAdminEmail(e.target.value)}
+            placeholder="e.g. admin@apex-bank.com"
+            className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
           <label className="text-xs font-bold text-slate-700">Subscription Tier</label>
           <select
             value={tier}
             onChange={(e) => setTier(e.target.value)}
             className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
-            <option value="ENTERPRISE_PLUS">Enterprise Plus ($4,800/mo)</option>
-            <option value="ENTERPRISE">Enterprise Standard ($3,200/mo)</option>
-            <option value="COMMERCIAL">Commercial ($1,950/mo)</option>
-            <option value="STARTER_PAYG">Starter PAYG ($450/mo)</option>
+            <option value="ENTERPRISE">Enterprise Standard ($1,299/mo)</option>
+            <option value="PROFESSIONAL">Professional Team ($599/mo)</option>
+            <option value="AWS_MARKETPLACE_PAYGO">AWS Marketplace PayGO ($299/mo)</option>
+            <option value="COMMUNITY">Community (Free)</option>
           </select>
         </div>
         <div className="flex justify-end gap-2 pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+            disabled={isSubmitting}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleCreate}
-            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
+            disabled={isSubmitting || !name}
+            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
           >
-            Provision Organization
+            {isSubmitting ? 'Provisioning...' : 'Provision Organization'}
           </button>
         </div>
       </div>

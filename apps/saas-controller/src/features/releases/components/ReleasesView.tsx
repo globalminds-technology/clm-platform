@@ -5,7 +5,14 @@ import type { Release } from '../../../types';
 
 interface ReleasesViewProps {
   releases: Release[];
-  onPublishRelease: (version: string, summary: string) => Promise<void>;
+  onPublishRelease: (data: {
+    version: string;
+    summary: string;
+    channel?: 'STABLE_ENTERPRISE' | 'BETA' | 'SECURITY_CRITICAL';
+    sha256?: string;
+    downloadUrl?: string;
+    cvePatches?: string[];
+  }) => Promise<void>;
 }
 
 export const ReleasesView: React.FC<ReleasesViewProps> = ({
@@ -15,12 +22,32 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [newVersion, setNewVersion] = useState('v1.3.0');
   const [newSummary, setNewSummary] = useState('');
+  const [channel, setChannel] = useState<'STABLE_ENTERPRISE' | 'BETA' | 'SECURITY_CRITICAL'>('STABLE_ENTERPRISE');
+  const [sha256, setSha256] = useState('');
+  const [downloadUrl, setDownloadUrl] = useState('');
+  const [cves, setCves] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handlePublish = async () => {
-    if (!newVersion) return;
-    await onPublishRelease(newVersion, newSummary);
-    setShowModal(false);
-    setNewSummary('');
+    if (!newVersion || !newSummary) return;
+    setIsSubmitting(true);
+    try {
+      await onPublishRelease({
+        version: newVersion,
+        summary: newSummary,
+        channel,
+        sha256: sha256.trim() || undefined,
+        downloadUrl: downloadUrl.trim() || undefined,
+        cvePatches: cves.split(',').map((c) => c.trim()).filter(Boolean),
+      });
+      setShowModal(false);
+      setNewSummary('');
+      setSha256('');
+      setDownloadUrl('');
+      setCves('');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -100,6 +127,18 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
             />
           </div>
           <div>
+            <label className="text-xs font-bold text-slate-700">Release Channel</label>
+            <select
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as any)}
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="STABLE_ENTERPRISE">STABLE_ENTERPRISE</option>
+              <option value="BETA">BETA</option>
+              <option value="SECURITY_CRITICAL">SECURITY_CRITICAL</option>
+            </select>
+          </div>
+          <div>
             <label className="text-xs font-bold text-slate-700">Release Changelog & Security Advisories</label>
             <textarea
               value={newSummary}
@@ -109,20 +148,52 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
               className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
+          <div>
+            <label className="text-xs font-bold text-slate-700">SHA-256 Checksum (Optional)</label>
+            <input
+              type="text"
+              value={sha256}
+              onChange={(e) => setSha256(e.target.value)}
+              placeholder="Calculated automatically if left empty"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-700">Custom Download / S3 URL (Optional)</label>
+            <input
+              type="text"
+              value={downloadUrl}
+              onChange={(e) => setDownloadUrl(e.target.value)}
+              placeholder="https://cdn.clm-platform.internal/dist/gateway/..."
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-700">CVE Patches (Comma-separated)</label>
+            <input
+              type="text"
+              value={cves}
+              onChange={(e) => setCves(e.target.value)}
+              placeholder="CVE-2026-1021, CVE-2026-4029"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+          </div>
           <div className="flex justify-end gap-2 pt-3">
             <button
               type="button"
               onClick={() => setShowModal(false)}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+              disabled={isSubmitting}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handlePublish}
-              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
+              disabled={isSubmitting || !newVersion || !newSummary}
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
             >
-              Publish Release
+              {isSubmitting ? 'Publishing...' : 'Publish Release'}
             </button>
           </div>
         </div>

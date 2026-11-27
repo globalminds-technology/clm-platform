@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Server,
   Cloud,
@@ -35,6 +35,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [currentUser, setCurrentUser] = useState<{
+    name: string;
+    role: string;
+    initials: string;
+  }>({
+    name: 'Platform Super Admin',
+    role: 'SUPER_ADMIN',
+    initials: 'SA',
+  });
+
+  useEffect(() => {
+    try {
+      const storedUser = localStorage.getItem('clm_user');
+      if (storedUser) {
+        const parsed = JSON.parse(storedUser);
+        const fullName = `${parsed.firstName || ''} ${parsed.lastName || ''}`.trim() || parsed.email || 'Super Admin';
+        const initials = ((parsed.firstName?.[0] || '') + (parsed.lastName?.[0] || parsed.email?.[0] || 'S')).toUpperCase();
+        setCurrentUser({
+          name: fullName,
+          role: parsed.role || 'SUPER_ADMIN',
+          initials,
+        });
+      }
+    } catch {
+      // Keep fallback
+    }
+  }, []);
 
   const navItems = [
     {
@@ -116,11 +143,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         brandName="Super Admin"
         brandIcon={<ShieldCheck className="h-6 w-6" />}
         items={navItems}
-        user={{
-          name: 'Platform Super Admin',
-          role: 'SUPER_ADMIN',
-          initials: 'SA',
-        }}
+        user={currentUser}
       />
 
       {/* 2. Main Work Area */}
@@ -132,7 +155,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search infrastructure endpoints..."
-          userInitials="SA"
+          userInitials={currentUser.initials}
           actionButton={
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">

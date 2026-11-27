@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Building2,
   CreditCard,
@@ -33,6 +33,34 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [currentUser, setCurrentUser] = useState<{
+    name: string;
+    role: string;
+    initials: string;
+  }>({
+    name: 'Operator',
+    role: 'SAAS_CONTROLLER',
+    initials: 'OP',
+  });
+
+  useEffect(() => {
+    // Try to load operator profile from localStorage or auth token
+    try {
+      const storedUser = localStorage.getItem('clm_user');
+      if (storedUser) {
+        const parsed = JSON.parse(storedUser);
+        const fullName = `${parsed.firstName || ''} ${parsed.lastName || ''}`.trim() || parsed.email || 'Operator';
+        const initials = ((parsed.firstName?.[0] || '') + (parsed.lastName?.[0] || parsed.email?.[0] || 'O')).toUpperCase();
+        setCurrentUser({
+          name: fullName,
+          role: parsed.role || 'SAAS_CONTROLLER',
+          initials,
+        });
+      }
+    } catch {
+      // Keep default
+    }
+  }, []);
 
   const navItems = [
     {
@@ -111,11 +139,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         brandName="SaaS Controller"
         brandIcon={<Briefcase className="h-6 w-6" />}
         items={navItems}
-        user={{
-          name: 'Business Ops Admin',
-          role: 'SAAS_CONTROLLER',
-          initials: 'BO',
-        }}
+        user={currentUser}
       />
 
       {/* 2. Main Work Area */}
@@ -127,7 +151,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search organizations or releases..."
-          userInitials="BO"
+          userInitials={currentUser.initials}
           actionButton={
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
