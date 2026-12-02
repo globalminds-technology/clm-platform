@@ -104,6 +104,15 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     return () => clearInterval(timer);
   }, [isInProgress, loadStackStatus, onGatewayUpdated]);
 
+  // Live heartbeat & telemetry refresh every 15 seconds while ONLINE
+  useEffect(() => {
+    if (!isOnline) return;
+    const timer = setInterval(() => {
+      onGatewayUpdated?.();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isOnline, onGatewayUpdated]);
+
   const displayVersion =
     gateway.version && gateway.version !== 'unknown'
       ? `v${gateway.version}`

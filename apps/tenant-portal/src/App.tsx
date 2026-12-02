@@ -61,6 +61,13 @@ function AuthenticatedApp() {
     }
   }, [currentUser]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeTab === 'certificates' || activeTab === 'alerts' || activeTab === 'compliance') {
+      certsHook.fetchCertificates();
+    }
+  }, [activeTab, currentUser, certsHook.fetchCertificates]);
+
   const handleManualSync = async () => {
     try {
       const stats = await api.scheduler?.evaluateNow();
@@ -193,7 +200,9 @@ function AuthenticatedApp() {
           isLoadingCerts={gatewaysHook.isLoadingCerts}
           loadGatewayCerts={gatewaysHook.loadGatewayCerts}
           onNavigateToCertificates={() => setActiveTab('certificates')}
-          onRefreshGateways={gatewaysHook.fetchGateways}
+          onRefreshGateways={async () => {
+            await Promise.all([gatewaysHook.fetchGateways(), certsHook.fetchCertificates()]);
+          }}
         />
       )}
 
