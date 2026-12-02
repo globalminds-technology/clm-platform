@@ -18,7 +18,7 @@ const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
 const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
 let VERSION = '1.0.0';
 const HOSTNAME = process.env.HOSTNAME || 'gw-prod-01.acme.internal';
-const IP_ADDRESS = '::ffff:10.0.1.15';
+const IP_ADDRESS = process.env.IP_ADDRESS || '::ffff:10.0.1.15';
 const INTERVAL_MS = 30000; // 30-second heartbeat per architecture spec
 
 let lastHeartbeatAt = null;

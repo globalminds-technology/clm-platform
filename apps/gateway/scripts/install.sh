@@ -100,111 +100,13 @@ if ! command -v node >/dev/null 2>&1; then
   fi
 fi
 
-cat << 'EOF' > "$INSTALL_DIR/gateway.js"
-const http = require('http');
-
-let CONTROL_PLANE_URL = process.env.CLM_CONTROL_PLANE_URL || 'http://localhost:4000/api/v1';
-let GATEWAY_ID = process.env.CLM_GATEWAY_ID || '';
-const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
-const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
-const VERSION = '1.0.0';
-const HOSTNAME = process.env.HOSTNAME || 'gateway-agent-prod';
-const IP_ADDRESS = process.env.IP_ADDRESS || '10.0.1.15';
-const INTERVAL_MS = 30000;
-
-console.log(`[INFO] CLM Satellite Gateway starting... Host: ${HOSTNAME}`);
-
-function postJson(path, payload) {
-  return new Promise((resolve, reject) => {
-    try {
-      const url = new URL(`${CONTROL_PLANE_URL}${path}`);
-      const data = JSON.stringify(payload);
-      const options = {
-        hostname: url.hostname,
-        port: url.port || (url.protocol === 'https:' ? 443 : 80),
-        path: url.pathname + (url.search || ''),
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(data),
-        },
-      };
-      const client = url.protocol === 'https:' ? require('https') : http;
-      const req = client.request(options, res => {
-        let body = '';
-        res.on('data', chunk => (body += chunk));
-        res.on('end', () => {
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            try { resolve(JSON.parse(body)); } catch { resolve(body); }
-          } else {
-            reject(new Error(`HTTP ${res.statusCode}: ${body}`));
-          }
-        });
-      });
-      req.on('error', reject);
-      req.write(data);
-      req.end();
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-
-async function enroll() {
-  if (ENROLLMENT_TOKEN && (!GATEWAY_ID || GATEWAY_ID === '')) {
-    try {
-      const resp = await postJson('/ingress/gateway/enroll', {
-        token: ENROLLMENT_TOKEN,
-        hostname: HOSTNAME,
-        ipAddress: IP_ADDRESS,
-        version: VERSION,
-      });
-      if (resp && (resp.gatewayId || resp.id)) {
-        GATEWAY_ID = resp.gatewayId || resp.id;
-        console.log(`[Enrollment] Handshake complete! Assigned Gateway ID: ${GATEWAY_ID}`);
-      }
-    } catch (err) {
-      console.warn(`[Enrollment] Handshake error: ${err.message}`);
-    }
-  }
-}
-
-async function sendBeacon() {
-  if (!GATEWAY_ID) {
-    await enroll();
-  }
-  const cpu = parseFloat((1.2 + Math.random() * 1.5).toFixed(2));
-  const mem = parseFloat((138.0 + Math.random() * 10).toFixed(1));
-  try {
-    const resp = await postJson('/ingress/gateway/heartbeat', {
-      gatewayId: GATEWAY_ID,
-      version: VERSION,
-      ipAddress: IP_ADDRESS,
-      activeCertsCount: 1,
-      metrics: { cpuUsage: cpu, memoryMb: mem },
-    });
-    console.log(`[Beacon ACK] ${new Date().toLocaleTimeString()} -> Gateway ID: ${GATEWAY_ID}`);
-  } catch (err) {
-    console.log(`[Beacon Notice] Outbound polling active. Control plane status: ${err.message}`);
-  }
-}
-
-// Local UI server
-const server = http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/html' });
-  res.end(`<h1>CLM Satellite Gateway Daemon Active</h1><p>Status: ONLINE (Daemon)</p>`);
-});
-
-server.listen(WEB_PORT, async () => {
-  console.log(`[Local Web UI] Listening at http://localhost:${WEB_PORT}`);
-  await enroll();
-  await sendBeacon();
-  setInterval(async () => {
-    if (!GATEWAY_ID) await enroll();
-    await sendBeacon();
-  }, INTERVAL_MS);
-});
-EOF
+# Download full Satellite Gateway runner.js from Control Plane
+echo "[✓] Downloading Satellite Gateway runner.js from $CONTROL_PLANE_URL/ingress/gateway/runner.js"
+if ! curl -fsSL "${CONTROL_PLANE_URL}/ingress/gateway/runner.js" -o "$INSTALL_DIR/gateway.js"; then
+  echo "[ERROR] Failed to download runner.js from control plane."
+  exit 1
+fi
+chmod 750 "$INSTALL_DIR/gateway.js"
 
 cat << 'EOF' > "$INSTALL_DIR/run.sh"
 #!/usr/bin/env bash
