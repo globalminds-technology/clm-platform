@@ -31,6 +31,7 @@ interface AddCertModalProps {
   currentTenant: Tenant | null;
   caIntegrations?: CaIntegration[];
   cloudAccounts?: CloudAccount[];
+  onNavigateToIntegrations?: () => void;
 }
 
 export const AddCertModal: React.FC<AddCertModalProps> = ({
@@ -41,6 +42,7 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
   currentTenant: _currentTenant,
   caIntegrations = [],
   cloudAccounts = [],
+  onNavigateToIntegrations,
 }) => {
   // Certificate Issuance State
   const [certPurpose, setCertPurpose] = useState<'WEB_SERVER' | 'MTLS' | 'WILDCARD'>('WEB_SERVER');
@@ -257,11 +259,22 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
                   ))}
                 </select>
               ) : (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>
-                    No Certificate Authorities connected yet. Connect a CA in <strong>Integrations</strong> first.
-                  </span>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      No Certificate Authorities connected yet. Connect a CA in <strong>Integrations</strong> first.
+                    </span>
+                  </div>
+                  {onNavigateToIntegrations && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToIntegrations}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                    >
+                      Go to Integrations &rarr;
+                    </button>
+                  )}
                 </div>
               )}
             </div>

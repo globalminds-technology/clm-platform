@@ -21,11 +21,13 @@ import { api } from '../../../config/api';
 interface AlertsViewProps {
   certs: Certificate[];
   onRenewCert: (cert: Certificate) => void;
+  onCertUpdated?: (cert: Certificate) => void;
 }
 
 export const AlertsView: React.FC<AlertsViewProps> = ({
   certs,
   onRenewCert,
+  onCertUpdated,
 }) => {
   const { can, currentUser, currentTenant } = useAuth();
   const canManagePolicy = can('managePolicy');
@@ -67,6 +69,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   });
   const [isSendingTestAlert, setIsSendingTestAlert] = useState(false);
   const [isSavingAlertConfig, setIsSavingAlertConfig] = useState(false);
+  const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
+  const [isApprovingBulk, setIsApprovingBulk] = useState(false);
+  const [approvingCertId, setApprovingCertId] = useState<string | null>(null);
 
   const handleSendTestAlert = async () => {
     if (!alertRecipientEmail.trim()) {
@@ -134,6 +139,62 @@ const expiringCount = certs.filter(
 const watchlist = certs.filter(
     (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining <= 30 || c.status === CertStatus.EXPIRED)
   );
+
+  const toggleSelectCert = (id: string) => {
+    setSelectedCertIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const allWatchlistSelected =
+    watchlist.length > 0 && watchlist.every((c) => selectedCertIds.includes(c.id));
+
+  const toggleSelectAllWatchlist = () => {
+    if (allWatchlistSelected) {
+      setSelectedCertIds([]);
+    } else {
+      setSelectedCertIds(watchlist.map((c) => c.id));
+    }
+  };
+
+  const handleApproveSingle = async (cert: Certificate) => {
+    setApprovingCertId(cert.id);
+    try {
+      const updated = await api.certificates.renew(cert.id);
+      onCertUpdated?.(updated);
+      setSelectedCertIds((prev) => prev.filter((id) => id !== cert.id));
+      toast.success('Renewal Approved', `Certificate for ${cert.domain} renewed successfully.`);
+    } catch (err: any) {
+      toast.error('Renewal Failed', err.message || `Could not renew ${cert.domain}. Opening certificate...`);
+      onRenewCert(cert);
+    } finally {
+      setApprovingCertId(null);
+    }
+  };
+
+  const handleApproveBulk = async () => {
+    const targets = watchlist.filter((c) => selectedCertIds.includes(c.id));
+    if (targets.length === 0) return;
+    setIsApprovingBulk(true);
+    let succeeded = 0;
+    let failed = 0;
+    for (const cert of targets) {
+      try {
+        const updated = await api.certificates.renew(cert.id);
+        onCertUpdated?.(updated);
+        succeeded++;
+      } catch {
+        failed++;
+      }
+    }
+    setSelectedCertIds([]);
+    setIsApprovingBulk(false);
+    if (failed === 0) {
+      toast.success('Bulk Renewal Complete', `Approved and renewed ${succeeded} certificate(s).`);
+    } else {
+      toast.warning('Bulk Renewal Finished', `${succeeded} renewed, ${failed} failed. Check CA/DCV configuration.`);
+    }
+  };
 
 return (
   <div className="mr-3 mb-6 space-y-6">
@@ -230,16 +291,44 @@ return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Active Expiry Watchlist (7 cols) */}
       <div className="lg:col-span-7 bg-white rounded-[28px] soft-card p-6 border border-slate-100 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-rose-500" />
             <h4 className="text-xs font-extrabold text-[#0F172A] uppercase tracking-wider">
-              Active Expiry Watchlist
+              Pending Renewal Approvals &amp; Watchlist
             </h4>
           </div>
-          <span className="text-[11px] text-slate-400 font-medium">
-            Threshold: &le; 30 days remaining
-          </span>
+          <div className="flex items-center gap-2">
+            {canRenew && watchlist.length > 0 && (
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allWatchlistSelected}
+                  onChange={toggleSelectAllWatchlist}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Select All</span>
+              </label>
+            )}
+            {canRenew && selectedCertIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleApproveBulk}
+                disabled={isApprovingBulk}
+                className="px-3 py-1.5 rounded-xl text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${isApprovingBulk ? 'animate-spin' : ''}`} />
+                <span>
+                  {isApprovingBulk
+                    ? 'Renewing...'
+                    : `Approve & Renew (${selectedCertIds.length})`}
+                </span>
+              </button>
+            )}
+            <span className="text-[11px] text-slate-400 font-medium">
+              &le; 30d
+            </span>
+          </div>
         </div>
 
         {watchlist.length === 0 ? (
@@ -256,38 +345,51 @@ return (
           <div className="space-y-3">
             {watchlist.map((cert) => {
               const isCritical = cert.daysRemaining <= 7 || cert.status === CertStatus.EXPIRED;
+              const isSelected = selectedCertIds.includes(cert.id);
+              const isApprovingThis = approvingCertId === cert.id;
               return (
                 <div
                   key={cert.id}
                   className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 ${isCritical ? 'bg-rose-50/40 border-rose-200' : 'bg-amber-50/30 border-amber-200'
                     }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-xs text-slate-900 truncate">
-                        {cert.domain}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
-                          }`}
-                      >
-                        {cert.daysRemaining <= 0 ? 'EXPIRED' : `${cert.daysRemaining}d Left`}
-                      </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {canRenew && (
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectCert(cert.id)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+                      />
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold text-xs text-slate-900 truncate">
+                          {cert.domain}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
+                            }`}
+                        >
+                          {cert.daysRemaining <= 0 ? 'EXPIRED' : `${cert.daysRemaining}d Left`}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-mono truncate">
+                        {cert.issuer} &bull; Expires: {new Date(cert.notAfter).toLocaleDateString()}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 font-mono truncate">
-                      {cert.issuer} &bull; Expires: {new Date(cert.notAfter).toLocaleDateString()}
-                    </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {canRenew && (
                       <button
                         type="button"
-                        onClick={() => onRenewCert(cert)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
+                        disabled={isApprovingThis || isApprovingBulk}
+                        onClick={() => handleApproveSingle(cert)}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-50"
                       >
-                        <RefreshCw className="h-3 w-3" />
-                        <span>Renew</span>
+                        <RefreshCw className={`h-3 w-3 ${isApprovingThis ? 'animate-spin' : ''}`} />
+                        <span>{isApprovingThis ? 'Renewing...' : 'Approve & Renew'}</span>
                       </button>
                     )}
                   </div>

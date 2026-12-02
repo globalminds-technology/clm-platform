@@ -21,7 +21,7 @@ import {
   type StackEvent,
 } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
-import { api } from '../../../config/api';
+import { api, API_BASE_URL } from '../../../config/api';
 
 interface GatewayDetailsViewProps {
   gateway: Gateway;
@@ -42,6 +42,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const [isLoadingReleases, setIsLoadingReleases] = useState(false);
   const [upgradingVersion, setUpgradingVersion] = useState<string | null>(null);
   const [isJumpingSso, setIsJumpingSso] = useState(false);
+  const [isScanningVpc, setIsScanningVpc] = useState(false);
+  const [isSyncingAcm, setIsSyncingAcm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Live AWS CloudFormation Stack Status
@@ -139,6 +141,78 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     }
   };
 
+  const deriveSubnetCidr = (ip?: string | null): string => {
+    const cleanIp = (ip || '').replace(/^::ffff:/, '').trim();
+    const parts = cleanIp.split('.');
+    if (parts.length === 4 && parts.every((p) => /^\d+$/.test(p))) {
+      return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+    }
+    return cleanIp || '127.0.0.1';
+  };
+
+  const handleScanVpcNow = async () => {
+    if (!isOnline) {
+      toast.error('Gateway Offline', `${gateway.name} must be ONLINE to run an in-VPC scan.`);
+      return;
+    }
+    const targetCidr = (labels.vpcCidr as string) || deriveSubnetCidr(gateway.ipAddress);
+    setIsScanningVpc(true);
+    try {
+      const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+      const resp = await fetch(`${API_BASE_URL}/gateways/${gateway.id}/scan-network`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ targets: [targetCidr], ports: [443] }),
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to queue in-VPC scan on Satellite Gateway');
+      }
+      toast.success(
+        'In-VPC Scan Queued',
+        `${gateway.name} will scan ${targetCidr} (port 443) on its next heartbeat and auto-sync discovered certificates.`,
+      );
+      onGatewayUpdated?.();
+    } catch (err: any) {
+      toast.error('VPC Scan Failed', err.message || 'Could not dispatch scan to gateway');
+    } finally {
+      setIsScanningVpc(false);
+    }
+  };
+
+  const handleSyncAwsAcm = async () => {
+    setIsSyncingAcm(true);
+    try {
+      const accounts = await api.cloudAccounts.list();
+      const targetAwsAccountId = labels.awsAccountId as string | undefined;
+      const matched =
+        accounts.find((a) => targetAwsAccountId && a.awsAccountId === targetAwsAccountId) ||
+        accounts.find((a) => String(a.provider).toUpperCase() === 'AWS');
+
+      if (!matched) {
+        toast.warning(
+          'No AWS Cloud Account Linked',
+          'Link your AWS Cross-Account Role in Settings → Cloud Accounts (or deploy via CloudFormation) first.',
+        );
+        return;
+      }
+
+      const res = await api.cloudAccounts.syncAcm(matched.id);
+      toast.success(
+        'AWS ACM Synchronized',
+        `Discovered ${res.discovered ?? 0} certificate(s) (${res.updated ?? 0} updated) from ${matched.name}.`,
+      );
+      onGatewayUpdated?.();
+    } catch (err: any) {
+      toast.error('ACM Sync Failed', err.message || 'Could not pull certificates from AWS ACM.');
+    } finally {
+      setIsSyncingAcm(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Top Page Header & Action Bar */}
@@ -179,6 +253,36 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleScanVpcNow}
+            disabled={!isOnline || isScanningVpc}
+            title={isOnline ? 'Scan this gateway subnet for TLS certificates' : 'Gateway must be ONLINE'}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isScanningVpc ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Activity className="h-3.5 w-3.5" />
+            )}
+            <span>{isScanningVpc ? 'Queuing Scan...' : 'Scan VPC Now'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSyncAwsAcm}
+            disabled={isSyncingAcm}
+            title="Sync certificates from linked AWS ACM account"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isSyncingAcm ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Cloud className="h-3.5 w-3.5" />
+            )}
+            <span>{isSyncingAcm ? 'Syncing ACM...' : 'Sync AWS ACM'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => onViewCertificates(gateway)}
