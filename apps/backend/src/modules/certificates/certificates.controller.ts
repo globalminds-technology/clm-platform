@@ -181,6 +181,28 @@ export class CertificatesController {
     return this.certificatesService.updateBinding(tenantId, id, body, user);
   }
 
+  @Get(':id/manual-dns-challenge')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Get the DNS TXT challenge record required for manual domain validation' })
+  async getManualDnsChallenge(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.certificatesService.getManualDnsChallenge(tenantId, id);
+  }
+
+  @Post(':id/verify-manual-dns')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Verify live DNS TXT record for a pending manual validation certificate' })
+  async verifyManualDns(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @CurrentUser() user?: any,
+  ) {
+    return this.certificatesService.verifyManualDns(tenantId, id, user);
+  }
+
   @Get('zero-trust-audit')
   @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR)
   @ApiOperation({ summary: 'Audit Zero-Trust compliance verifying 0 private keys reside in SaaS Control Plane' })

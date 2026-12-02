@@ -28,7 +28,7 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
     handleImportDiscoveredCert,
     handleCreateJob,
     handleDeleteJob,
-  } = useDiscovery(onCertImported);
+  } = useDiscovery(onCertImported, gateways);
 
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">

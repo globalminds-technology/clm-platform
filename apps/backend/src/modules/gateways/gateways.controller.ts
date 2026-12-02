@@ -270,4 +270,21 @@ export class GatewaysController {
 
     return res;
   }
+
+  @Post(':id/scan-network')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER, Role.SECURITY_LEAD)
+  @ApiOperation({ summary: 'Dispatch an in-VPC TLS network scan command to a Satellite Gateway' })
+  @ApiResponse({ status: 201, description: 'Network scan command queued for gateway' })
+  async dispatchNetworkScan(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { targets: string[]; ports?: number[] },
+  ) {
+    return this.gatewaysService.dispatchNetworkScan(
+      tenantId,
+      id,
+      body.targets || [],
+      body.ports || [443],
+    );
+  }
 }

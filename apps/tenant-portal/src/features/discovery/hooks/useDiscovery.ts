@@ -3,13 +3,18 @@ import {
   KeyAlgorithm,
   ValidationMethod,
   CertificateTrackingMode,
+  GatewayStatus,
   type Certificate,
+  type Gateway,
 } from '@clm/shared-types';
 import { toast } from '@clm/ui';
-import { api } from '../../../config/api';
+import { api, API_BASE_URL } from '../../../config/api';
 import { type DiscoveryJob, type DiscoveredInstallation } from '../types';
 
-export function useDiscovery(onCertImported?: (cert: Certificate) => void) {
+export function useDiscovery(
+  onCertImported?: (cert: Certificate) => void,
+  gateways: Gateway[] = [],
+) {
   const [discoverySubTab, setDiscoverySubTab] = useState<'jobs' | 'installations'>('jobs');
   const [discoveryJobs, setDiscoveryJobs] = useState<DiscoveryJob[]>(() => {
     try {
@@ -54,6 +59,53 @@ export function useDiscovery(onCertImported?: (cert: Certificate) => void) {
         .map((p) => Number(p.trim()))
         .filter((p) => Number.isInteger(p) && p > 0 && p <= 65535);
       const portsToScan = portList.length > 0 ? portList : [443];
+
+      // If job is assigned to an in-VPC Satellite Gateway, dispatch SCAN_NETWORK to that Gateway
+      if (job.gateway && job.gateway !== 'INTERNET') {
+        const targetGateway = gateways.find(
+          (g) => g.name === job.gateway || g.id === job.gateway,
+        );
+        if (!targetGateway) {
+          toast.error('Gateway Not Found', `Selected gateway "${job.gateway}" is no longer enrolled.`);
+          return;
+        }
+        if (targetGateway.status !== GatewayStatus.ONLINE) {
+          toast.error('Gateway Offline', `Gateway "${targetGateway.name}" is ${targetGateway.status}. Bring it ONLINE to run an in-VPC scan.`);
+          return;
+        }
+
+        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+        const resp = await fetch(`${API_BASE_URL}/gateways/${targetGateway.id}/scan-network`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ targets: targetList, ports: portsToScan }),
+        });
+        if (!resp.ok) {
+          const errData = await resp.json().catch(() => ({}));
+          throw new Error(errData.message || 'Failed to queue in-VPC scan on Satellite Gateway');
+        }
+
+        setDiscoveryJobs((prev) => {
+          const updated = prev.map((j) =>
+            j.id === (jobId || job.id)
+              ? { ...j, status: 'RUNNING' as const, lastRunAt: new Date().toISOString() }
+              : j
+          );
+          try {
+            localStorage.setItem('clm_discovery_jobs', JSON.stringify(updated));
+          } catch { }
+          return updated;
+        });
+
+        toast.success(
+          'In-VPC Scan Queued on Gateway',
+          `${targetGateway.name} will scan ${targetList.join(', ')} on its next heartbeat and auto-sync discovered certificates to your inventory.`,
+        );
+        return;
+      }
 
       let foundCount = 0;
       for (const target of targetList) {

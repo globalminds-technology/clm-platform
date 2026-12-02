@@ -6,6 +6,7 @@
 
 const http = require('http');
 const https = require('https');
+const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -25,6 +26,7 @@ let lastHeartbeatStatus = 'INITIALIZING';
 let executedCommands = [];
 let localDiscoveredCerts = [];
 let currentSsoSession = null; // Active Keycloak SSO Edge Session
+const activeHttp01Tokens = new Map(); // token -> keyAuthorization for ACME HTTP-01 DCV
 
 console.log(`\n================================================================`);
 console.log(`📡 CLM Satellite Gateway Daemon v${VERSION}`);
@@ -119,12 +121,52 @@ function generateLocalPrivateKeyAndCsr(domain, sans = [], keyAlgorithm = 'RSA_20
     console.log(`[Zero-Trust PKI] Generated local private key for ${domain} strictly at ${keyPath} (Mode 0600). Private key never leaves this node.`);
   }
 
-  const csrPayload = Buffer.from(JSON.stringify({ domain, sans, algorithm: keyAlgorithm, issuedAt: new Date().toISOString() })).toString('base64');
-  const csrPem = [
-    '-----BEGIN CERTIFICATE REQUEST-----',
-    csrPayload,
-    '-----END CERTIFICATE REQUEST-----',
-  ].join('\n');
+  const safeDomain = String(domain || 'localhost').replace(/[^a-zA-Z0-9.*-]/g, '');
+  const allSans = Array.from(
+    new Set(
+      [safeDomain, ...(Array.isArray(sans) ? sans : [])]
+        .map((s) => String(s || '').replace(/[^a-zA-Z0-9.*-]/g, ''))
+        .filter(Boolean),
+    ),
+  );
+
+  let csrPem = '';
+  const tmpConfPath = path.join(defaultDir, `.csr-${safeDomain.replace(/\*/g, '_')}-${Date.now()}.cnf`);
+  try {
+    const sanEntries = allSans.map((s, idx) => `DNS.${idx + 1} = ${s}`).join('\n');
+    const opensslConfig = [
+      '[req]',
+      'default_md = sha256',
+      'prompt = no',
+      'distinguished_name = dn',
+      'req_extensions = req_ext',
+      '',
+      '[dn]',
+      `CN = ${safeDomain}`,
+      '',
+      '[req_ext]',
+      'subjectAltName = @alt_names',
+      '',
+      '[alt_names]',
+      sanEntries,
+      '',
+    ].join('\n');
+    fs.writeFileSync(tmpConfPath, opensslConfig, { mode: 0o600, encoding: 'utf8' });
+
+    csrPem = child_process.execFileSync(
+      'openssl',
+      ['req', '-new', '-key', keyPath, '-config', tmpConfPath],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10000 },
+    ).trim();
+  } catch (csrErr) {
+    throw new Error(`Failed to generate PKCS#10 CSR via OpenSSL for ${safeDomain}: ${csrErr.message}`);
+  } finally {
+    try {
+      if (fs.existsSync(tmpConfPath)) fs.unlinkSync(tmpConfPath);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
 
   return {
     domain,
@@ -219,6 +261,135 @@ function scanLocalCertificates() {
 
   localDiscoveredCerts = discovered;
   return discovered;
+}
+
+// 1b. In-VPC TLS Network Scanner (handles hostnames, IPs, and /24-/32 CIDRs)
+function expandCidrHosts(target) {
+  const trimmed = String(target || '').trim();
+  const cidrMatch = trimmed.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\/(\d{1,2})$/);
+  if (!cidrMatch) {
+    const cleaned = trimmed.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].trim();
+    return cleaned ? [cleaned] : [];
+  }
+
+  const baseIp = cidrMatch[1];
+  const prefix = parseInt(cidrMatch[2], 10);
+  if (prefix < 24 || prefix > 32) {
+    console.warn(`[Network Scan] CIDR /${prefix} too wide; capping scan to /24 (${baseIp}/24).`);
+  }
+  const effectivePrefix = Math.max(24, Math.min(32, prefix));
+  const parts = baseIp.split('.').map(Number);
+  if (parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) return [];
+
+  const ipInt = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+  const hostCount = Math.min(254, Math.pow(2, 32 - effectivePrefix));
+  const mask = effectivePrefix === 0 ? 0 : (~0 << (32 - effectivePrefix)) >>> 0;
+  const network = (ipInt & mask) >>> 0;
+  const hosts = [];
+  const startOffset = effectivePrefix <= 30 ? 1 : 0;
+  const endOffset = effectivePrefix <= 30 ? hostCount : 0;
+  for (let i = startOffset; i <= endOffset && hosts.length < 254; i++) {
+    const addr = (network + i) >>> 0;
+    hosts.push([(addr >>> 24) & 255, (addr >>> 16) & 255, (addr >>> 8) & 255, addr & 255].join('.'));
+  }
+  return hosts;
+}
+
+function probeTlsHost(host, port) {
+  return new Promise((resolve) => {
+    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    const socket = tls.connect(
+      {
+        host,
+        port,
+        servername: isIp ? undefined : host,
+        rejectUnauthorized: false,
+        timeout: 3000,
+      },
+      () => {
+        try {
+          const cert = socket.getPeerCertificate(false);
+          socket.end();
+          if (!cert || !cert.subject) {
+            return resolve(null);
+          }
+          const domain = cert.subject.CN || host;
+          const sans = cert.subjectaltname
+            ? cert.subjectaltname.split(',').map((s) => s.trim().replace(/^DNS:/, '').replace(/^IP Address:/, ''))
+            : [domain];
+          const notBefore = cert.valid_from ? new Date(cert.valid_from).toISOString() : new Date().toISOString();
+          const notAfter = cert.valid_to ? new Date(cert.valid_to).toISOString() : new Date(Date.now() + 90 * 86400000).toISOString();
+          const expiryDays = Math.max(0, Math.ceil((new Date(notAfter).getTime() - Date.now()) / 86400000));
+          resolve({
+            domain,
+            sans,
+            issuer: cert.issuer?.CN || cert.issuer?.O || 'Unknown CA',
+            serialNumber: cert.serialNumber || 'UNKNOWN',
+            keyAlgorithm: cert.bits ? `RSA_${cert.bits}` : 'RSA_2048',
+            notBefore,
+            notAfter,
+            expiryDays,
+            endpoint: `${host}:${port}`,
+          });
+        } catch {
+          socket.destroy();
+          resolve(null);
+        }
+      },
+    );
+    socket.on('timeout', () => {
+      socket.destroy();
+      resolve(null);
+    });
+    socket.on('error', () => {
+      resolve(null);
+    });
+  });
+}
+
+async function executeNetworkScan(cmd) {
+  const payload = cmd.payload || {};
+  const targets = Array.isArray(payload.targets) ? payload.targets : [];
+  const ports = Array.isArray(payload.ports) && payload.ports.length > 0 ? payload.ports : [443];
+
+  const allHosts = [];
+  for (const t of targets) {
+    allHosts.push(...expandCidrHosts(t));
+  }
+
+  const discovered = [];
+  const concurrency = 16;
+  const tasks = [];
+  for (const host of allHosts) {
+    for (const port of ports) {
+      tasks.push({ host, port: Number(port) || 443 });
+    }
+  }
+
+  for (let i = 0; i < tasks.length; i += concurrency) {
+    const batch = tasks.slice(i, i + concurrency);
+    const results = await Promise.all(batch.map((t) => probeTlsHost(t.host, t.port)));
+    for (const r of results) {
+      if (r) discovered.push(r);
+    }
+  }
+
+  // Merge into localDiscoveredCerts so heartbeats stay in sync
+  for (const cert of discovered) {
+    if (!localDiscoveredCerts.some((c) => c.domain === cert.domain)) {
+      localDiscoveredCerts.push(cert);
+    }
+  }
+
+  console.log(`[Network Scan] Probed ${tasks.length} target(s); discovered ${discovered.length} TLS certificate(s).`);
+  return {
+    status: 'COMPLETED',
+    result: {
+      discovered,
+      scannedCount: tasks.length,
+      message: `In-VPC scan completed across ${tasks.length} socket(s). Found ${discovered.length} TLS certificate(s).`,
+    },
+  };
 }
 
 // 2. Safe Deployment Hot-Reload with Pre-Flight Syntax Check & Rollback Safeguard
@@ -448,6 +619,30 @@ async function sendHeartbeat() {
             ...deployRes.result,
             status: deployRes.status === 'COMPLETED' ? 'SUCCESS' : 'FAILED',
           };
+        } else if (cmd.type === 'SCAN_NETWORK') {
+          const scanRes = await executeNetworkScan(cmd);
+          ackStatus = scanRes.status;
+          ackError = scanRes.errorMessage;
+          commandResult = {
+            ...commandResult,
+            ...scanRes.result,
+            status: scanRes.status === 'COMPLETED' ? 'SUCCESS' : 'FAILED',
+          };
+        } else if (cmd.type === 'HTTP_01_CHALLENGE') {
+          const token = cmd.payload?.token;
+          const keyAuth = cmd.payload?.keyAuthorization;
+          if (token && keyAuth) {
+            activeHttp01Tokens.set(token, keyAuth);
+            console.log(`[ACME HTTP-01] Registered challenge token '/.well-known/acme-challenge/${token}'`);
+            commandResult = {
+              ...commandResult,
+              token,
+              message: `HTTP-01 challenge token staged for ${cmd.payload?.domain || 'domain'}.`,
+            };
+          } else {
+            ackStatus = 'FAILED';
+            ackError = 'Missing token or keyAuthorization for HTTP_01_CHALLENGE';
+          }
         } else if (cmd.type === 'UPGRADE_VERSION') {
           const prevVer = VERSION;
           const targetVer = cmd.payload?.targetVersion || '1.2.0';
@@ -532,6 +727,20 @@ const webServer = http.createServer((req, res) => {
       'Location': '/',
     });
     res.end();
+    return;
+  }
+
+  // Handle ACME HTTP-01 Domain Control Validation Challenges
+  if (url.pathname.startsWith('/.well-known/acme-challenge/')) {
+    const token = url.pathname.replace('/.well-known/acme-challenge/', '').trim();
+    const keyAuth = activeHttp01Tokens.get(token);
+    if (keyAuth) {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(keyAuth);
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Challenge token not found');
     return;
   }
 
