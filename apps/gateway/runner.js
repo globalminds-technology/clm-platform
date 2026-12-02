@@ -13,7 +13,28 @@ const crypto = require('crypto');
 const child_process = require('child_process');
 
 let CONTROL_PLANE_URL = process.env.CLM_CONTROL_PLANE_URL || 'http://localhost:4000/api/v1';
-let GATEWAY_ID = process.env.CLM_GATEWAY_ID || '89c3aa16-2ca8-49f7-8090-7cc054c2b17b';
+const GATEWAY_ID_FILES = ['/etc/clm/gateway.id', path.join(__dirname, '.gateway-id')];
+function loadSavedGatewayId() {
+  for (const file of GATEWAY_ID_FILES) {
+    try {
+      if (fs.existsSync(file)) {
+        const val = fs.readFileSync(file, 'utf8').trim();
+        if (val) return val;
+      }
+    } catch { }
+  }
+  return '';
+}
+function saveGatewayId(id) {
+  for (const file of GATEWAY_ID_FILES) {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, id + '\n', { mode: 0o600 });
+      return;
+    } catch { }
+  }
+}
+let GATEWAY_ID = process.env.CLM_GATEWAY_ID || loadSavedGatewayId() || '89c3aa16-2ca8-49f7-8090-7cc054c2b17b';
 const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
 const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
 let VERSION = '1.0.0';
@@ -543,8 +564,12 @@ function postJson(path, payload) {
   });
 }
 
-// 1. Auto-Enrollment Handshake (if token provided)
+// 1. Auto-Enrollment Handshake (if token provided and not already persisted)
 async function bootstrapEnrollment() {
+  if (process.env.CLM_GATEWAY_ID || loadSavedGatewayId()) {
+    console.log(`[Enrollment] Using persisted Gateway ID: ${GATEWAY_ID}`);
+    return;
+  }
   if (ENROLLMENT_TOKEN) {
     console.log(`[Enrollment] Performing bootstrap handshake using token: ${ENROLLMENT_TOKEN.slice(0, 10)}...`);
     try {
@@ -556,6 +581,7 @@ async function bootstrapEnrollment() {
       });
       if (resp && resp.gatewayId) {
         GATEWAY_ID = resp.gatewayId;
+        saveGatewayId(GATEWAY_ID);
         console.log(`[Enrollment] Handshake complete! Assigned Gateway ID: ${GATEWAY_ID}`);
       }
     } catch (err) {
