@@ -4,6 +4,7 @@ import {
   CertStatus,
   KeyAlgorithm,
   CertificateTrackingMode,
+  ValidationMethod,
   type Certificate,
   type CertificateFilterParams,
   type LiveTlsProbeResult,
@@ -43,6 +44,20 @@ export class CertificatesRepository {
         [id, tenantId],
       );
       if (res.rows.length === 0) return null;
+      return this.mapRowToCertificate(res.rows[0]);
+    });
+  }
+
+  async updateStatus(tenantId: string, id: string, status: CertStatus): Promise<Certificate> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const res = await client.query(
+        `UPDATE certificates
+         SET status = $1, updated_at = NOW()
+         WHERE id = $2 AND tenant_id = $3
+         RETURNING *;`,
+        [status, id, tenantId],
+      );
+      if (res.rows.length === 0) throw new Error('Certificate not found');
       return this.mapRowToCertificate(res.rows[0]);
     });
   }
@@ -88,6 +103,13 @@ export class CertificatesRepository {
       }
 
       const trackingMode = dto.trackingMode || CertificateTrackingMode.MANAGED_GATEWAY;
+      if (
+        dto.validationMethod === ValidationMethod.MANUAL &&
+        !dto.certificatePem &&
+        trackingMode !== CertificateTrackingMode.MONITORED
+      ) {
+        status = CertStatus.PENDING_VALIDATION;
+      }
 
       const res = await client.query(
         `INSERT INTO certificates (

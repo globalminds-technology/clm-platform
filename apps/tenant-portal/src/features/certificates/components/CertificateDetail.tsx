@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Server,
@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   Cloud,
   Eye,
+  Copy,
+  Check,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   CertStatus,
@@ -20,9 +23,112 @@ import {
   type Gateway,
   type CloudAccount,
 } from '@clm/shared-types';
-import { StatusBadge, InfoBubble } from '@clm/ui';
+import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
+import { API_BASE_URL } from '../../../config/api';
 import { Role } from '@clm/shared-types';
+
+const ManualDnsChallengeCard: React.FC<{
+  cert: Certificate;
+  onVerified: (updated: Certificate) => void;
+}> = ({ cert, onVerified }) => {
+  const [challenge, setChallenge] = useState<{ host: string; type: string; value: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadChallenge = async () => {
+      try {
+        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+        const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/manual-dns-challenge`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (resp.ok && !cancelled) {
+          const data = await resp.json();
+          setChallenge(data);
+        }
+      } catch {
+        // ignore fetch errors
+      }
+    };
+    loadChallenge();
+    return () => {
+      cancelled = true;
+    };
+  }, [cert.id]);
+
+  const handleVerify = async () => {
+    setIsVerifying(true);
+    try {
+      const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+      const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/verify-manual-dns`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.message || 'DNS verification check failed');
+      }
+      if (data.verified && data.certificate) {
+        toast.success('DNS Verified', data.message || 'Certificate is now ACTIVE.');
+        onVerified(data.certificate);
+      } else {
+        toast.info('DNS Record Not Found Yet', data.message || 'Please wait for DNS propagation and try again.');
+      }
+    } catch (err: any) {
+      toast.error('Verification Error', err.message || 'Could not verify DNS TXT record.');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  if (!challenge) return null;
+
+  return (
+    <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-amber-900 font-extrabold">
+          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+          <span>Validation Pending — Add Manual DNS TXT Record</span>
+        </div>
+        <button
+          type="button"
+          onClick={handleVerify}
+          disabled={isVerifying}
+          className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
+          <span>{isVerifying ? 'Checking DNS...' : 'Verify DNS & Activate'}</span>
+        </button>
+      </div>
+      <p className="text-[11px] text-amber-800">
+        Add this TXT record in your DNS registrar (GoDaddy, Namecheap, Route53, etc.), wait 1–2 minutes for propagation, and click <strong>Verify DNS &amp; Activate</strong>.
+      </p>
+      <div className="p-3 bg-slate-900 text-slate-200 font-mono text-[11px] rounded-xl space-y-1 relative">
+        <div><span className="text-slate-400">Type:</span> <span className="text-emerald-400 font-bold">{challenge.type}</span></div>
+        <div><span className="text-slate-400">Host:</span> <span className="text-white font-bold">{challenge.host}</span></div>
+        <div className="pr-16 truncate"><span className="text-slate-400">Value:</span> <span className="text-amber-300 font-bold">{challenge.value}</span></div>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(challenge.value);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+            toast.success('TXT Value Copied', 'Paste into your DNS TXT record.');
+          }}
+          className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+        >
+          {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+    </div>
+  );
+};
 
 interface CertificateDetailProps {
   selectedCert: Certificate | null;
@@ -36,6 +142,7 @@ interface CertificateDetailProps {
   onOpenRevoke: (cert: Certificate) => void;
   onDelete: (id: string, domain: string) => void;
   onOpenInspector: () => void;
+  onCertUpdated?: (updated: Certificate) => void;
 }
 
 export const CertificateDetail: React.FC<CertificateDetailProps> = ({
@@ -50,6 +157,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   onOpenRevoke,
   onDelete,
   onOpenInspector,
+  onCertUpdated,
 }) => {
   if (!selectedCert) {
     return (
@@ -62,12 +170,15 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   const { can, isRole } = useAuth();
 
   const isRevoked = selectedCert.status === CertStatus.REVOKED;
+  const isPendingValidation = selectedCert.status === CertStatus.PENDING_VALIDATION;
   const isCritical =
-  !isRevoked &&
+    !isRevoked &&
+    !isPendingValidation &&
     (selectedCert.status === CertStatus.EXPIRED || selectedCert.daysRemaining <= 7);
   const isExpiring =
-  !isRevoked &&
-    (selectedCert.status === CertStatus.EXPIRING_SOON ||
+    !isRevoked &&
+    (isPendingValidation ||
+      selectedCert.status === CertStatus.EXPIRING_SOON ||
       (selectedCert.daysRemaining <= 30 && selectedCert.daysRemaining > 7));
 
   const linkedGateway = gateways.find((g) => g.id === selectedCert.gatewayId);
@@ -125,7 +236,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           </button>
           )}
 
-            {!isRevoked && can('deploy') && selectedCert.trackingMode !== CertificateTrackingMode.MONITORED && (
+            {!isRevoked && !isPendingValidation && can('deploy') && selectedCert.trackingMode !== CertificateTrackingMode.MONITORED && (
           <>
             <button
               type="button"
@@ -240,6 +351,14 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Post-Submit Manual DNS Validation Pending Banner */}
+            {isPendingValidation && (
+              <ManualDnsChallengeCard
+                cert={selectedCert}
+                onVerified={(updated) => onCertUpdated?.(updated)}
+              />
+            )}
 
             {/* Monitored Domain Notice Banner */}
             {selectedCert.trackingMode === CertificateTrackingMode.MONITORED && (

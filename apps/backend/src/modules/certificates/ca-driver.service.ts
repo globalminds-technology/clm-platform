@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as acme from 'acme-client';
 import * as crypto from 'crypto';
 import { Route53Client, ChangeResourceRecordSetsCommand, ListHostedZonesByNameCommand } from '@aws-sdk/client-route-53';
+import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { CloudAccountsRepository } from '../cloud-accounts/cloud-accounts.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
@@ -462,7 +463,7 @@ return certDetails;
   txtValue: string,
   action: 'UPSERT' | 'DELETE',
 ): Promise < void> {
-  const credentials = this.resolveAwsCredentials(cloudAccount);
+  const credentials = await this.resolveAwsCredentials(cloudAccount);
   const r53 = new Route53Client({
     region: cloudAccount.region || 'us-east-1',
     credentials,
@@ -843,21 +844,48 @@ try {
   /**
    * Decrypts and resolves AWS credentials stored in tenant cloud account
    */
-  private resolveAwsCredentials(cloudAccount: any) {
-    if (!cloudAccount.encryptedCredentials) return undefined;
+  private async resolveAwsCredentials(cloudAccount: any) {
+    if (!cloudAccount.encryptedCredentials && !cloudAccount.awsRoleArn) return undefined;
     try {
-      const decrypted = this.cryptoService.decryptAes256Gcm(
-        cloudAccount.encryptedCredentials,
-        cloudAccount.encryptionIv,
-        cloudAccount.encryptionTag,
-      );
-      const parsed = JSON.parse(decrypted);
+      let parsed: any = {};
+      if (cloudAccount.encryptedCredentials) {
+        const decrypted = this.cryptoService.decryptAes256Gcm(
+          cloudAccount.encryptedCredentials,
+          cloudAccount.encryptionIv,
+          cloudAccount.encryptionTag,
+        );
+        parsed = JSON.parse(decrypted);
+      }
+
+      const roleArn = parsed.roleArn || cloudAccount.awsRoleArn;
+      if (roleArn) {
+        const sts = new STSClient({ region: parsed.region || cloudAccount.region || 'us-east-1' });
+        const assumeRes = await sts.send(
+          new AssumeRoleCommand({
+            RoleArn: roleArn,
+            RoleSessionName: `clm-route53-${Date.now()}`,
+            DurationSeconds: 900,
+          }),
+        );
+        if (
+          assumeRes.Credentials?.AccessKeyId &&
+          assumeRes.Credentials?.SecretAccessKey &&
+          assumeRes.Credentials?.SessionToken
+        ) {
+          return {
+            accessKeyId: assumeRes.Credentials.AccessKeyId,
+            secretAccessKey: assumeRes.Credentials.SecretAccessKey,
+            sessionToken: assumeRes.Credentials.SessionToken,
+          };
+        }
+      }
+
       return {
         accessKeyId: parsed.accessKeyId || parsed.awsAccessKeyId,
         secretAccessKey: parsed.secretAccessKey || parsed.awsSecretAccessKey,
       };
     } catch (err: any) {
-      this.logger.error(`Failed to decrypt AWS credentials: ${err.message}`);
+      this.logger.error(`Failed to resolve AWS credentials: ${err.message}`);
       return undefined;
     }
   }

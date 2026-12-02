@@ -45,7 +45,6 @@ interface CertificatesViewProps {
   exportAsCsv: () => void;
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
-  onNavigateToIntegrations?: () => void;
   currentTenant: Tenant | null;
 }
 
@@ -73,7 +72,6 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   exportAsCsv,
   isAddModalOpen,
   setIsAddModalOpen,
-  onNavigateToIntegrations,
   currentTenant,
 }) => {
   // Modals state
@@ -199,6 +197,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             onOpenRevoke={(c) => setCertToRevoke(c)}
             onDelete={(id, domain) => setCertToDelete({ id, domain })}
             onOpenInspector={() => setIsDrawerOpen(true)}
+            onCertUpdated={(updated) => {
+              setCerts((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            }}
           />
         </div>
       </div>
@@ -223,7 +224,6 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           setCerts((prev) => [newCert, ...prev]);
           setSelectedCertId(newCert.id);
         }}
-        onNavigateToIntegrations={onNavigateToIntegrations}
         gateways={gateways}
         currentTenant={currentTenant}
         caIntegrations={caIntegrations}
@@ -263,12 +263,12 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         gateways={gateways}
         isOpen={!!certToDeploy}
         onClose={() => setCertToDeploy(null)}
-          onDeploy = { async(certId, gatewayId, targetType) => {
-        await api.certificates.deploy(certId, gatewayId, targetType);
+        onDeploy={async (certId, gatewayId, targetType) => {
+          await api.certificates.deploy(certId, gatewayId, targetType);
           setCerts((prev) =>
-            prev.map((c) => (c.id === certId ? {...c, gatewayId} : c))
-      );
-      setCertToDeploy(null);
+            prev.map((c) => (c.id === certId ? { ...c, gatewayId } : c))
+          );
+          setCertToDeploy(null);
         }}
       />
 

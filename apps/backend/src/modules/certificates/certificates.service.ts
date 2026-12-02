@@ -1,6 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import * as tls from 'tls';
+import * as dns from 'dns';
+import * as crypto from 'crypto';
 import {
+  CertStatus,
   type Certificate,
   type CertificateFilterParams,
   type LiveTlsProbeResult,
@@ -651,6 +654,67 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(
     } catch {
       return [];
     }
+  }
+
+  async getManualDnsChallenge(tenantId: string, id: string) {
+    const cert = await this.findById(tenantId, id);
+    const cleanDomain = cert.domain.replace(/^\*\./, '');
+    const host = `_acme-challenge.${cleanDomain}`;
+    const value = `clm-dcv-${crypto.createHash('sha256').update(`${cert.id}:${cert.domain}`).digest('hex').slice(0, 24)}`;
+    return {
+      host,
+      type: 'TXT',
+      value,
+      status: cert.status,
+    };
+  }
+
+  async verifyManualDns(
+    tenantId: string,
+    id: string,
+    actor?: { id: string; email?: string },
+  ) {
+    const cert = await this.findById(tenantId, id);
+    const challenge = await this.getManualDnsChallenge(tenantId, id);
+
+    let txtFound = false;
+    try {
+      const records = await dns.promises.resolveTxt(challenge.host);
+      const flat = records.flat().map((v) => v.trim());
+      txtFound = flat.includes(challenge.value);
+    } catch {
+      txtFound = false;
+    }
+
+    if (!txtFound) {
+      return {
+        verified: false,
+        host: challenge.host,
+        expectedValue: challenge.value,
+        message: `TXT record not found yet at ${challenge.host}. Add the TXT record in your DNS panel (GoDaddy, Route53, etc.) and retry in 1–2 minutes.`,
+      };
+    }
+
+    const updated = await this.certificatesRepository.updateStatus(tenantId, id, CertStatus.ACTIVE);
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: actor?.id || 'system',
+      actorEmail: actor?.email || undefined,
+      action: AuditAction.CERT_ISSUED,
+      resourceType: 'CERTIFICATE',
+      resourceId: id,
+      metadata: {
+        domain: cert.domain,
+        validationMethod: ValidationMethod.MANUAL,
+        dnsHost: challenge.host,
+      },
+    });
+
+    return {
+      verified: true,
+      certificate: updated,
+      message: `DNS TXT record verified for ${cert.domain}. Certificate is now ACTIVE.`,
+    };
   }
 
   async getZeroTrustAudit(tenantId: string): Promise<ZeroTrustAuditResponse> {

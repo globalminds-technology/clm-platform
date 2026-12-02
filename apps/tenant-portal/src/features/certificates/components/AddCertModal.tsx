@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   Terminal,
   Globe,
-  Copy,
-  Check,
   Mail,
   Cloud,
 } from 'lucide-react';
@@ -34,7 +32,6 @@ interface AddCertModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated: (cert: Certificate) => void;
-  onNavigateToIntegrations?: () => void;
   gateways: Gateway[];
   currentTenant: Tenant | null;
   caIntegrations?: CaIntegration[];
@@ -45,7 +42,6 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
   isOpen,
   onClose,
   onCreated,
-  onNavigateToIntegrations,
   gateways,
   currentTenant,
   caIntegrations = [],
@@ -71,7 +67,6 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
   const [validationMethod, setValidationMethod] = useState<ValidationMethod>(ValidationMethod.DNS_01);
   const [selectedCloudAccountId, setSelectedCloudAccountId] = useState<string>('');
   const [adminEmail, setAdminEmail] = useState<string>('');
-  const [copiedDnsRecord, setCopiedDnsRecord] = useState(false);
 
   // Live TLS Probe State
   const [probeDomain, setProbeDomain] = useState('google.com');
@@ -645,7 +640,7 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
                       {
                         id: ValidationMethod.MANUAL,
                         label: 'Manual DNS Record',
-                        sub: 'TXT / CNAME copy',
+                        sub: 'TXT after submit',
                         icon: Terminal,
                       },
                       {
@@ -703,238 +698,194 @@ export const AddCertModal: React.FC<AddCertModalProps> = ({
                   {/* Context Details based on selected DCV method */}
                   {validationMethod === ValidationMethod.DNS_01 && (
                     <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-[10px] text-blue-600 font-semibold">Cloudflare &bull; AWS Route53 &bull; Azure DNS</span>
-                            {cloudAccounts.length > 0 && onNavigateToIntegrations && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  onNavigateToIntegrations();
-                                }}
-                                className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
-                              >
-                                + Connect Account
-                              </button>
-                            )}
-                          </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
+                        <span className="text-[10px] text-blue-600 font-semibold">AWS Route53 &bull; Cloud DNS</span>
+                      </div>
+                      {cloudAccounts.length > 0 ? (
+                        <select
+                          value={selectedCloudAccountId}
+                          onChange={(e) => setSelectedCloudAccountId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
+                        >
+                          {cloudAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.name} ({acc.provider}) — {acc.maskedSecret}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                          <span>No Cloud DNS account connected yet. Use Manual DNS or HTTP-01 via your Satellite Gateway.</span>
+                          <span className="text-[10px] text-blue-700 font-bold underline cursor-pointer" onClick={() => setValidationMethod(ValidationMethod.MANUAL)}>
+                            Switch to Manual DNS
+                          </span>
                         </div>
-                        {cloudAccounts.length > 0 ? (
-                          <select
-                            value={selectedCloudAccountId}
-                            onChange={(e) => setSelectedCloudAccountId(e.target.value)}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
-                          >
-                            {cloudAccounts.map((acc) => (
-                              <option key={acc.id} value={acc.id}>
-                                {acc.name} ({acc.provider}) — {acc.maskedSecret}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                            <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800 flex flex-wrap items-center justify-between gap-2">
-                              <span>No Cloud DNS account connected yet.</span>
-                              <div className="flex items-center gap-2.5">
-                                {onNavigateToIntegrations && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onClose();
-                                      onNavigateToIntegrations();
-                                    }}
-                                    className="px-2.5 py-1 rounded-md bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 transition-colors cursor-pointer"
-                                  >
-                                    Connect Cloud Account
-                                  </button>
-                                )}
-                                <span className="text-[10px] text-blue-700 font-bold underline cursor-pointer" onClick={() => setValidationMethod(ValidationMethod.MANUAL)}>
-                                  Switch to Manual DNS
-                                </span>
-                              </div>
-                            </div>
                       )}
-                          </div>
-                        )}
-
-                        {validationMethod === ValidationMethod.MANUAL && (
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-700">Add this verification record to your DNS Manager:</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const clean = (newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '');
-                                  const recName = `_acme-challenge.${clean}`;
-                                  const recVal = `clm-dcv-${(clean.split('.')[0] || 'auth')}-${Math.abs(clean.split('').reduce((a, b) => { a = ((a << 5) - a) + b.charCodeAt(0); return a & a }, 0)).toString(16).padStart(16, '0')}`;
-                                  navigator.clipboard.writeText(`${recName}  IN  TXT  "${recVal}"`);
-                                  setCopiedDnsRecord(true);
-                                  setTimeout(() => setCopiedDnsRecord(false), 2000);
-                                  toast.success('Record Copied', 'Paste this record in GoDaddy, Namecheap, or your DNS provider.');
-                                }}
-                                className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 bg-white border border-slate-200 px-2 py-0.5 rounded shadow-2xs"
-                              >
-                                {copiedDnsRecord ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                                <span>{copiedDnsRecord ? 'Copied' : 'Copy Record'}</span>
-                              </button>
-                            </div>
-                            <div className="p-2.5 bg-slate-900 text-slate-200 font-mono text-[11px] rounded-lg space-y-1">
-                              <div><span className="text-slate-400">Type:</span> <span className="text-emerald-400 font-bold">TXT</span></div>
-                              <div><span className="text-slate-400">Host:</span> <span className="text-white font-bold">_acme-challenge.{(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}</span></div>
-                              <div className="truncate"><span className="text-slate-400">Value:</span> <span className="text-amber-300">clm-dcv-{(newDomain.trim().split('.')[0] || 'token')}-9f82e1a47c</span></div>
-                            </div>
-                          </div>
-                        )}
-
-                        {validationMethod === ValidationMethod.HTTP_01 && (
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs text-slate-700">
-                            <div className="font-bold text-slate-800">HTTP-01 Web Root Validation:</div>
-                            <p className="text-[11px] text-slate-500 leading-relaxed">
-                              The Certificate Authority will send an HTTP GET request to <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically place this token.
-                            </p>
-                          </div>
-                        )}
-
-                        {validationMethod === ValidationMethod.EMAIL && (
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
-                            <span className="font-bold text-slate-700">Authorized Verification Email:</span>
-                            <input
-                              type="email"
-                              value={adminEmail}
-                              onChange={(e) => setAdminEmail(e.target.value)}
-                              placeholder={`admin@${(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}`}
-                              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono"
-                            />
-                            <p className="text-[10px] text-slate-400">
-                              The CA sends an approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
-                            </p>
-                          </div>
-                        )}
-                      </div>
-              )}
                     </div>
+                  )}
 
-            {/* 6. Autonomous Lifecycle & Gateway Deployment */}
-                  <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Zap className="h-4 w-4 text-blue-600" />
-                        <span className="text-xs font-extrabold text-blue-950 uppercase tracking-wider">
-                          Autonomous Renewal & Hot Deployment
-                        </span>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={autoRenew}
-                          onChange={(e) => setAutoRenew(e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                      </label>
-                    </div>
-
-                    {autoRenew && (
-                      <div className="space-y-3 pt-2 border-t border-blue-200/60">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[11px] font-bold text-blue-900 mb-1">
-                              Renewal Threshold
-                            </label>
-                            <select
-                              value={renewBeforeDays}
-                              onChange={(e) => setRenewBeforeDays(Number(e.target.value))}
-                              className="w-full px-3 py-1.5 rounded-xl border border-blue-200 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
-                            >
-                              <option value={30}>30 Days Before Expiry (Recommended)</option>
-                              <option value={15}>15 Days Before Expiry</option>
-                              <option value={45}>45 Days Before Expiry</option>
-                              <option value={60}>60 Days Before Expiry</option>
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-bold text-blue-900 mb-1">
-                              Deploy to Satellite Gateway
-                            </label>
-                            <select
-                              value={selectedGatewayId}
-                              onChange={(e) => setSelectedGatewayId(e.target.value)}
-                              className="w-full px-3 py-1.5 rounded-xl border border-blue-200 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
-                            >
-                              <option value="">None (Cloud ALB / Manual Only)</option>
-                              {gateways.map((gw) => (
-                                <option key={gw.id} value={gw.id}>
-                                  {gw.name} ({gw.hostname} - {gw.status})
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        {selectedGatewayId && (
-                          <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-white/80 border border-blue-200">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                                <Server className="h-3 w-3 text-blue-600" />
-                                <span>Target Certificate Path</span>
-                              </label>
-                              <input
-                                type="text"
-                                value={targetCertPath}
-                                onChange={(e) => setTargetCertPath(e.target.value)}
-                                placeholder="/etc/ssl/certs/"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
-                                <Terminal className="h-3 w-3 text-blue-600" />
-                                <span>Reload Command Hook</span>
-                              </label>
-                              <input
-                                type="text"
-                                value={reloadCommand}
-                                onChange={(e) => setReloadCommand(e.target.value)}
-                                placeholder="systemctl reload nginx"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        <p className="text-[11px] text-blue-800">
-                          <CheckCircle2 className="h-3.5 w-3.5 inline text-blue-600 mr-1" />
-                          <strong>Zero-Downtime Guarantee:</strong> The hourly watchdog automatically issues
-                          the renewed certificate {renewBeforeDays} days prior to expiration and pushes it
-                          directly to your satellite agent without manual intervention.
+                  {validationMethod === ValidationMethod.MANUAL && (
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1 text-xs text-slate-700">
+                        <div className="font-bold text-slate-800">Manual DNS TXT Verification</div>
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                          After submitting, the CA will generate your unique{' '}
+                          <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">
+                            _acme-challenge.{(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}
+                          </code>{' '}
+                          TXT record to paste into your DNS provider (GoDaddy, Namecheap, Route53).
                         </p>
                       </div>
-                    )}
-                  </div>
+                        )}
 
-                  <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={handleClose}
-                      className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isCreating}
-                      className="primary-gradient-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50"
-                    >
-                      {isCreating
-                        ? 'Creating...'
-                        : `Save & Track (${newValidityDays} Days Validity)`}
-                    </button>
+                      {validationMethod === ValidationMethod.HTTP_01 && (
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs text-slate-700">
+                          <div className="font-bold text-slate-800">HTTP-01 Web Root Validation:</div>
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            The Certificate Authority will send an HTTP GET request to <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically place this token.
+                          </p>
+                        </div>
+                      )}
+
+                      {validationMethod === ValidationMethod.EMAIL && (
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                          <span className="font-bold text-slate-700">Authorized Verification Email:</span>
+                          <input
+                            type="email"
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmail(e.target.value)}
+                            placeholder={`admin@${(newDomain.trim() || 'yourdomain.com').replace(/^\*\./, '')}`}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono"
+                          />
+                          <p className="text-[10px] text-slate-400">
+                            The CA sends an approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+            {/* 6. Autonomous Lifecycle & Gateway Deployment */}
+              <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Zap className="h-4 w-4 text-blue-600" />
+                    <span className="text-xs font-extrabold text-blue-950 uppercase tracking-wider">
+                      Autonomous Renewal & Hot Deployment
+                    </span>
                   </div>
-                </form>
-              )}
-            </div >
-          </Modal >
-        );
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoRenew}
+                      onChange={(e) => setAutoRenew(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                  </label>
+                </div>
+
+                {autoRenew && (
+                  <div className="space-y-3 pt-2 border-t border-blue-200/60">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-blue-900 mb-1">
+                          Renewal Threshold
+                        </label>
+                        <select
+                          value={renewBeforeDays}
+                          onChange={(e) => setRenewBeforeDays(Number(e.target.value))}
+                          className="w-full px-3 py-1.5 rounded-xl border border-blue-200 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
+                        >
+                          <option value={30}>30 Days Before Expiry (Recommended)</option>
+                          <option value={15}>15 Days Before Expiry</option>
+                          <option value={45}>45 Days Before Expiry</option>
+                          <option value={60}>60 Days Before Expiry</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-blue-900 mb-1">
+                          Deploy to Satellite Gateway
+                        </label>
+                        <select
+                          value={selectedGatewayId}
+                          onChange={(e) => setSelectedGatewayId(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded-xl border border-blue-200 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600"
+                        >
+                          <option value="">None (Cloud ALB / Manual Only)</option>
+                          {gateways.map((gw) => (
+                            <option key={gw.id} value={gw.id}>
+                              {gw.name} ({gw.hostname} - {gw.status})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {selectedGatewayId && (
+                      <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-white/80 border border-blue-200">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                            <Server className="h-3 w-3 text-blue-600" />
+                            <span>Target Certificate Path</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={targetCertPath}
+                            onChange={(e) => setTargetCertPath(e.target.value)}
+                            placeholder="/etc/ssl/certs/"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                            <Terminal className="h-3 w-3 text-blue-600" />
+                            <span>Reload Command Hook</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={reloadCommand}
+                            onChange={(e) => setReloadCommand(e.target.value)}
+                            placeholder="systemctl reload nginx"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-blue-800">
+                      <CheckCircle2 className="h-3.5 w-3.5 inline text-blue-600 mr-1" />
+                      <strong>Zero-Downtime Guarantee:</strong> The hourly watchdog automatically issues
+                      the renewed certificate {renewBeforeDays} days prior to expiration and pushes it
+                      directly to your satellite agent without manual intervention.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating}
+                  className="primary-gradient-btn px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50"
+                >
+                  {isCreating
+                    ? 'Creating...'
+                    : `Save & Track (${newValidityDays} Days Validity)`}
+                </button>
+              </div>
+          </form>
+        )}
+      </div >
+    </Modal >
+  );
 };

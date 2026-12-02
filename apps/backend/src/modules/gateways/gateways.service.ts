@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, Inject, forwardRef, NotFoundException, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,6 +25,7 @@ import {
 } from '@clm/shared-types';
 import { GatewaysRepository } from './gateways.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
+import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { type EnrollGatewayDto } from './dto/enroll-gateway.dto';
 import { type GatewayHeartbeatDto } from './dto/gateway-heartbeat.dto';
 import { type GatewayCommandAckDto } from './dto/gateway-command-ack.dto';
@@ -36,6 +37,8 @@ export class GatewaysService {
   constructor(
     private readonly gatewaysRepository: GatewaysRepository,
     private readonly cryptoService: CryptoService,
+    @Inject(forwardRef(() => CloudAccountsService))
+    private readonly cloudAccountsService: CloudAccountsService,
   ) { }
 
   async findAll(tenantId: string): Promise<Gateway[]> {
@@ -162,8 +165,60 @@ export class GatewaysService {
 
   async acknowledgeCommand(dto: GatewayCommandAckDto): Promise<{ success: boolean }> {
     await this.gatewaysRepository.updateCommandStatus(dto.commandId, dto.status, dto.errorMessage);
+    if (dto.status === 'COMPLETED' && Array.isArray((dto as any).result?.discovered) && (dto as any).result.discovered.length > 0) {
+      try {
+        const gw = await this.gatewaysRepository.findByIdGlobal(dto.gatewayId);
+        if (gw) {
+          const count = await this.gatewaysRepository.ingestDiscoveredCertificates(
+            gw.tenantId,
+            dto.gatewayId,
+            (dto as any).result.discovered,
+          );
+          this.logger.log(`Ingested ${count} certificates from SCAN_NETWORK command ${dto.commandId}`);
+        }
+      } catch (err: any) {
+        this.logger.warn(`Failed to ingest SCAN_NETWORK results: ${err.message}`);
+      }
+    }
     this.logger.log(`Command ${dto.commandId} acknowledged by gateway ${dto.gatewayId} with status ${dto.status}`);
     return { success: true };
+  }
+
+  async dispatchNetworkScan(
+    tenantId: string,
+    gatewayId: string,
+    targets: string[],
+    ports: number[],
+  ): Promise<{ commandId: string; gatewayName: string; status: string }> {
+    const gw = await this.findById(tenantId, gatewayId);
+    if (gw.status !== GatewayStatus.ONLINE) {
+      throw new BadRequestException(`Gateway '${gw.name}' is ${gw.status}. Bring it ONLINE to run an in-VPC scan.`);
+    }
+
+    const payload = {
+      targets,
+      ports: ports.length > 0 ? ports : [443],
+      requestedAt: new Date().toISOString(),
+    };
+    const signature = crypto
+      .createHmac('sha256', process.env.JWT_SECRET || 'clm-gateway-hmac')
+      .update(JSON.stringify(payload))
+      .digest('hex');
+
+    const cmd = await this.gatewaysRepository.createCommand(
+      tenantId,
+      gatewayId,
+      'SCAN_NETWORK',
+      payload,
+      signature,
+    );
+
+    this.logger.log(`Dispatched SCAN_NETWORK command ${cmd.id} to Gateway ${gw.name} (${targets.join(', ')})`);
+    return {
+      commandId: cmd.id,
+      gatewayName: gw.name,
+      status: cmd.status,
+    };
   }
 
   /**
@@ -383,6 +438,18 @@ export class GatewaysService {
       this.logger.log(
         `[AWS CloudFormation] Initiated real stack ${stackName} (${stackId}) for Gateway ${gatewayId} in VPC ${dto.vpcId}`,
       );
+
+      // Auto-link AWS Cross-Account Role ARN to CloudAccounts for ACM Sync & Route53 DNS-01
+      try {
+        await this.cloudAccountsService.upsertFromGatewayRole(tenantId, {
+          name: gatewayName,
+          region,
+          awsAccountId: dto.awsAccountId,
+          awsRoleArn: dto.awsRoleArn,
+        });
+      } catch (linkErr: any) {
+        this.logger.warn(`Auto-linking AWS CloudAccount from gateway role skipped: ${linkErr.message}`);
+      }
 
       return {
         gatewayId,

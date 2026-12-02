@@ -17,6 +17,7 @@ import {
 } from '@clm/shared-types';
 import { type CreateCloudAccountDto } from './dto/create-cloud-account.dto';
 import { ACMClient, ListCertificatesCommand, DescribeCertificateCommand } from '@aws-sdk/client-acm';
+import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 
 @Injectable()
 export class CloudAccountsService {
@@ -40,6 +41,7 @@ export class CloudAccountsService {
         authType = CloudAccountAuthType.IAM_ROLE;
         credentialsPayload = { roleArn: dto.awsRoleArn, region: dto.region || 'us-east-1' };
         maskedSecret = `Role: ${dto.awsRoleArn.split('/').pop() || 'CLM-Role'}`;
+        awsAccountId = dto.awsRoleArn.split(':')[4] || undefined;
       } else {
         authType = CloudAccountAuthType.ACCESS_KEY;
         const keyId = dto.awsAccessKeyId || 'AKIAEXAMPLE';
@@ -95,6 +97,27 @@ export class CloudAccountsService {
     );
 
     return created;
+  }
+
+  async upsertFromGatewayRole(
+    tenantId: string,
+    params: { name: string; region: string; awsAccountId?: string; awsRoleArn: string },
+  ): Promise<CloudAccount> {
+    const existing = await this.repository.findAll(tenantId);
+    const matched = existing.find(
+      (acc) => acc.provider === CloudProvider.AWS && acc.awsRoleArn === params.awsRoleArn,
+    );
+    if (matched) {
+      return matched;
+    }
+
+    return this.create(tenantId, {
+      provider: CloudProvider.AWS,
+      name: `${params.name} (Gateway Role)`,
+      authType: CloudAccountAuthType.IAM_ROLE,
+      region: params.region || 'us-east-1',
+      awsRoleArn: params.awsRoleArn,
+    });
   }
 
   async findAll(tenantId: string): Promise<CloudAccount[]> {
@@ -175,15 +198,47 @@ export class CloudAccountsService {
       inUseBy: string[];
     }> = [];
 
-    // Attempt live AWS ACM query if access key is present
-    if (credentialsPayload.accessKeyId && credentialsPayload.secretAccessKey) {
+    // Resolve AWS credentials (either STS AssumeRole or static Access Keys)
+    let acmCredentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string } | undefined;
+    const roleArn = credentialsPayload.roleArn || record.awsRoleArn;
+
+    if (roleArn) {
+      try {
+        const sts = new STSClient({ region });
+        const assumeRes = await sts.send(
+          new AssumeRoleCommand({
+            RoleArn: roleArn,
+            RoleSessionName: `clm-acm-sync-${Date.now()}`,
+            DurationSeconds: 900,
+          }),
+        );
+        if (
+          assumeRes.Credentials?.AccessKeyId &&
+          assumeRes.Credentials?.SecretAccessKey &&
+          assumeRes.Credentials?.SessionToken
+        ) {
+          acmCredentials = {
+            accessKeyId: assumeRes.Credentials.AccessKeyId,
+            secretAccessKey: assumeRes.Credentials.SecretAccessKey,
+            sessionToken: assumeRes.Credentials.SessionToken,
+          };
+        }
+      } catch (stsErr: any) {
+        this.logger.warn(`STS AssumeRole failed during ACM sync for ${roleArn}: ${stsErr.message}`);
+      }
+    } else if (credentialsPayload.accessKeyId && credentialsPayload.secretAccessKey) {
+      acmCredentials = {
+        accessKeyId: credentialsPayload.accessKeyId,
+        secretAccessKey: credentialsPayload.secretAccessKey,
+      };
+    }
+
+    // Attempt live AWS ACM query if credentials resolved
+    if (acmCredentials) {
       try {
         const client = new ACMClient({
           region,
-          credentials: {
-            accessKeyId: credentialsPayload.accessKeyId,
-            secretAccessKey: credentialsPayload.secretAccessKey,
-          },
+          credentials: acmCredentials,
         });
 
         const listResp = await client.send(new ListCertificatesCommand({ MaxItems: 50 }));
