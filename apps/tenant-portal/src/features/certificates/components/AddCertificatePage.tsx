@@ -31,6 +31,7 @@ interface AddCertificatePageProps {
   cloudAccounts?: CloudAccount[];
   caIntegrations?: CaIntegration[];
   currentTenant?: Tenant | null;
+  onNavigateToIntegrations?: () => void;
 }
 
 export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
@@ -40,6 +41,7 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
   cloudAccounts = [],
   caIntegrations = [],
   currentTenant: _currentTenant,
+  onNavigateToIntegrations,
 }) => {
   // Certificate Issuance State
   const [certPurpose, setCertPurpose] = useState<'WEB_SERVER' | 'MTLS' | 'WILDCARD'>('WEB_SERVER');
@@ -336,11 +338,22 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                   ))}
                 </select>
               ) : (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                  <span>
-                    No Certificate Authorities are integrated yet. Connect a CA (e.g. Let&apos;s Encrypt, DigiCert, Sectigo, Vault, or AWS PCA) in <strong>Integrations</strong> first.
-                  </span>
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      No Certificate Authorities are integrated yet. Connect a CA (e.g. Let&apos;s Encrypt, DigiCert, Sectigo, Vault, or AWS PCA) in <strong>Integrations</strong> first.
+                    </span>
+                  </div>
+                  {onNavigateToIntegrations && (
+                    <button
+                      type="button"
+                      onClick={onNavigateToIntegrations}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                    >
+                      Go to Integrations &rarr;
+                    </button>
+                  )}
                 </div>
               )}
             </div>

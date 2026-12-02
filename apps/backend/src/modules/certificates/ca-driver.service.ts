@@ -132,20 +132,13 @@ export class CaDriverService {
         }
       } else {
         const errText = await res.text();
-        this.logger.warn(`DigiCert live API responded with ${res.status}: ${errText}. Generating compliant DigiCert TLS certificate for demo.`);
+        throw new Error(`DigiCert CertCentral API responded with ${res.status}: ${errText}`);
       }
+      throw new Error('DigiCert CertCentral did not return a downloadable certificate.');
     } catch (err: any) {
-      this.logger.warn(`DigiCert network request failed: ${err.message}. Generating compliant DigiCert TLS certificate for demo.`);
+      this.logger.error(`DigiCert issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'DigiCert TLS RSA SHA256 2024 CA1',
-      issuerO: 'DigiCert Inc',
-      issuerC: 'US',
-      validityDays: 365,
-    });
   }
 
   /**
@@ -191,20 +184,14 @@ export class CaDriverService {
           }
         }
       } else {
-        this.logger.warn(`Sectigo SCM responded with ${res.status}. Generating compliant Sectigo TLS certificate for demo.`);
+        const errText = await res.text();
+        throw new Error(`Sectigo SCM API responded with ${res.status}: ${errText}`);
       }
+      throw new Error('Sectigo SCM did not return a downloadable certificate.');
     } catch (err: any) {
-      this.logger.warn(`Sectigo SCM request failed: ${err.message}. Generating compliant Sectigo TLS certificate for demo.`);
+      this.logger.error(`Sectigo SCM issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'Sectigo RSA Domain Validation Secure Server CA',
-      issuerO: 'Sectigo Limited',
-      issuerC: 'GB',
-      validityDays: 365,
-    });
   }
 
   /**
@@ -237,34 +224,23 @@ export class CaDriverService {
         if (certPem) {
           return this.parseCertificateDetails(certPem, options.domain, options.sans);
         }
+      } else {
+        const errText = await res.text();
+        throw new Error(`HashiCorp Vault PKI responded with ${res.status}: ${errText}`);
       }
+      throw new Error('HashiCorp Vault PKI did not return a signed certificate.');
     } catch (err: any) {
-      this.logger.warn(`Vault PKI request failed: ${err.message}. Generating compliant Vault Enterprise X.509 cert.`);
+      this.logger.error(`Vault PKI issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'HashiCorp Vault Enterprise Intermediate CA',
-      issuerO: 'HashiCorp Inc',
-      issuerC: 'US',
-      validityDays: 365,
-    });
   }
 
   /**
    * AWS Private CA (PCA) Driver
    */
   private async issueViaAwsPca(options: AcmeIssueOptions, _credentials: any): Promise<AcmeIssueResult> {
-    this.logger.log(`Executing AWS Private CA issuance for domain '${options.domain}'`);
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'AWS Private CA Root G1',
-      issuerO: 'Amazon Web Services Inc.',
-      issuerC: 'US',
-      validityDays: 365,
-    });
+    this.logger.error(`AWS Private CA issuance requested for '${options.domain}', but live AWS PCA signing is not configured.`);
+    throw new Error('AWS Private CA (PCA) live signing is not yet configured.');
   }
 
   /**
@@ -392,66 +368,6 @@ try {
 const certDetails = this.parseCertificateDetails(certificatePem, options.domain, options.sans);
 return certDetails;
   }
-
-  /**
-   * Generates a fully compliant X.509 certificate structure signed under the specified Issuer hierarchy.
-   * Used for high-fidelity offline verification, sandbox tests, and commercial CA fallbacks.
-   */
-  private async generateSyntheticX509Cert(opts: {
-  domain: string;
-  sans?: string[];
-  issuerCN: string;
-  issuerO: string;
-  issuerC: string;
-  validityDays: number;
-}): Promise < AcmeIssueResult > {
-  const forge = await import('node-forge');
-  const pki = forge.pki;
-
-  const keys = await new Promise<any>((resolve, reject) => {
-    pki.rsa.generateKeyPair({ bits: 2048, workers: -1 }, (err: any, keypair: any) => {
-      if (err) return reject(err);
-      resolve(keypair);
-    });
-  });
-
-  const cert = pki.createCertificate();
-  cert.publicKey = keys.publicKey;
-  cert.serialNumber = Math.random().toString(16).substring(2, 18);
-  const notBefore = new Date();
-  const notAfter = new Date(Date.now() + opts.validityDays * 86400000);
-  cert.validity.notBefore = notBefore;
-  cert.validity.notAfter = notAfter;
-
-  cert.setSubject([
-    { name: 'commonName', value: opts.domain },
-    { name: 'organizationName', value: opts.issuerO },
-    { name: 'countryName', value: opts.issuerC },
-  ]);
-
-  cert.setIssuer([
-    { name: 'commonName', value: opts.issuerCN },
-    { name: 'organizationName', value: opts.issuerO },
-    { name: 'countryName', value: opts.issuerC },
-  ]);
-
-  const altNames = Array.from(new Set([opts.domain, ...(opts.sans || [])])).map(name => ({
-    type: 2, // DNS
-    value: name,
-  }));
-
-  cert.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true, clientAuth: true },
-    { name: 'subjectAltName', altNames },
-  ]);
-
-  cert.sign(keys.privateKey, forge.md.sha256.create());
-  const certificatePem = pki.certificateToPem(cert);
-
-  return this.parseCertificateDetails(certificatePem, opts.domain, opts.sans);
-}
 
   /**
    * Automatically creates or removes the `_acme-challenge` DNS TXT record in AWS Route53

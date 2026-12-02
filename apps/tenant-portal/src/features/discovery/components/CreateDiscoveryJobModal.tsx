@@ -90,7 +90,27 @@ export const CreateDiscoveryJobModal: React.FC<CreateDiscoveryJobModalProps> = (
             </label>
             <select
               value={gateway}
-              onChange={(e) => setGateway(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setGateway(val);
+                if (val !== 'INTERNET') {
+                  const selectedGw = gateways.find((g) => g.name === val);
+                  if (selectedGw) {
+                    if (!name.trim()) {
+                      setName(`${selectedGw.name} VPC TLS Scan`);
+                    }
+                    if (!targets.trim()) {
+                      const cleanIp = (selectedGw.ipAddress || '').replace(/^::ffff:/, '').trim();
+                      const parts = cleanIp.split('.');
+                      const cidr =
+                        parts.length === 4 && parts.every((p) => /^\d+$/.test(p))
+                          ? `${parts[0]}.${parts[1]}.${parts[2]}.0/24`
+                          : cleanIp;
+                      if (cidr) setTargets(cidr);
+                    }
+                  }
+                }
+              }}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-medium"
             >
               <option value="INTERNET">Internet Gateway (Public DNS/Edge)</option>

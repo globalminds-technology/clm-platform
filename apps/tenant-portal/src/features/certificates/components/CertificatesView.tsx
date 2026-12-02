@@ -46,6 +46,7 @@ interface CertificatesViewProps {
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
   currentTenant: Tenant | null;
+  onNavigateToIntegrations?: () => void;
 }
 
 export const CertificatesView: React.FC<CertificatesViewProps> = ({
@@ -73,6 +74,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   isAddModalOpen,
   setIsAddModalOpen,
   currentTenant,
+  onNavigateToIntegrations,
 }) => {
   // Modals state
   const [certToRenew, setCertToRenew] = useState<Certificate | null>(null);
@@ -228,6 +230,10 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         currentTenant={currentTenant}
         caIntegrations={caIntegrations}
         cloudAccounts={cloudAccounts}
+        onNavigateToIntegrations={() => {
+          setIsAddModalOpen(false);
+          onNavigateToIntegrations?.();
+        }}
       />
 
       {/* Renewal Wizard Modal */}
