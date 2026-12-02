@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Shield,
-  Radio,
   Lock,
   Globe,
   Zap,
@@ -12,8 +11,6 @@ import {
   Mail,
   CheckCircle2,
   AlertCircle,
-  ShieldCheck,
-  Layers,
 } from 'lucide-react';
 import {
   KeyAlgorithm,
@@ -21,10 +18,8 @@ import {
   type Certificate,
   type Gateway,
   type Tenant,
-  type LiveTlsProbeResult,
   type CaIntegration,
   type CloudAccount,
-  CertificateTrackingMode,
 } from '@clm/shared-types';
 import { toast } from '@clm/ui';
 import { api } from '../../../config/api';
@@ -46,14 +41,12 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
   caIntegrations = [],
   currentTenant: _currentTenant,
 }) => {
-  const [activeMode, setActiveMode] = useState<'issue' | 'probe'>('issue');
-
   // Certificate Issuance State
   const [certPurpose, setCertPurpose] = useState<'WEB_SERVER' | 'MTLS' | 'WILDCARD'>('WEB_SERVER');
   const [newDomain, setNewDomain] = useState('');
   const [newSans, setNewSans] = useState('');
   const [selectedCaId, setSelectedCaId] = useState<string>('');
-  const [newIssuer, setNewIssuer] = useState('DigiCert TLS RSA CA');
+  const [newIssuer, setNewIssuer] = useState('');
   const [newAlgorithm, setNewAlgorithm] = useState<KeyAlgorithm>(KeyAlgorithm.RSA_2048);
   const [newValidityDays, setNewValidityDays] = useState(90);
   const [autoRenew, setAutoRenew] = useState(true);
@@ -66,15 +59,6 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
   const [validationMethod, setValidationMethod] = useState<ValidationMethod>(ValidationMethod.DNS_01);
   const [selectedCloudAccountId, setSelectedCloudAccountId] = useState<string>('');
   const [adminEmail, setAdminEmail] = useState<string>('');
-
-  // Live TLS Probe State
-  const [probeDomain, setProbeDomain] = useState('');
-  const [probePort, setProbePort] = useState(443);
-  const [isProbing, setIsProbing] = useState(false);
-  const [probeResult, setProbeResult] = useState<LiveTlsProbeResult | null>(null);
-  const [probeError, setProbeError] = useState<string | null>(null);
-  const [probeGatewayId, setProbeGatewayId] = useState<string>('');
-  const [probeAutoRenew, setProbeAutoRenew] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -121,69 +105,15 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
     newIssuer.toLowerCase().includes('vault') ||
     newIssuer.toLowerCase().includes('private');
 
-  // Live TLS Probe Handler
-  const handleProbeDomain = async (targetDomain?: string) => {
-    const domainToProbe = targetDomain || probeDomain;
-    if (!domainToProbe.trim()) return;
-    setIsProbing(true);
-    setProbeError(null);
-    setProbeResult(null);
-    try {
-      const res = await api.certificates.probe(domainToProbe.trim(), probePort);
-      setProbeResult(res);
-      setProbeDomain(domainToProbe.trim());
-      toast.success(
-        'TLS Discovery Complete',
-        `Retrieved live X.509 certificate for ${res.domain} (${res.daysRemaining} days remaining).`
-      );
-    } catch (err: any) {
-      setProbeError(err.message || 'Failed to probe live TLS endpoint. Verify hostname and port 443 reachability.');
-      toast.error('Probe Failed', err.message || 'Host unreachable.');
-    } finally {
-      setIsProbing(false);
-    }
-  };
-
-  // Import Probed Certificate
-  const handleImportProbedCert = async () => {
-    if (!probeResult) return;
-    setIsSubmitting(true);
-    try {
-      const created = await api.certificates.create({
-        domain: probeResult.domain,
-        sans: probeResult.sans,
-        keyAlgorithm: probeResult.keyAlgorithm as any,
-        validationMethod: ValidationMethod.MANUAL,
-        trackingMode: CertificateTrackingMode.MONITORED,
-        issuer: probeResult.issuer,
-        serialNumber: probeResult.serialNumber,
-        fingerprintSha256: probeResult.fingerprintSha256,
-        notBefore: probeResult.notBefore,
-        notAfter: probeResult.notAfter,
-        gatewayId: probeGatewayId || undefined,
-        autoRenew: probeAutoRenew,
-        renewBeforeDays: 30,
-        deploymentTargetType: probeGatewayId ? 'GATEWAY' : 'CLOUD_ALB',
-      });
-
-      onCreated(created);
-      toast.success(
-        'Certificate Imported',
-        `Added ${created.domain} to inventory. Continuous watchdog monitoring active.`
-      );
-      onBack();
-    } catch (err: any) {
-      toast.error('Import Failed', err.message || 'Failed to save discovered certificate.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   // Issue Fresh Certificate
   const handleIssueCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDomain.trim()) {
       toast.warning('Domain Required', 'Please enter a valid Primary Domain (FQDN).');
+      return;
+    }
+    if (!selectedCaId) {
+      toast.warning('CA Integration Required', 'Please connect and select a Certificate Authority in Integrations first.');
       return;
     }
 
@@ -240,43 +170,20 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12 animate-in fade-in duration-200">
-      {/* Mode Switcher Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80">
-        <div className="flex items-center p-1 rounded-2xl bg-slate-100 border border-slate-200/80 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => setActiveMode('issue')}
-            className={`flex-1 sm:flex-initial px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeMode === 'issue'
-              ? 'bg-white text-blue-700 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <Shield className="h-4 w-4 text-blue-600" />
-            <span>Issue Managed Certificate</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveMode('probe')}
-            className={`flex-1 sm:flex-initial px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${activeMode === 'probe'
-              ? 'bg-white text-indigo-700 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-              }`}
-          >
-            <Radio className="h-4 w-4 text-indigo-600" />
-            <span>Live TLS Watchdog (Monitor)</span>
-          </button>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200/80">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+            <Shield className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight">Issue Managed Certificate</h1>
+            <p className="text-xs text-slate-500">Issuing via Public or Private CAs with automated DCV</p>
+          </div>
         </div>
-
-        <span className="hidden sm:inline text-xs font-medium text-slate-400">
-          {activeMode === 'issue'
-            ? 'Issuing via Public or Private CAs with automated DCV'
-            : 'Probing live external TLS endpoint in real-time'}
-        </span>
       </div>
 
-      {activeMode === 'issue' ? (
-        /* ================= MODE 1: ISSUE MANAGED CERTIFICATE ================= */
-        <form onSubmit={handleIssueCertificate} className="space-y-6">
+      {/* ================= ISSUE MANAGED CERTIFICATE ================= */}
+      <form onSubmit={handleIssueCertificate} className="space-y-6">
           {/* Card 1: Certificate Identity & Profile */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -408,48 +315,34 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                 <span>Issuing Certificate Authority (CA)</span>
-                <span className="text-[10px] text-blue-600 font-semibold cursor-pointer hover:underline">
-                  Manage CAs in Integrations &rarr;
+                <span className="text-[10px] text-slate-400 font-semibold">
+                  {caIntegrations.length > 0 ? `${caIntegrations.length} Connected` : 'None Connected'}
                 </span>
               </label>
-              <select
-                value={selectedCaId}
-                onChange={(e) => {
-                  setSelectedCaId(e.target.value);
-                  const found = caIntegrations.find((ca) => ca.id === e.target.value);
-                  if (found) {
-                    setNewIssuer(found.name || found.provider);
-                  } else {
-                    setNewIssuer("Let's Encrypt R3");
-                  }
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-              >
-                {caIntegrations.length > 0 ? (
-                  <>
-                    <optgroup label="Your Configured Enterprise CAs">
-                      {caIntegrations.map((ca) => (
-                        <option key={ca.id} value={ca.id}>
-                          {ca.name} ({ca.provider}) {ca.isDefault ? '— ★ Default Issuer' : ''}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Standard Public Engines">
-                      <option value="">Let's Encrypt R3 (Automated Free ACME)</option>
-                      <option value="digicert-public">DigiCert Global Root (Public DV/OV)</option>
-                      <option value="vault-internal">HashiCorp Vault / Private Root PKI</option>
-                    </optgroup>
-                  </>
-                ) : (
-                  <>
-                    <option value="">Let's Encrypt R3 (Automated Free ACME)</option>
-                    <option value="digicert-public">DigiCert TLS RSA CA (Commercial)</option>
-                    <option value="sectigo-public">Sectigo RSA DV (Commercial)</option>
-                    <option value="aws-pca">AWS Private CA (Cloud PKI)</option>
-                    <option value="vault-internal">Internal Enterprise Root CA (Private PKI)</option>
-                  </>
-                )}
-              </select>
+              {caIntegrations.length > 0 ? (
+                <select
+                  value={selectedCaId}
+                  onChange={(e) => {
+                    setSelectedCaId(e.target.value);
+                    const found = caIntegrations.find((ca) => ca.id === e.target.value);
+                    setNewIssuer(found ? (found.name || found.provider) : '');
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
+                >
+                  {caIntegrations.map((ca) => (
+                    <option key={ca.id} value={ca.id}>
+                      {ca.name} ({ca.provider}) {ca.isDefault ? '— ★ Default Issuer' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    No Certificate Authorities are integrated yet. Connect a CA (e.g. Let&apos;s Encrypt, DigiCert, Sectigo, Vault, or AWS PCA) in <strong>Integrations</strong> first.
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Algorithm & Validity Grid */}
@@ -769,7 +662,7 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !newDomain.trim()}
+                disabled={isSubmitting || !newDomain.trim() || caIntegrations.length === 0 || !selectedCaId}
                 className="primary-gradient-btn px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
@@ -777,198 +670,6 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
               </button>
             </div>
         </form>
-      ) : (
-        /* ================= MODE 2: LIVE TLS WATCHDOG ================= */
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
-          <div className="border-b border-slate-100 pb-3">
-            <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-              <Radio className="h-4 w-4 text-indigo-600" />
-              <span>Live TLS Endpoint Watchdog (Probe &amp; Discover)</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Probe any live domain or server over port 443 to inspect real-time X.509 certificate expiry and import it into tracking.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Target Live Hostname / Domain (FQDN)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="e.g. google.com, github.com, or your production app domain"
-                  value={probeDomain}
-                  onChange={(e) => setProbeDomain(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleProbeDomain();
-                    }
-                  }}
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                />
-                <div className="w-24">
-                  <input
-                    type="number"
-                    placeholder="Port"
-                    value={probePort}
-                    onChange={(e) => setProbePort(Number(e.target.value) || 443)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                    title="TLS Port (default 443)"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleProbeDomain()}
-                  disabled={isProbing || !probeDomain.trim()}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center gap-2 shrink-0 shadow-sm cursor-pointer"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isProbing ? 'animate-spin' : ''}`} />
-                  <span>{isProbing ? 'Probing...' : 'Probe Live TLS'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Test Chips */}
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="font-semibold text-slate-400">Quick Test:</span>
-              {['google.com', 'github.com', 'cloudflare.com', 'microsoft.com'].map((domain) => (
-                <button
-                  key={domain}
-                  type="button"
-                  onClick={() => {
-                    setProbeDomain(domain);
-                    handleProbeDomain(domain);
-                  }}
-                  className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-[10px] transition cursor-pointer"
-                >
-                  {domain}
-                </button>
-              ))}
-            </div>
-
-            {probeError && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-                <span>{probeError}</span>
-              </div>
-            )}
-
-            {/* Probe Result Box */}
-            {probeResult && (
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 animate-in fade-in duration-200">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div className="flex items-center gap-3">
-                    <ShieldCheck className="h-6 w-6 text-emerald-600" />
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">{probeResult.domain}</h4>
-                      <p className="text-xs text-slate-500">
-                        Issuer: {probeResult.issuer} &bull; Algorithm: {probeResult.keyAlgorithm}
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold ${probeResult.daysRemaining <= 15
-                      ? 'bg-rose-100 text-rose-700'
-                      : probeResult.daysRemaining <= 30
-                        ? 'bg-amber-100 text-amber-700'
-                        : 'bg-emerald-100 text-emerald-700'
-                      }`}
-                  >
-                    {probeResult.daysRemaining} Days Remaining
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid From</span>
-                    <span className="font-semibold text-slate-800 block mt-0.5">
-                      {new Date(probeResult.notBefore).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Valid To</span>
-                    <span className="font-semibold text-slate-800 block mt-0.5">
-                      {new Date(probeResult.notAfter).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Serial Number</span>
-                    <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
-                      {probeResult.serialNumber}
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-white border border-slate-200">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">SHA-256 Fingerprint</span>
-                    <span className="font-mono font-semibold text-slate-800 block mt-0.5 truncate">
-                      {probeResult.fingerprintSha256.substring(0, 14)}...
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <Layers className="h-3.5 w-3.5 text-blue-600" />
-                    <span>Subject Alternative Names (SANs):</span>
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {probeResult.sans.map((san, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white text-slate-700 border border-slate-200"
-                      >
-                        {san}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Import Action Controls */}
-                <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-4 text-xs">
-                    <label className="flex items-center gap-2 cursor-pointer text-slate-700 font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={probeAutoRenew}
-                        onChange={(e) => setProbeAutoRenew(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>Enable Autonomous Renewal Watchdog</span>
-                    </label>
-
-                    {gateways.length > 0 && (
-                      <select
-                        value={probeGatewayId}
-                        onChange={(e) => setProbeGatewayId(e.target.value)}
-                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none"
-                      >
-                        <option value="">No Gateway Binding</option>
-                        {gateways.map((gw) => (
-                          <option key={gw.id} value={gw.id}>
-                            Satellite: {gw.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={handleImportProbedCert}
-                    className="primary-gradient-btn px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer"
-                  >
-                    {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                    <span>Import to Active Monitoring Inventory</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div >
   );
 };
