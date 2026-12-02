@@ -15,6 +15,7 @@ import {
   Clock,
 } from 'lucide-react';
 import {
+  CloudProvider,
   GatewayStatus,
   type Gateway,
   type GatewayVersionRelease,
@@ -188,9 +189,19 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     try {
       const accounts = await api.cloudAccounts.list();
       const targetAwsAccountId = labels.awsAccountId as string | undefined;
-      const matched =
+      const targetAwsRoleArn = labels.awsRoleArn as string | undefined;
+      let matched =
         accounts.find((a) => targetAwsAccountId && a.awsAccountId === targetAwsAccountId) ||
         accounts.find((a) => String(a.provider).toUpperCase() === 'AWS');
+
+      if (!matched && targetAwsRoleArn) {
+        matched = await api.cloudAccounts.create({
+          name: `AWS (${gateway.name})`,
+          provider: CloudProvider.AWS,
+          region: (labels.region as string) || 'us-east-1',
+          awsRoleArn: targetAwsRoleArn,
+        });
+      }
 
       if (!matched) {
         toast.warning(
