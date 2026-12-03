@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react';
-import { Modal, InfoBubble } from '@clm/ui';
+import { Modal, InfoBubble, toast } from '@clm/ui';
 import { type Certificate, type CaIntegration } from '@clm/shared-types';
 import { api } from '../../../config/api';
 
@@ -46,9 +46,10 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
   useEffect(() => {
     if (isOpen && cert) {
       loadRenewalContext(cert);
-      setSelectedCaIntegrationId(cert.caIntegrationId || '');
+      const defaultCa = caIntegrations.find((ca) => ca.isDefault);
+      setSelectedCaIntegrationId(cert.caIntegrationId || defaultCa?.id || '');
     }
-  }, [isOpen, cert]);
+  }, [isOpen, cert, caIntegrations]);
 
   if (!cert) return null;
 
@@ -62,6 +63,8 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
       });
       onSuccess(updated);
       onClose();
+    } catch (err: any) {
+      toast.error('Renewal Failed', err?.message || 'Could not renew certificate.');
     } finally {
       setIsSubmitting(false);
     }

@@ -172,7 +172,9 @@ return (
                         <Server className="h-2.5 w-2.5" /> Gateway
                       </span>
                     )}
-                    <span className="truncate">{cert.issuer}</span>
+                    <span className="truncate">
+                      {cert.issuer === cert.domain ? 'Self-Signed' : cert.issuer}
+                    </span>
                   </div>
                 </div>
               </div>

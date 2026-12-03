@@ -22,6 +22,7 @@ import {
   type Certificate,
   type Gateway,
   type CloudAccount,
+  type CaIntegration,
 } from '@clm/shared-types';
 import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
@@ -134,6 +135,7 @@ interface CertificateDetailProps {
   selectedCert: Certificate | null;
   gateways: Gateway[];
   cloudAccounts: CloudAccount[];
+  caIntegrations?: CaIntegration[];
   isReprobingCertId: string | null;
   onDownloadPem: (cert: Certificate) => void;
   onReprobe: (certId: string) => void;
@@ -149,6 +151,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   selectedCert,
   gateways,
   cloudAccounts,
+  caIntegrations = [],
   isReprobingCertId,
   onDownloadPem,
   onReprobe,
@@ -183,12 +186,29 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
 
   const linkedGateway = gateways.find((g) => g.id === selectedCert.gatewayId);
   const linkedCloudAccount = cloudAccounts.find((c) => c.id === selectedCert.cloudAccountId);
+  const boundCa = caIntegrations.find((ca) => ca.id === selectedCert.caIntegrationId);
+  const defaultCa = caIntegrations.find((ca) => ca.isDefault);
+  const assignedCaLabel = boundCa
+    ? boundCa.name
+    : defaultCa
+      ? `${defaultCa.name} (Default)`
+      : "Let's Encrypt (Default)";
+  const displayIssuer =
+    selectedCert.issuer === selectedCert.domain
+      ? `Self-Signed (${selectedCert.issuer})`
+      : selectedCert.issuer;
+
+  const handleCopySha256 = () => {
+    if (!selectedCert.fingerprintSha256) return;
+    navigator.clipboard.writeText(selectedCert.fingerprintSha256);
+    toast.info('Copied', 'SHA-256 fingerprint copied to clipboard.');
+  };
 
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 shadow-xs">
             <ShieldCheck className="h-6 w-6" />
           </div>
@@ -208,7 +228,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => onDownloadPem(selectedCert)}
@@ -237,26 +257,15 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           )}
 
             {!isRevoked && !isPendingValidation && can('deploy') && selectedCert.trackingMode !== CertificateTrackingMode.MONITORED && (
-          <>
-            <button
-              type="button"
-              onClick={() => onOpenDeploy(selectedCert)}
-              className="h-8 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1.5 transition-colors border border-emerald-200 cursor-pointer"
-              title="Push certificate to in-VPC Satellite Gateway or Web Server"
-            >
-              <Send className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Deploy</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onRenew(selectedCert)}
-              className="h-8 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Renew certificate via CA"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Renew</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => onOpenDeploy(selectedCert)}
+            className="h-8 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1.5 transition-colors border border-emerald-200 cursor-pointer"
+            title="Push certificate to in-VPC Satellite Gateway or Web Server"
+          >
+            <Send className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Deploy</span>
+          </button>
           )}
 
             {!isRevoked && can('revoke') && (
@@ -336,8 +345,8 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   <span>Issuer</span>
                   <InfoBubble content="The Certificate Authority (CA) that cryptographically signed and sealed this public key." />
                 </div>
-                <div className="text-xs font-bold text-slate-800 mt-1.5 truncate">
-                  {selectedCert.issuer}
+                <div className="text-xs font-bold text-slate-800 mt-1.5 truncate" title={displayIssuer}>
+                  {displayIssuer}
                 </div>
               </div>
 
@@ -492,17 +501,36 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400 flex items-center gap-1">
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-slate-400 shrink-0">Renewal CA</span>
+                    <span className="font-semibold text-slate-700 truncate max-w-[170px]" title={assignedCaLabel}>
+                      {assignedCaLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-slate-400 flex items-center gap-1 shrink-0">
                       <span>SHA-256</span>
                       <InfoBubble content="Cryptographic thumbprint of the DER-encoded certificate used for pinning and validation." />
                     </span>
-                    <span
-                      className="font-mono text-[11px] text-slate-600 truncate max-w-[140px]"
-                      title={selectedCert.fingerprintSha256 || ''}
-                    >
-                      {selectedCert.fingerprintSha256 || 'N/A'}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="font-mono text-[11px] text-slate-600 truncate max-w-[140px]"
+                        title={selectedCert.fingerprintSha256 || ''}
+                      >
+                        {selectedCert.fingerprintSha256 || 'N/A'}
+                      </span>
+                      {selectedCert.fingerprintSha256 && (
+                        <button
+                          type="button"
+                          onClick={handleCopySha256}
+                          className="p-1 rounded-md hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+                          title="Copy SHA-256 fingerprint"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -531,7 +559,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   className="primary-gradient-btn flex-1 py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer"
                 >
                   <RefreshCw className="h-4 w-4" />
-                  <span>Approve & Trigger Immediate Renewal</span>
+                  <span>{isExpiring || isCritical ? 'Approve & Renew Certificate' : 'Renew Certificate'}</span>
                 </button>
               ) : (
                 <div className="flex-1 py-3 rounded-2xl text-xs font-semibold text-slate-500 bg-slate-50 border border-slate-200 flex items-center justify-center gap-2">
