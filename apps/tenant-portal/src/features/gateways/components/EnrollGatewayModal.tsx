@@ -38,7 +38,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   const [awsRoleArn, setAwsRoleArn] = useState('');
   const [vpcId, setVpcId] = useState('');
   const [subnetId, setSubnetId] = useState('');
-  const [instanceType, setInstanceType] = useState('t3.medium');
+  const [instanceType, setInstanceType] = useState('t3.micro');
 
   // Deployment In-Progress State
   const [isDeploying, setIsDeploying] = useState(false);
@@ -309,9 +309,9 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 onChange={(e) => setInstanceType(e.target.value)}
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                               >
-                                <option value="t3.micro">t3.micro (2 vCPU, 1 GiB RAM — Free Tier)</option>
+                                <option value="t3.micro">t3.micro (2 vCPU, 1 GiB RAM — Free Tier • Recommended)</option>
                                 <option value="t3.small">t3.small (2 vCPU, 2 GiB RAM)</option>
-                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM — Recommended)</option>
+                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM)</option>
                                 <option value="t3.large">t3.large (2 vCPU, 8 GiB RAM)</option>
                                 <option value="c6i.large">c6i.large (Compute Optimized)</option>
                               </select>
