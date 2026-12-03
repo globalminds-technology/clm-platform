@@ -188,11 +188,17 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   const linkedCloudAccount = cloudAccounts.find((c) => c.id === selectedCert.cloudAccountId);
   const boundCa = caIntegrations.find((ca) => ca.id === selectedCert.caIntegrationId);
   const defaultCa = caIntegrations.find((ca) => ca.isDefault);
-  const assignedCaLabel = boundCa
-    ? boundCa.name
-    : defaultCa
-      ? `${defaultCa.name} (Default)`
-      : "Let's Encrypt (Default)";
+  const lowerDomain = selectedCert.domain.toLowerCase();
+  const isInternalDomain =
+    lowerDomain.endsWith('.internal') || lowerDomain.endsWith('.local') || lowerDomain === 'localhost';
+  const isPrivateCaBound = boundCa && (boundCa.provider === 'VAULT' || boundCa.provider === 'AWS_PCA');
+  const assignedCaLabel = isInternalDomain && !isPrivateCaBound
+    ? 'CLM Internal Private CA (Auto)'
+    : boundCa
+      ? boundCa.name
+      : defaultCa
+        ? `${defaultCa.name} (Default)`
+        : "Let's Encrypt (Default)";
   const displayIssuer =
     selectedCert.issuer === selectedCert.domain
       ? `Self-Signed (${selectedCert.issuer})`

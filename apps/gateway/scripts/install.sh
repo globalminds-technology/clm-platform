@@ -150,6 +150,39 @@ EOF
   fi
 fi
 
+# 6b. Provision a local test TLS certificate on port 443 (for easy VPC scan testing)
+if command -v openssl >/dev/null 2>&1; then
+  mkdir -p /etc/nginx/ssl
+  if [[ ! -f /etc/nginx/ssl/vpc-app.crt || ! -f /etc/nginx/ssl/vpc-app.key ]]; then
+    echo "[✓] Generating test TLS certificate (CN=app.vpc.internal) in /etc/nginx/ssl..."
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+      -keyout /etc/nginx/ssl/vpc-app.key \
+      -out /etc/nginx/ssl/vpc-app.crt \
+      -subj "/CN=app.vpc.internal" \
+      -addext "subjectAltName=DNS:app.vpc.internal" >/dev/null 2>&1 || true
+  fi
+  if command -v systemctl >/dev/null 2>&1 && ! ss -tln 2>/dev/null | grep -q ':443 '; then
+    cat << 'EOF' > /etc/systemd/system/clm-test-tls.service
+[Unit]
+Description=CLM Test HTTPS Endpoint (Port 443)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/openssl s_server -accept 443 -cert /etc/nginx/ssl/vpc-app.crt -key /etc/nginx/ssl/vpc-app.key -WWW
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable clm-test-tls.service >/dev/null 2>&1 || true
+    systemctl restart clm-test-tls.service >/dev/null 2>&1 || true
+    echo "[✓] Test HTTPS listener started on port 443 (app.vpc.internal)"
+  fi
+fi
+
 # 7. Create Systemd Service for Auto-Restart & Background Execution
 echo "[✓] Configuring systemd service at $SERVICE_FILE"
 cat << EOF > "$SERVICE_FILE"
