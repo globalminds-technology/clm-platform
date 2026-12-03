@@ -393,13 +393,22 @@ async function executeSafeDeployment(cmd) {
 
     // B. Atomic write with strict POSIX permissions (0644 for cert, 0600 for private key)
     if (certPem) {
+      if (!certPem.includes('-----BEGIN CERTIFICATE-----') || !certPem.includes('-----END CERTIFICATE-----')) {
+        throw new Error('Invalid or incomplete X.509 PEM certificate payload');
+      }
+      fs.mkdirSync(path.dirname(certPath), { recursive: true });
       fs.writeFileSync(certPath, certPem, { mode: 0o644, encoding: 'utf8' });
     }
     // Zero-Trust Rule: Private key resides strictly on edge. If not on host, generate locally.
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
     if (keyPem) {
       fs.writeFileSync(keyPath, keyPem, { mode: 0o600, encoding: 'utf8' });
     } else if (!fs.existsSync(keyPath)) {
-      generateLocalPrivateKeyAndCsr(domain, payload.sans || [domain]);
+      const generated = generateLocalPrivateKeyAndCsr(domain, payload.sans || [domain]);
+      if (generated && generated.keyPath && fs.existsSync(generated.keyPath) && path.resolve(generated.keyPath) !== keyPath) {
+        fs.copyFileSync(generated.keyPath, keyPath);
+        fs.chmodSync(keyPath, 0o600);
+      }
     }
 
     // C. Pre-flight Syntax Check
