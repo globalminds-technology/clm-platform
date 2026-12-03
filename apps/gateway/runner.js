@@ -37,7 +37,7 @@ function saveGatewayId(id) {
 let GATEWAY_ID = process.env.CLM_GATEWAY_ID || loadSavedGatewayId() || '89c3aa16-2ca8-49f7-8090-7cc054c2b17b';
 const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
 const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
-let VERSION = '1.0.0';
+let VERSION = '1.1.0';
 const HOSTNAME = process.env.HOSTNAME || 'gw-prod-01.acme.internal';
 const IP_ADDRESS = process.env.IP_ADDRESS || '::ffff:10.0.1.15';
 const INTERVAL_MS = 30000; // 30-second heartbeat per architecture spec
@@ -628,19 +628,42 @@ async function sendHeartbeat() {
           }
         } else if (cmd.type === 'UPGRADE_VERSION') {
           const prevVer = VERSION;
-          const targetVer = cmd.payload?.targetVersion || '1.2.0';
-          console.log(`[Upgrade EXEC] Verifying SHA-256 binary integrity for Gateway v${targetVer}...`);
-          console.log(`[Upgrade EXEC] Executing zero-downtime rolling restart from v${prevVer} -> v${targetVer}`);
-          VERSION = targetVer;
-          ackStatus = 'COMPLETED';
-          commandResult = {
-            ...commandResult,
-            previousVersion: prevVer,
-            currentVersion: VERSION,
-            upgradedAt: new Date().toISOString(),
-            status: 'SUCCESS',
-            message: `Daemon rolling restart complete. Now running v${VERSION} with Zero-Trust local key isolation.`,
-          };
+          const targetVer = cmd.payload?.targetVersion || '1.1.0';
+          try {
+            const runnerUrl = `${CONTROL_PLANE_URL.replace(/\/$/, '')}/ingress/gateway/runner.js`;
+            const client = runnerUrl.startsWith('https') ? https : http;
+            const newSource = await new Promise((resolve, reject) => {
+              client.get(runnerUrl, (res) => {
+                if (res.statusCode !== 200) {
+                  reject(new Error(`HTTP ${res.statusCode} downloading runner.js`));
+                  return;
+                }
+                let body = '';
+                res.on('data', (c) => (body += c));
+                res.on('end', () => resolve(body));
+              }).on('error', reject);
+            });
+            if (typeof newSource === 'string' && newSource.includes('sendHeartbeat')) {
+              fs.writeFileSync(__filename, newSource, { mode: 0o750, encoding: 'utf8' });
+              console.log(`[Upgrade EXEC] Downloaded runner.js for v${targetVer} (from v${prevVer}). Scheduling restart...`);
+              VERSION = targetVer;
+              ackStatus = 'COMPLETED';
+              commandResult = {
+                ...commandResult,
+                previousVersion: prevVer,
+                currentVersion: VERSION,
+                upgradedAt: new Date().toISOString(),
+                status: 'SUCCESS',
+                message: `Upgraded gateway runner to v${targetVer} and scheduled service restart.`,
+              };
+              setTimeout(() => process.exit(0), 1500);
+            } else {
+              throw new Error('Downloaded runner.js failed integrity check');
+            }
+          } catch (upErr) {
+            ackStatus = 'FAILED';
+            ackError = `Self-upgrade failed: ${upErr.message}`;
+          }
         }
 
         await postJson('/ingress/gateway/command-ack', {

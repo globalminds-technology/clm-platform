@@ -6,6 +6,7 @@ import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import {
   CloudFormationClient,
   CreateStackCommand,
+  DeleteStackCommand,
   DescribeStacksCommand,
   DescribeStackEventsCommand,
 } from '@aws-sdk/client-cloudformation';
@@ -53,13 +54,74 @@ export class GatewaysService {
     return gw;
   }
 
-  async delete(tenantId: string, id: string): Promise<{ success: boolean }> {
+  async delete(tenantId: string, id: string, deleteAwsStack = false): Promise<{ success: boolean; awsStackDeleted?: boolean }> {
+    const gw = await this.findById(tenantId, id);
+    let awsStackDeleted = false;
+
+    if (deleteAwsStack) {
+      const labels = (gw.labels as any) || {};
+      const stackId = labels.cloudFormationStackId || labels.stackName;
+      const awsRoleArn = labels.awsRoleArn;
+      const region = labels.region || 'us-east-1';
+      if (awsRoleArn && stackId) {
+        try {
+          const cfnClient = await this.getScopedCloudFormationClient(awsRoleArn, region);
+          await cfnClient.send(new DeleteStackCommand({ StackName: stackId }));
+          awsStackDeleted = true;
+          this.logger.log(`[AWS CloudFormation] Initiated DeleteStack for ${stackId} (Gateway ${id})`);
+        } catch (err: any) {
+          this.logger.warn(`Could not delete CloudFormation stack ${stackId} during gateway removal: ${err.message}`);
+        }
+      }
+    }
+
     const success = await this.gatewaysRepository.delete(tenantId, id);
     if (!success) {
       throw new NotFoundException(`Gateway with ID '${id}' not found`);
     }
     this.logger.log(`Deleted gateway ${id} for tenant ${tenantId}`);
-    return { success: true };
+    return { success: true, awsStackDeleted };
+  }
+
+  async syncAwsTerminationStatus(
+    tenantId: string,
+    gatewayId: string,
+  ): Promise<{ terminatedInAws: boolean; stackStatus: string }> {
+    const gw = await this.findById(tenantId, gatewayId);
+    const labels = (gw.labels as any) || {};
+    const stackId = labels.cloudFormationStackId || labels.stackName || '';
+    const region = labels.region || 'us-east-1';
+    const awsRoleArn = labels.awsRoleArn;
+
+    if (!awsRoleArn || !stackId) {
+      return { terminatedInAws: false, stackStatus: 'NOT_APPLICABLE' };
+    }
+
+    try {
+      const cfnClient = await this.getScopedCloudFormationClient(awsRoleArn, region);
+      const stacksRes = await cfnClient.send(new DescribeStacksCommand({ StackName: stackId }));
+      const awsStatus = stacksRes.Stacks?.[0]?.StackStatus || 'UNKNOWN';
+      const isTerminated = awsStatus === 'DELETE_COMPLETE' || awsStatus === 'DELETE_IN_PROGRESS';
+
+      if (isTerminated) {
+        await this.gatewaysRepository.updateLabels(tenantId, gatewayId, {
+          awsTerminationStatus: 'TERMINATED_IN_AWS',
+          terminatedDetectedAt: new Date().toISOString(),
+        });
+      }
+      return { terminatedInAws: isTerminated, stackStatus: awsStatus };
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.includes('does not exist') || msg.includes('ValidationError')) {
+        await this.gatewaysRepository.updateLabels(tenantId, gatewayId, {
+          awsTerminationStatus: 'TERMINATED_IN_AWS',
+          terminatedDetectedAt: new Date().toISOString(),
+        });
+        return { terminatedInAws: true, stackStatus: 'DELETE_COMPLETE' };
+      }
+      this.logger.warn(`AWS termination check failed for ${stackId}: ${msg}`);
+      return { terminatedInAws: false, stackStatus: 'CHECK_FAILED' };
+    }
   }
 
   async deleteOffline(tenantId: string): Promise<{ success: boolean; deletedCount: number }> {
@@ -489,6 +551,12 @@ export class GatewaysService {
         const awsStatus = stacksRes.Stacks?.[0]?.StackStatus || 'CREATE_IN_PROGRESS';
         if (awsStatus === 'CREATE_COMPLETE') {
           mappedStatus = 'CREATE_COMPLETE';
+        } else if (awsStatus === 'DELETE_COMPLETE' || awsStatus === 'DELETE_IN_PROGRESS') {
+          mappedStatus = 'FAILED';
+          await this.gatewaysRepository.updateLabels(tenantId, gatewayId, {
+            awsTerminationStatus: 'TERMINATED_IN_AWS',
+            terminatedDetectedAt: new Date().toISOString(),
+          });
         } else if (awsStatus.includes('ROLLBACK_IN_PROGRESS')) {
           mappedStatus = 'ROLLBACK_IN_PROGRESS';
         } else if (awsStatus.includes('FAILED') || awsStatus.includes('ROLLBACK_COMPLETE')) {
@@ -507,7 +575,15 @@ export class GatewaysService {
             reason: evt.ResourceStatusReason || evt.ResourceType,
           }));
       } catch (err: any) {
-        this.logger.warn(`Could not describe CloudFormation stack ${stackId}: ${err.message}`);
+        const msg = String(err?.message || '');
+        if (msg.includes('does not exist')) {
+          mappedStatus = 'FAILED';
+          await this.gatewaysRepository.updateLabels(tenantId, gatewayId, {
+            awsTerminationStatus: 'TERMINATED_IN_AWS',
+            terminatedDetectedAt: new Date().toISOString(),
+          });
+        }
+        this.logger.warn(`Could not describe CloudFormation stack ${stackId}: ${msg}`);
       }
     }
 
@@ -522,6 +598,20 @@ export class GatewaysService {
   }
 
   private releases: GatewayVersionRelease[] = [
+    {
+      id: 'rel-110',
+      version: '1.1.0',
+      releasedAt: '2026-12-03T00:00:00Z',
+      channel: 'STABLE_ENTERPRISE',
+      downloadUrl: '',
+      sha256: '',
+      summary: 'Adds zero-downtime self-upgrade over heartbeat, strict PEM validation, and auto key-directory creation.',
+      cvePatches: ['CVE-2026-CLM-01'],
+      pqcEnabled: true,
+      adaptersAdded: ['NGINX', 'Apache', 'AWS-ACM', 'AWS-ALB'],
+      adoptionRate: 'Latest',
+      minSupportedVersion: '1.0.0',
+    },
     {
       id: 'rel-100',
       version: '1.0.0',

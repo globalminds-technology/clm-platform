@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import {
   Role,
@@ -172,14 +172,16 @@ export class GatewaysController {
 
   @Delete(':id')
   @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
-  @ApiOperation({ summary: 'Delete a gateway daemon registration' })
+  @ApiOperation({ summary: 'Delete a gateway daemon registration (and optionally its AWS CloudFormation stack)' })
   @ApiResponse({ status: 200, description: 'Gateway deleted' })
   async delete(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
     @CurrentUser() user: any,
+    @Query('deleteAwsStack') deleteAwsStack?: string,
   ) {
-    const res = await this.gatewaysService.delete(tenantId, id);
+    const shouldDeleteStack = deleteAwsStack === 'true';
+    const res = await this.gatewaysService.delete(tenantId, id, shouldDeleteStack);
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
       actorId: user?.id || 'system',
@@ -187,9 +189,19 @@ export class GatewaysController {
       action: AuditAction.GATEWAY_DECOMMISSIONED,
       resourceType: 'GATEWAY',
       resourceId: id,
-      metadata: { deleted: true },
+      metadata: { deleted: true, deleteAwsStack: shouldDeleteStack, awsStackDeleted: res.awsStackDeleted },
     });
     return res;
+  }
+
+  @Post(':id/sync-aws-status')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER, Role.SECURITY_LEAD)
+  @ApiOperation({ summary: 'Check whether the gateway AWS CloudFormation stack is still active or terminated in AWS' })
+  async syncAwsStatus(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.gatewaysService.syncAwsTerminationStatus(tenantId, id);
   }
 
   @Get(':id/certificates')

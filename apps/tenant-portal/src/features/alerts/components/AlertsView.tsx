@@ -84,23 +84,23 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
         await (api as any).http.post('alerts/test', { recipientEmail: alertRecipientEmail.trim() });
       } else {
         const backendUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
-          const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-          const resp = await fetch(`${backendUrl.replace(/\/$/, '')}/alerts/test`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { Authorization: `Bearer ${token}` } : {}),
-            },
-            body: JSON.stringify({ recipientEmail: alertRecipientEmail.trim() }),
-          });
-          if(!resp.ok) {
+        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+        const resp = await fetch(`${backendUrl.replace(/\/$/, '')}/alerts/test`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ recipientEmail: alertRecipientEmail.trim() }),
+        });
+        if (!resp.ok) {
           const errBody = await resp.json().catch(() => ({}));
           throw new Error(errBody.message || `SMTP test failed (${resp.status})`);
         }
       }
       toast.success(
         'Test Alert Sent',
-          `Dispatched TLS verification test alert to ${alertRecipientEmail.trim()}.`
+        `Dispatched TLS verification test alert to ${alertRecipientEmail.trim()}.`
       );
     } catch (err: any) {
       toast.error('Alert Failed', err.message || 'Could not send test alert via SMTP.');
@@ -130,71 +130,77 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   };
 
   const criticalCount = certs.filter(
-      (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining <= 7 || c.status === CertStatus.EXPIRED)
+    (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining <= 7 || c.status === CertStatus.EXPIRED)
   ).length;
-const expiringCount = certs.filter(
+  const expiringCount = certs.filter(
     (c) => c.status !== CertStatus.REVOKED && c.daysRemaining <= 30 && c.daysRemaining > 7
   ).length;
 
-const watchlist = certs.filter(
-    (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining <= 30 || c.status === CertStatus.EXPIRED)
+  const watchlist = certs.filter(
+      (c) =>
+c.status !== CertStatus.REVOKED &&
+  (c.daysRemaining <= 30 ||
+    c.status === CertStatus.EXPIRED ||
+    c.status === CertStatus.PENDING_APPROVAL ||
+    c.status === CertStatus.AWAITING_CA_VERIFICATION ||
+    c.status === CertStatus.RENEWAL_FAILED),
   );
 
-  const toggleSelectCert = (id: string) => {
-    setSelectedCertIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  };
+const toggleSelectCert = (id: string) => {
+  setSelectedCertIds((prev) =>
+    prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+  );
+};
 
-  const allWatchlistSelected =
-    watchlist.length > 0 && watchlist.every((c) => selectedCertIds.includes(c.id));
+const allWatchlistSelected =
+  watchlist.length > 0 && watchlist.every((c) => selectedCertIds.includes(c.id));
 
-  const toggleSelectAllWatchlist = () => {
-    if (allWatchlistSelected) {
-      setSelectedCertIds([]);
-    } else {
-      setSelectedCertIds(watchlist.map((c) => c.id));
-    }
-  };
+const toggleSelectAllWatchlist = () => {
+  if (allWatchlistSelected) {
+    setSelectedCertIds([]);
+  } else {
+    setSelectedCertIds(watchlist.map((c) => c.id));
+  }
+};
 
-  const handleApproveSingle = async (cert: Certificate) => {
-    setApprovingCertId(cert.id);
+const handleApproveSingle = async (cert: Certificate) => {
+  setApprovingCertId(cert.id);
+  try {
+    const updated = await api.certificates.renew(cert.id);
+    onCertUpdated?.(updated);
+    setSelectedCertIds((prev) => prev.filter((id) => id !== cert.id));
+    toast.success('Renewal Approved', `Certificate for ${cert.domain} renewed successfully.`);
+  } catch (err: any) {
+    toast.error('Renewal Failed', err.message || `Could not renew ${cert.domain}. Opening certificate...`);
+    onRenewCert(cert);
+  } finally {
+    setApprovingCertId(null);
+  }
+};
+
+const handleApproveBulk = async () => {
+  const targets = watchlist.filter((c) => selectedCertIds.includes(c.id));
+  if (targets.length === 0) return;
+  setIsApprovingBulk(true);
+  let succeeded = 0;
+  let failed = 0;
+  for (const cert of targets) {
     try {
       const updated = await api.certificates.renew(cert.id);
       onCertUpdated?.(updated);
-      setSelectedCertIds((prev) => prev.filter((id) => id !== cert.id));
-      toast.success('Renewal Approved', `Certificate for ${cert.domain} renewed successfully.`);
-    } catch (err: any) {
-      toast.error('Renewal Failed', err.message || `Could not renew ${cert.domain}. Opening certificate...`);
-      onRenewCert(cert);
-    } finally {
-      setApprovingCertId(null);
+      succeeded++;
+    } catch {
+      failed++;
     }
-  };
-
-  const handleApproveBulk = async () => {
-    const targets = watchlist.filter((c) => selectedCertIds.includes(c.id));
-    if (targets.length === 0) return;
-    setIsApprovingBulk(true);
-    let succeeded = 0;
-    let failed = 0;
-    for (const cert of targets) {
-      try {
-        const updated = await api.certificates.renew(cert.id);
-        onCertUpdated?.(updated);
-        succeeded++;
-      } catch {
-        failed++;
-      }
-    }
-    setSelectedCertIds([]);
-    setIsApprovingBulk(false);
-    if (failed === 0) {
-      toast.success('Bulk Renewal Complete', `Approved and renewed ${succeeded} certificate(s).`);
-    } else {
-      toast.warning('Bulk Renewal Finished', `${succeeded} renewed, ${failed} failed. Check CA/DCV configuration.`);
-    }
-  };
+  }
+  setSelectedCertIds([]);
+  setIsApprovingBulk(false);
+  if (failed === 0) {
+    toast.success('Bulk Renewal Complete', `Approved and renewed ${succeeded} certificate(s).`);
+  } else {
+    toast.warning('Bulk Renewal Finished', `${succeeded} renewed, ${failed} failed. Check CA/DCV configuration.`);
+  }
+};
 
 return (
   <div className="mr-3 mb-6 space-y-6">
