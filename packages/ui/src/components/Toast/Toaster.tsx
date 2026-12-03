@@ -5,7 +5,7 @@ export interface ToasterProps {
   position?: 'top-right' | 'top-center' | 'bottom-right' | 'bottom-left';
 }
 
-export function Toaster({ position = 'top-right' }: ToasterProps) {
+export function Toaster({ position = 'bottom-right' }: ToasterProps) {
   const toasts = useToasts();
 
   if (toasts.length === 0) return null;

@@ -288,7 +288,7 @@ function MainContent() {
 export function App() {
   return (
     <AuthProvider>
-      <Toaster position="top-right" />
+      <Toaster position="bottom-right" />
       <MainContent />
     </AuthProvider>
   );

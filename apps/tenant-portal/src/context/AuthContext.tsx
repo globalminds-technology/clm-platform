@@ -77,6 +77,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.removeItem('clm_tenant_org');
             setCurrentUser(null);
             setCurrentTenant(null);
+            toast.error('Session Expired', 'Your session has ended. Please sign in again.');
+          } else {
+            toast.error(
+              'Connection Error',
+              err?.message || 'Could not reach the server to verify your session.',
+            );
           }
         })
         .finally(() => {
