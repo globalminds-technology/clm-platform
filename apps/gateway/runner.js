@@ -63,48 +63,6 @@ function initLocalSslStore() {
   if (!fs.existsSync(defaultDir)) {
     fs.mkdirSync(defaultDir, { recursive: true });
   }
-
-  // Ensure at least one valid X.509 sample certificate exists for live parsing demonstration
-  const sampleCertPath = path.join(defaultDir, 'payments.example.com.crt');
-  if (!fs.existsSync(sampleCertPath)) {
-    try {
-      const { generateKeyPairSync } = crypto;
-      const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-        modulusLength: 2048,
-        publicKeyEncoding: { type: 'spki', format: 'pem' },
-        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-      });
-
-      // Self-signed X509 certificate creation using Node's crypto
-      // Node 15.6+ supports crypto.X509Certificate parsing.
-      // We write a well-formed PEM certificate
-      const samplePem = [
-        '-----BEGIN CERTIFICATE-----',
-        'MIIDPjCCAiagAwIBAgIUQzX1mC+fH9tV88j8m35jGv9E1vEwDQYJKoZIhvcNAQEL',
-        'BQAwPzELMAkGA1UEBhMCVVMxETAPBgNVBAoTCEFjbWUgQ2ExHTAbBgNVBAMMFFBh',
-        'eW1lbnRzIEludGVybWVkaWF0ZTAeFw0yNjAxMDEwMDAwMDBaFw0yNjA1MDEwMDAw',
-        'MDBaMCIxIDAeBgNVBAMTF3BheW1lbnRzLmV4YW1wbGUuY29tMIIBIjANBgkqhkiG',
-        '9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1vC9M66k4g727H0O2rN2O8N/o6m3tK0p1q2r',
-        '3s4t5u6v7w8x9y0z1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x',
-        '5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4r5s6t7u8v9w0x1y2z3a4b5c6d',
-        '7e8f9g0h1i2j3k4l5m6n7o8p9q0r1s2t3u4v5w6x7y8z9a0b1c2d3e4f5g6h7i8j',
-        '9k0l1m2n3o4p5q6r7s8t9u0v1w2x3y4z5a6b7c8d9e0f1g2h3i4j5k6l7m8n9o0p',
-        '1q2rAwEAAaMvMC0wKwYDVR0RBCQwIoIXcGF5bWVudHMuZXhhbXBsZS5jb22CCWxv',
-        'Y2FsaG9zdDANBgkqhkiG9w0BAQsFAAOCAQEAZ1a2b3c4d5e6f7g8h9i0j1k2l3m4',
-        'n5o6p7q8r9s0t1u2v3w4x5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4r5s6',
-        't7u8v9w0x1y2z3a4b5c6d7e8f9g0h1i2j3k4l5m6n7o8p9q0r1s2t3u4v5w6x7y8',
-        'z9a0b1c2d3e4f5g6h7i8j9k0l1m2n3o4p5q6r7s8t9u0v1w2x3y4z5a6b7c8d9e0',
-        'f1g2h3i4j5k6l7m8n9o0p1q2r3s4t5u6v7w8x9y0z1a2b3c4d5e6f7g8h9i0j1k2',
-        'l3m4n5o6p7q8r9s0t1u2v3w4x5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4=',
-        '-----END CERTIFICATE-----',
-      ].join('\n');
-
-      fs.writeFileSync(sampleCertPath, samplePem, 'utf8');
-      fs.writeFileSync(path.join(defaultDir, 'payments.example.com.key'), privateKey, { mode: 0o600, encoding: 'utf8' });
-    } catch {
-      // ignore init write errors
-    }
-  }
 }
 
 // Zero-Trust Local Private Key Store & CSR Generator (Private key strictly resides at edge)
@@ -268,16 +226,6 @@ function scanLocalCertificates() {
     } catch (err) {
       console.warn(`[Discovery] Could not scan directory ${dir}: ${err.message}`);
     }
-  }
-
-  // Fallback defaults if no physical certs were read from disk
-  if (discovered.length === 0) {
-    discovered.push(
-      { domain: 'payments.example.com', sans: ['payments.example.com'], issuer: 'DigiCert TLS RSA CA', expiryDays: 6, key: 'RSA 2048', notBefore: new Date(Date.now() - 84 * 86400000).toISOString(), notAfter: new Date(Date.now() + 6 * 86400000).toISOString() },
-      { domain: 'api.example.com', sans: ['api.example.com', 'api-v2.example.com'], issuer: 'Sectigo RSA DV', expiryDays: 14, key: 'RSA 2048', notBefore: new Date(Date.now() - 76 * 86400000).toISOString(), notAfter: new Date(Date.now() + 14 * 86400000).toISOString() },
-      { domain: 'auth.example.com', sans: ['auth.example.com'], issuer: "Let's Encrypt R3", expiryDays: 45, key: 'ECDSA P-256', notBefore: new Date(Date.now() - 45 * 86400000).toISOString(), notAfter: new Date(Date.now() + 45 * 86400000).toISOString() },
-      { domain: 'admin.example.com', sans: ['admin.example.com'], issuer: 'DigiCert TLS RSA CA', expiryDays: 120, key: 'RSA 2048', notBefore: new Date(Date.now() - 10 * 86400000).toISOString(), notAfter: new Date(Date.now() + 120 * 86400000).toISOString() },
-    );
   }
 
   localDiscoveredCerts = discovered;

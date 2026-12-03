@@ -380,7 +380,7 @@ export class GatewaysService {
     }
 
     const region = dto.region || 'us-east-1';
-    const instanceType = dto.instanceType || 't3.medium';
+    const instanceType = dto.instanceType || 't3.micro';
     const gatewayName = dto.gatewayName?.trim() || `clm-vpc-gw-${Date.now().toString(36)}`;
     const templateBody = this.loadCloudFormationTemplate();
 
