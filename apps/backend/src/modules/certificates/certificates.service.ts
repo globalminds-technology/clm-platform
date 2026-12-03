@@ -270,13 +270,15 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
     }
 
-    // 5. If certificate has an enrolled Gateway assigned, dispatch automated deployment
-    if (updated.gatewayId) {
+    // 5. If certificate has an enrolled Gateway assigned AND a real PEM was issued, dispatch automated deployment
+    const deployablePem = issuedCert?.certificatePem || updated.certificatePem;
+    if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
       try {
         await this.gatewaysService.dispatchDeployCommand(tenantId, updated.gatewayId, {
           certificateId: updated.id,
           domain: updated.domain,
-          certificatePem: issuedCert?.certificatePem || '-----BEGIN CERTIFICATE-----\n...',
+          certificatePem: deployablePem,
+          privateKeyPem: issuedCert?.privateKeyPem,
           targetType: 'NGINX',
           targetConfig: {
             certPath: `/etc/ssl/certs/${updated.domain}.crt`,
@@ -294,6 +296,8 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
           metadata: { error: deployErr.message },
         });
       }
+    } else if (updated.gatewayId && !deployablePem) {
+      console.warn(`Skipping auto-deploy for ${updated.domain}: no real CA-issued PEM certificate available.`);
     }
 
     await this.auditLogsService.log(tenantId, {

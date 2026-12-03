@@ -21,6 +21,7 @@ export interface AcmeIssueOptions {
 
 export interface AcmeIssueResult {
   certificatePem: string;
+  privateKeyPem?: string;
   issuer: string;
   sans: string[];
   notBefore: string;
@@ -73,6 +74,14 @@ export class CaDriverService {
     const provider = caIntegration ? caIntegration.provider : CaProvider.LETS_ENCRYPT;
     this.logger.log(`Executing issuance for domain '${options.domain}' via provider '${provider}'`);
 
+    const lowerDomain = options.domain.toLowerCase();
+    const isInternalDomain =
+      lowerDomain.endsWith('.internal') || lowerDomain.endsWith('.local') || lowerDomain === 'localhost';
+    if (isInternalDomain && provider === CaProvider.LETS_ENCRYPT) {
+      this.logger.log(`Domain '${options.domain}' is private/internal — routing to CLM Internal Private CA.`);
+      return this.issueViaInternalCa(options);
+    }
+
     switch (provider) {
       case CaProvider.DIGICERT:
         return this.issueViaDigiCert(options, caCredentials);
@@ -86,6 +95,68 @@ export class CaDriverService {
       default:
         return this.issueViaAcme(options, caCredentials);
     }
+  }
+
+  /**
+   * Built-in Internal Private CA Driver for .internal / .local VPC domains
+   * Generates a real X.509 certificate (90-day validity) using node-forge.
+   */
+  private async issueViaInternalCa(options: AcmeIssueOptions): Promise<AcmeIssueResult> {
+    const forge = await import('node-forge');
+    const keyPair = await new Promise<any>((resolve, reject) => {
+      forge.pki.rsa.generateKeyPair({ bits: 2048, workers: -1 }, (err: any, keys: any) => {
+        if (err) reject(err);
+        else resolve(keys);
+      });
+    });
+
+    const cert = forge.pki.createCertificate();
+    cert.publicKey = keyPair.publicKey;
+    const serialHex = crypto.randomBytes(16).toString('hex').toUpperCase();
+    cert.serialNumber = serialHex;
+
+    const notBefore = new Date();
+    const notAfter = new Date(notBefore.getTime() + 90 * 24 * 60 * 60 * 1000);
+    cert.validity.notBefore = notBefore;
+    cert.validity.notAfter = notAfter;
+
+    cert.setSubject([{ name: 'commonName', value: options.domain }]);
+    cert.setIssuer([
+      { name: 'commonName', value: 'CLM Internal Private CA' },
+      { name: 'organizationName', value: 'CLM Platform' },
+    ]);
+
+    const sans = options.sans && options.sans.length > 0 ? options.sans : [options.domain];
+    cert.setExtensions([
+      { name: 'basicConstraints', cA: false },
+      { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+      { name: 'extKeyUsage', serverAuth: true, clientAuth: true },
+      {
+        name: 'subjectAltName',
+        altNames: sans.map((d) => ({ type: 2, value: d })),
+      },
+    ]);
+
+    cert.sign(keyPair.privateKey, forge.md.sha256.create());
+
+    const certificatePem = forge.pki.certificateToPem(cert);
+    const privateKeyPem = forge.pki.privateKeyToPem(keyPair.privateKey);
+    const derBytes = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+    const fingerprintSha256 = crypto
+      .createHash('sha256')
+      .update(Buffer.from(derBytes, 'binary'))
+      .digest('hex');
+
+    return {
+      certificatePem,
+      privateKeyPem,
+      issuer: 'CLM Internal Private CA',
+      sans,
+      notBefore: notBefore.toISOString(),
+      notAfter: notAfter.toISOString(),
+      serialNumber: serialHex,
+      fingerprintSha256,
+    };
   }
 
   /**

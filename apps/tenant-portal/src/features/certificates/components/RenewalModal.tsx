@@ -77,8 +77,10 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
         if (!isSubmitting) onClose();
       }}
       title={`Renew Certificate: ${cert.domain}`}
+      maxWidth="xl"
+      className="max-w-2xl"
     >
-      <div className="p-6 space-y-5">
+      <div className="pt-1 space-y-4">
         {isLoadingContext ? (
           <div className="py-12 flex flex-col items-center justify-center gap-3">
             <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
@@ -182,7 +184,7 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
                           </span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 whitespace-nowrap shrink-0">
                         Auto DNS-01 Ready
                       </span>
                     </label>
@@ -195,40 +197,41 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
               )}
             </div>
 
-            {/* Certificate Authority Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
-                <span>Target Certificate Authority</span>
-                <InfoBubble content="Select which configured CA will issue this renewal. Free Community tier defaults to Let's Encrypt / ACME." />
-              </label>
-              <select
-                value={selectedCaIntegrationId}
-                onChange={e => setSelectedCaIntegrationId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-              >
-                <option value="">Let&apos;s Encrypt / ACME (Default Automated Issuance)</option>
-                {caIntegrations.map(ca => (
-                  <option key={ca.id} value={ca.id}>
-                    {ca.name} ({ca.provider}) {ca.isDefault ? '— Default Issuer' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Certificate Authority & Key Algorithm Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
+                  <span>Target Certificate Authority</span>
+                  <InfoBubble content="Select which configured CA will issue this renewal. Free Community tier defaults to Let's Encrypt / ACME." />
+                </label>
+                <select
+                  value={selectedCaIntegrationId}
+                  onChange={e => setSelectedCaIntegrationId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
+                >
+                  <option value="">Let&apos;s Encrypt / ACME (Default Automated Issuance)</option>
+                  {caIntegrations.map(ca => (
+                    <option key={ca.id} value={ca.id}>
+                      {ca.name} ({ca.provider}) {ca.isDefault ? '— Default' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {/* Key Algorithm Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
-                <span>Key Algorithm for New Key Pair</span>
-                <InfoBubble content="Cryptographic standard for the generated private key. RSA 2048 is recommended for broad web compatibility." />
-              </label>
-              <select
-                value={customKeyAlgorithm}
-                onChange={e => setCustomKeyAlgorithm(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-              >
-                <option value="RSA_2048">RSA 2048-bit (Standard High-Compatibility)</option>
-                <option value="RSA_4096">RSA 4096-bit (Military Grade / Financial)</option>
-              </select>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
+                  <span>Key Algorithm</span>
+                  <InfoBubble content="Cryptographic key size for the new private key. RSA 2048 is standard; RSA 4096 is for high-security compliance (both are free)." />
+                </label>
+                <select
+                  value={customKeyAlgorithm}
+                  onChange={e => setCustomKeyAlgorithm(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
+                >
+                  <option value="RSA_2048">RSA 2048-bit (Standard &amp; Fast)</option>
+                  <option value="RSA_4096">RSA 4096-bit (High-Security / Compliance)</option>
+                </select>
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
