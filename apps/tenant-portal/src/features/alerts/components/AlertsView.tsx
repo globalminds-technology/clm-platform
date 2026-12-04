@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Bell,
   Send,
@@ -32,41 +32,30 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   const { can, currentUser, currentTenant } = useAuth();
   const canManagePolicy = can('managePolicy');
   const canRenew = can('deploy');
-  const storageKey = `clm_alert_config_${currentTenant?.id || 'default'}`;
 
-  const [alertRecipientEmail, setAlertRecipientEmail] = useState(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.alertRecipientEmail) return parsed.alertRecipientEmail as string;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return currentUser?.email || '';
-  });
-  const [slackWebhookUrl, setSlackWebhookUrl] = useState(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return (JSON.parse(saved).slackWebhookUrl as string) || '';
-    } catch {
-      // ignore storage errors
-    }
-    return '';
-  });
-  const [alertThresholdDays, setAlertThresholdDays] = useState(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const val = Number(JSON.parse(saved).alertThresholdDays);
-        if (!Number.isNaN(val) && val > 0) return val;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return 7;
-  });
+  const [alertRecipientEmail, setAlertRecipientEmail] = useState(currentUser?.email || '');
+  const [slackWebhookUrl, setSlackWebhookUrl] = useState('');
+  const [alertThresholdDays, setAlertThresholdDays] = useState(7);
+
+  useEffect(() => {
+    if (!currentTenant?.id) return;
+    api.tenants
+      .getMySettings()
+      .then((settings) => {
+        if (settings.alertRecipientEmail) {
+          setAlertRecipientEmail(settings.alertRecipientEmail);
+        }
+        if (settings.slackWebhookUrl !== undefined) {
+          setSlackWebhookUrl(settings.slackWebhookUrl);
+        }
+        if (settings.alertThresholdDays && settings.alertThresholdDays > 0) {
+          setAlertThresholdDays(settings.alertThresholdDays);
+        }
+      })
+      .catch(() => {
+        // Keep defaults if settings fetch fails
+      });
+  }, [currentTenant?.id]);
   const [isSendingTestAlert, setIsSendingTestAlert] = useState(false);
   const [isSavingAlertConfig, setIsSavingAlertConfig] = useState(false);
   const [selectedCertIds, setSelectedCertIds] = useState<string[]>([]);
@@ -112,18 +101,17 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   const handleSaveAlertConfig = async () => {
     setIsSavingAlertConfig(true);
     try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          alertRecipientEmail: alertRecipientEmail.trim(),
-          slackWebhookUrl: slackWebhookUrl.trim(),
-          alertThresholdDays,
-        }),
-      );
+      await api.tenants.updateMySettings({
+        alertRecipientEmail: alertRecipientEmail.trim(),
+        slackWebhookUrl: slackWebhookUrl.trim(),
+        alertThresholdDays,
+      });
       toast.success(
         'Alert Policy Saved',
-        `Urgent alerts configured for <= ${alertThresholdDays} days remaining.`
+        `Urgent alerts configured for <= ${alertThresholdDays} days remaining in PostgreSQL.`
       );
+    } catch (err: any) {
+      toast.error('Save Failed', err?.message || 'Could not persist alert preferences.');
     } finally {
       setIsSavingAlertConfig(false);
     }

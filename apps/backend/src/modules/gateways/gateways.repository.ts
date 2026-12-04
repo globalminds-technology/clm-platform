@@ -26,6 +26,90 @@ export class GatewaysRepository {
     });
   }
 
+  async listReleases(): Promise<any[]> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query(`
+        SELECT * FROM gateway_releases
+        ORDER BY released_at DESC, created_at DESC;
+      `);
+      return res.rows.map((r) => ({
+        id: r.id,
+        version: r.version,
+        releasedAt: r.released_at instanceof Date ? r.released_at.toISOString() : r.released_at,
+        channel: r.channel,
+        downloadUrl: r.download_url,
+        sha256: r.sha256,
+        summary: r.summary,
+        cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
+        pqcEnabled: Boolean(r.pqc_enabled),
+        adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
+        adoptionRate: r.adoption_rate,
+        minSupportedVersion: r.min_supported_version,
+      }));
+    });
+  }
+
+  async findReleaseByVersion(version: string): Promise<any | null> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query('SELECT * FROM gateway_releases WHERE version = $1;', [version]);
+      return res.rows[0] || null;
+    });
+  }
+
+  async createRelease(release: {
+    id: string;
+    version: string;
+    releasedAt: string;
+    channel: string;
+    downloadUrl: string;
+    sha256: string;
+    summary: string;
+    cvePatches: string[];
+    pqcEnabled: boolean;
+    adaptersAdded: string[];
+    adoptionRate?: string;
+    minSupportedVersion?: string;
+  }): Promise<any> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query(
+        `INSERT INTO gateway_releases (
+          id, version, released_at, channel, download_url, sha256, summary,
+          cve_patches, pqc_enabled, adapters_added, adoption_rate, min_supported_version
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12)
+        RETURNING *;`,
+        [
+          release.id,
+          release.version,
+          release.releasedAt,
+          release.channel,
+          release.downloadUrl,
+          release.sha256,
+          release.summary,
+          JSON.stringify(release.cvePatches || []),
+          release.pqcEnabled,
+          JSON.stringify(release.adaptersAdded || []),
+          release.adoptionRate || 'Rolling out (0%)',
+          release.minSupportedVersion || '1.0.0',
+        ],
+      );
+      const r = res.rows[0];
+      return {
+        id: r.id,
+        version: r.version,
+        releasedAt: r.released_at instanceof Date ? r.released_at.toISOString() : r.released_at,
+        channel: r.channel,
+        downloadUrl: r.download_url,
+        sha256: r.sha256,
+        summary: r.summary,
+        cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
+        pqcEnabled: Boolean(r.pqc_enabled),
+        adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
+        adoptionRate: r.adoption_rate,
+        minSupportedVersion: r.min_supported_version,
+      };
+    });
+  }
+
   async findById(tenantId: string, id: string): Promise<Gateway | null> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const res = await client.query(

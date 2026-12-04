@@ -597,43 +597,12 @@ export class GatewaysService {
     };
   }
 
-  private releases: GatewayVersionRelease[] = [
-    {
-      id: 'rel-110',
-      version: '1.1.0',
-      releasedAt: '2026-12-03T00:00:00Z',
-      channel: 'STABLE_ENTERPRISE',
-      downloadUrl: '',
-      sha256: '',
-      summary: 'Adds zero-downtime self-upgrade over heartbeat, strict PEM validation, and auto key-directory creation.',
-      cvePatches: ['CVE-2026-CLM-01'],
-      pqcEnabled: true,
-      adaptersAdded: ['NGINX', 'Apache', 'AWS-ACM', 'AWS-ALB'],
-      adoptionRate: 'Latest',
-      minSupportedVersion: '1.0.0',
-    },
-    {
-      id: 'rel-100',
-      version: '1.0.0',
-      releasedAt: '2026-11-26T00:00:00Z',
-      channel: 'STABLE_ENTERPRISE',
-      downloadUrl: '',
-      sha256: '',
-      summary: 'Initial Satellite Gateway baseline release (v1.0.0) with mTLS control plane sync and local keystore.',
-      cvePatches: [],
-      pqcEnabled: false,
-      adaptersAdded: ['NGINX', 'Apache', 'AWS-ACM', 'AWS-ALB'],
-      adoptionRate: 'Baseline',
-      minSupportedVersion: '1.0.0',
-    },
-  ];
-
-  listReleases(): GatewayVersionRelease[] {
-    return [...this.releases];
+  async listReleases(): Promise<GatewayVersionRelease[]> {
+    return this.gatewaysRepository.listReleases();
   }
 
-  publishRelease(dto: PublishGatewayReleaseRequest): GatewayVersionRelease {
-    const existing = this.releases.find(r => r.version === dto.version);
+  async publishRelease(dto: PublishGatewayReleaseRequest): Promise<GatewayVersionRelease> {
+    const existing = await this.gatewaysRepository.findReleaseByVersion(dto.version);
     if (existing) {
       throw new BadRequestException(`Version ${dto.version} has already been published.`);
     }
@@ -653,9 +622,9 @@ export class GatewaysService {
       minSupportedVersion: dto.minSupportedVersion || '1.0.0',
     };
 
-    this.releases.unshift(newRelease);
-    this.logger.log(`Published new Gateway Release v${newRelease.version} (${newRelease.channel})`);
-    return newRelease;
+    const created = await this.gatewaysRepository.createRelease(newRelease);
+    this.logger.log(`Published new Gateway Release v${created.version} (${created.channel}) to PostgreSQL`);
+    return created;
   }
 
   async triggerUpgrade(

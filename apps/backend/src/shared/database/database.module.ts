@@ -199,8 +199,9 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
           INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name, role, status)
           VALUES
             ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000000', 'superadmin@clm.platform', $1, 'Super', 'Admin', 'SUPER_ADMIN', 'ACTIVE'),
-            ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000000', 'superadmin@clm.internal', $1, 'Super', 'Admin', 'SUPER_ADMIN', 'ACTIVE')
-          ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'SUPER_ADMIN';
+            ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000000', 'superadmin@clm.internal', $1, 'Super', 'Admin', 'SUPER_ADMIN', 'ACTIVE'),
+            ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000000', 'operator@clm.platform', $1, 'SaaS', 'Operator', 'SAAS_OPERATOR', 'ACTIVE')
+          ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role;
         `, [fixedHash]);
 
         // 5. Ensure Acme Corp Demo Tenant exists
@@ -293,6 +294,126 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
           )
           ON CONFLICT (id) DO NOTHING;
         `);
+
+        // 9. Ensure SSL Vendor Accounts & Reseller Orders tables exist
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS vendor_accounts (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            vendor VARCHAR(64) NOT NULL,
+            name VARCHAR(255) NOT NULL,
+            tier VARCHAR(64) NOT NULL DEFAULT 'COMMERCIAL',
+            balance_cents BIGINT NOT NULL DEFAULT 0,
+            currency VARCHAR(16) NOT NULL DEFAULT 'USD',
+            api_endpoint TEXT NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT 'CONNECTED',
+            auto_refill BOOLEAN NOT NULL DEFAULT false,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+          CREATE TABLE IF NOT EXISTS ssl_vendor_orders (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            vendor_account_id UUID NOT NULL REFERENCES vendor_accounts (id) ON DELETE CASCADE,
+            tenant_id UUID REFERENCES tenants (id) ON DELETE SET NULL,
+            domain VARCHAR(255) NOT NULL,
+            order_type VARCHAR(64) NOT NULL DEFAULT 'PURCHASE',
+            amount_cents BIGINT NOT NULL DEFAULT 0,
+            status VARCHAR(32) NOT NULL DEFAULT 'COMPLETED',
+            external_order_id VARCHAR(255),
+            created_by VARCHAR(255),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_ssl_vendor_orders_vendor ON ssl_vendor_orders (vendor_account_id, created_at DESC);
+        `);
+
+        const vendorCountRes = await client.query('SELECT COUNT(*)::int AS cnt FROM vendor_accounts;');
+        if ((vendorCountRes.rows[0]?.cnt ?? 0) === 0) {
+          await client.query(`
+            INSERT INTO vendor_accounts (vendor, name, tier, balance_cents, currency, api_endpoint, status, auto_refill)
+            VALUES
+              ('DIGICERT', 'DigiCert CertCentral API', 'ENTERPRISE_PREMIUM', 1425000, 'USD', 'https://www.digicert.com/services/v2', 'CONNECTED', true),
+              ('SECTIGO', 'Sectigo Certificate Manager (SCM)', 'COMMERCIAL', 680000, 'USD', 'https://cert-manager.com/api/v1', 'CONNECTED', false),
+              ('ENTRUST', 'Entrust Certificate Services', 'ENTERPRISE', 950000, 'USD', 'https://api.entrust.net/enterprise/v2', 'CONNECTED', false),
+              ('LETS_ENCRYPT', 'Let''s Encrypt EAB Integration', 'AUTOMATED_ACME', 0, 'USD', 'https://acme-v02.api.letsencrypt.org/directory', 'CONNECTED', false);
+          `);
+        }
+
+        // 10. Ensure Plans, Billing Invoices, Gateway Releases & Tenant Settings tables exist
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS plans (
+            id VARCHAR(64) PRIMARY KEY,
+            tier VARCHAR(64) NOT NULL UNIQUE,
+            name VARCHAR(255) NOT NULL,
+            max_certificates INT NOT NULL DEFAULT 50,
+            max_gateways INT NOT NULL DEFAULT 2,
+            price_monthly INT NOT NULL DEFAULT 0,
+            features JSONB NOT NULL DEFAULT '[]'::jsonb,
+            effective_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+          CREATE TABLE IF NOT EXISTS billing_invoices (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+            period_start TIMESTAMPTZ NOT NULL,
+            period_end TIMESTAMPTZ NOT NULL,
+            active_certs INT NOT NULL DEFAULT 0,
+            online_gateways INT NOT NULL DEFAULT 0,
+            paid_ca_orders INT NOT NULL DEFAULT 0,
+            amount_cents BIGINT NOT NULL DEFAULT 0,
+            status VARCHAR(32) NOT NULL DEFAULT 'SYNCED_AWS',
+            aws_metering_record_id VARCHAR(255),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS idx_billing_invoices_tenant ON billing_invoices (tenant_id, created_at DESC);
+
+          CREATE TABLE IF NOT EXISTS gateway_releases (
+            id VARCHAR(64) PRIMARY KEY,
+            version VARCHAR(64) NOT NULL UNIQUE,
+            released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            channel VARCHAR(64) NOT NULL DEFAULT 'STABLE_ENTERPRISE',
+            download_url TEXT NOT NULL DEFAULT '',
+            sha256 VARCHAR(128) NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            cve_patches JSONB NOT NULL DEFAULT '[]'::jsonb,
+            pqc_enabled BOOLEAN NOT NULL DEFAULT true,
+            adapters_added JSONB NOT NULL DEFAULT '[]'::jsonb,
+            adoption_rate VARCHAR(64) NOT NULL DEFAULT 'Rolling out (0%)',
+            min_supported_version VARCHAR(64) NOT NULL DEFAULT '1.0.0',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+
+          CREATE TABLE IF NOT EXISTS tenant_settings (
+            tenant_id UUID PRIMARY KEY REFERENCES tenants (id) ON DELETE CASCADE,
+            alert_recipient_email VARCHAR(255) NOT NULL DEFAULT '',
+            slack_webhook_url TEXT NOT NULL DEFAULT '',
+            alert_threshold_days INT NOT NULL DEFAULT 7,
+            crypto_policies JSONB NOT NULL DEFAULT '{}'::jsonb,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `);
+
+        const plansCountRes = await client.query('SELECT COUNT(*)::int AS cnt FROM plans;');
+        if ((plansCountRes.rows[0]?.cnt ?? 0) === 0) {
+          await client.query(`
+            INSERT INTO plans (id, tier, name, max_certificates, max_gateways, price_monthly, features, effective_date)
+            VALUES
+              ('plan_community', 'COMMUNITY', 'Community Plan', 50, 2, 0, '["Up to 50 SSL certificates", "2 On-Prem Gateway daemons", "Community Support", "Basic Auto-Renewal"]'::jsonb, '2026-01-01T00:00:00.000Z'),
+              ('plan_paygo', 'AWS_MARKETPLACE_PAYGO', 'AWS Marketplace PayGO', 250, 10, 299, '["Up to 250 SSL certificates", "10 Local Gateways", "Hourly Metering via AWS", "AWS ALB & ACM Integration"]'::jsonb, '2026-01-01T00:00:00.000Z'),
+              ('plan_pro', 'PROFESSIONAL', 'Professional Team', 500, 15, 599, '["Up to 500 SSL certificates", "15 Gateways", "Team RBAC & Audit Trails", "Priority Email Support"]'::jsonb, '2026-01-01T00:00:00.000Z'),
+              ('plan_enterprise', 'ENTERPRISE', 'Enterprise Dedicated', 1000, 25, 1299, '["Unlimited / 1000+ Certificates", "25+ High Availability Gateways", "Dedicated 24/7 SLA", "Custom RLS Partitioning"]'::jsonb, '2026-01-01T00:00:00.000Z');
+          `);
+        }
+
+        const relCountRes = await client.query('SELECT COUNT(*)::int AS cnt FROM gateway_releases;');
+        if ((relCountRes.rows[0]?.cnt ?? 0) === 0) {
+          await client.query(`
+            INSERT INTO gateway_releases (id, version, released_at, channel, download_url, sha256, summary, cve_patches, pqc_enabled, adapters_added, adoption_rate, min_supported_version)
+            VALUES
+              ('rel-110', '1.1.0', '2026-12-03T00:00:00Z', 'STABLE_ENTERPRISE', 'https://cdn.clm-platform.internal/dist/gateway/v1.1.0/clm-gateway-linux-amd64.tar.gz', '', 'Adds zero-downtime self-upgrade over heartbeat, strict PEM validation, and auto key-directory creation.', '["CVE-2026-CLM-01"]'::jsonb, true, '["NGINX", "Apache", "AWS-ACM", "AWS-ALB"]'::jsonb, 'Latest', '1.0.0'),
+              ('rel-100', '1.0.0', '2026-11-26T00:00:00Z', 'STABLE_ENTERPRISE', 'https://cdn.clm-platform.internal/dist/gateway/v1.0.0/clm-gateway-linux-amd64.tar.gz', '', 'Initial Satellite Gateway baseline release (v1.0.0) with mTLS control plane sync and local keystore.', '[]'::jsonb, false, '["NGINX", "Apache", "AWS-ACM", "AWS-ALB"]'::jsonb, 'Baseline', '1.0.0');
+          `);
+        }
 
         await client.query('COMMIT;');
         this.logger.log('Base schema verification & seed accounts initialized successfully.');

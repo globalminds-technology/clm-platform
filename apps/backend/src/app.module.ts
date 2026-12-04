@@ -17,6 +17,7 @@ import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.mod
 import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.module';
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { DiscoveryModule } from './modules/discovery/discovery.module';
     CaIntegrationsModule,
     LifecycleSchedulerModule,
     DiscoveryModule,
+    AdminModule,
   ],
 })
 export class AppModule { }
