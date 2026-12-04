@@ -1,5 +1,5 @@
 import React from 'react';
-import { StatusBadge } from '@clm/ui';
+import { StatusBadge, InfoBubble } from '@clm/ui';
 import type { Organization } from '../../../types';
 
 interface TenantsViewProps {
@@ -11,11 +11,15 @@ export const TenantsView: React.FC<TenantsViewProps> = ({ organizations }) => {
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-slate-900">Tenant Organizations & Workspaces</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              PostgreSQL Row-Level Security (RLS) ensures absolute data segregation between customer workspaces.
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Tenant Organizations"
+              content="PostgreSQL Row-Level Security (RLS) ensures absolute data segregation between customer workspaces. Each tenant has isolated certificate inventory, gateway fleet, and billing."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
           </div>
           <div className="flex items-center gap-2">
             <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold border border-emerald-200">

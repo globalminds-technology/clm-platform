@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { StatusBadge } from '@clm/ui';
+import { StatusBadge, InfoBubble } from '@clm/ui';
 import type { Organization } from '../../../types';
 
 interface VerificationsViewProps {
@@ -18,11 +18,15 @@ export const VerificationsView: React.FC<VerificationsViewProps> = ({
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-slate-900">Enterprise Tenant Approvals</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Review and approve incoming customer workspaces requesting Dedicated VPC Gateways and Cloud KMS bindings.
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Enterprise Tenant Approvals"
+              content="Review and approve incoming customer workspaces requesting Dedicated VPC Gateways and Cloud KMS bindings. 4-Eyes approval workflow ensures compliance before provisioning."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
           </div>
         </div>
 

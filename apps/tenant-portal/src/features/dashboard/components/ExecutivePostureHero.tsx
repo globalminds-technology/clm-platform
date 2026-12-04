@@ -74,10 +74,13 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
                 content="Live health score (0-100) across your certificates, checking upcoming expirations, auto-renewal protection, and encryption strength. Click any row to view matching certificates."
               />
             </div>
-            <p className="text-xs text-slate-500">
-              Live health check across your {metrics.totalCertificates}{' '}
-              {metrics.totalCertificates === 1 ? 'certificate' : 'certificates'}
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Live Health Check"
+              content={`Live health check across your ${metrics.totalCertificates} ${metrics.totalCertificates === 1 ? 'certificate' : 'certificates'}. Evaluates expiration risk, auto-renewal coverage, and encryption strength.`}
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="ml-1 shrink-0"
+            />
           </div>
         </div>
         <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>
@@ -143,13 +146,17 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
               onClick={() => goToCerts(metrics.criticalCertificates > 0 ? 'CRITICAL' : 'ALL')}
               className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-100 hover:border-blue-200 text-xs transition-all cursor-pointer text-left group"
             >
-              <div>
+              <div className="flex items-center gap-1.5">
                 <div className="text-slate-700 font-bold group-hover:text-blue-700 transition-colors">
                   Expiring Very Soon (&lt; 7 Days)
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Prevents sudden website or API outages
-                </div>
+                <InfoBubble
+                  variant="info"
+                  title="Prevents Outages"
+                  content="Certificates expiring within 7 days are flagged for immediate renewal to prevent sudden website or API outages."
+                  iconClassName="h-3.5 w-3.5 text-slate-400"
+                  className="shrink-0"
+                />
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {metrics.criticalCertificates > 0 ? (
@@ -172,13 +179,17 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
               onClick={() => goToCerts('ALL')}
               className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-100 hover:border-blue-200 text-xs transition-all cursor-pointer text-left group"
             >
-              <div>
+              <div className="flex items-center gap-1.5">
                 <div className="text-slate-700 font-bold group-hover:text-blue-700 transition-colors">
                   Auto-Renewal Protection
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Certs set to renew automatically before expiry
-                </div>
+                <InfoBubble
+                  variant="info"
+                  title="Auto-Renewal Protection"
+                  content="Certificates with auto-renewal enabled will be renewed automatically before expiry. Shows percentage of certificates protected."
+                  iconClassName="h-3.5 w-3.5 text-slate-400"
+                  className="shrink-0"
+                />
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="font-extrabold text-blue-600">{metrics.autoRenewSlaRate}% Protected</span>
@@ -192,13 +203,17 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
               onClick={() => goToCerts('ALL')}
               className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-100 hover:border-blue-200 text-xs transition-all cursor-pointer text-left group"
             >
-              <div>
+              <div className="flex items-center gap-1.5">
                 <div className="text-slate-700 font-bold group-hover:text-blue-700 transition-colors">
                   Encryption Strength Check
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Checks for outdated or unsafe keys (RSA &lt; 2048, SHA-1)
-                </div>
+                <InfoBubble
+                  variant="info"
+                  title="Encryption Strength"
+                  content="Checks for outdated or unsafe keys (RSA < 2048, SHA-1). Flags certificates using weak cryptographic algorithms."
+                  iconClassName="h-3.5 w-3.5 text-slate-400"
+                  className="shrink-0"
+                />
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {metrics.weakKeyCount > 0 ? (

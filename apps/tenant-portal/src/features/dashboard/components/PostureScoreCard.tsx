@@ -45,8 +45,14 @@ export const PostureScoreCard: React.FC<PostureScoreCardProps> = ({ metrics, onV
                 title="Cryptographic Health & Posture"
                 content="Aggregated security index (0-100) assessing algorithm strength, days-to-expiration, revocation checks, and zero-touch auto-renewal coverage across all tenant endpoints."
               />
+              <InfoBubble
+                variant="info"
+                title="Continuous Enterprise Risk Evaluation"
+                content="Real-time security index (0-100) computed from live PostgreSQL data. Evaluates algorithm strength, expiration risk, revocation status, and auto-renewal coverage across all endpoints."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
             </div>
-            <p className="text-xs text-slate-500">Continuous enterprise risk evaluation</p>
           </div>
         </div>
         <span className={`px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>

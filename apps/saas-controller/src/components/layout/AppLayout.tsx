@@ -10,7 +10,7 @@ import {
   Layers,
   Plus,
 } from 'lucide-react';
-import { Sidebar, TopHeader } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import type { TabType } from '../../types';
 
 interface AppLayoutProps {
@@ -91,15 +91,46 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
-  const getHeaderSubtitle = () => {
-    switch (activeTab) {
-      case 'tenants': return 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR';
-      case 'verifications': return 'Pending security review and compliance approval queue for new organizations';
-      case 'subscriptions': return 'Plan limits, certificate quotas, and gateway deployment entitlement tiers';
-      case 'billing': return 'Automated hourly usage metering sent to AWS Marketplace Metering Service';
-      case 'releases': return 'Publish official satellite gateway runtime updates with automated checksums';
-      case 'compliance': return 'Cross-tenant cryptographic governance, key residence certification, and SOC 2 / ISO 27001 packages';
-    }
+  const getHeaderInfoIcon = () => {
+    const infoMap: Record<TabType, { title: string; content: string }> = {
+      tenants: {
+        title: 'Customer Organizations & Workspace Directory',
+        content: 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR. Each tenant has isolated certificate inventory, gateway fleet, and billing.',
+      },
+      verifications: {
+        title: 'Security Verification Queue',
+        content: 'Pending security review and compliance approval queue for new organizations. 4-Eyes approval workflow ensures compliance before provisioning.',
+      },
+      subscriptions: {
+        title: 'Subscription Plans & Tier Quotas',
+        content: 'Plan limits, certificate quotas, and gateway deployment entitlement tiers. Four tiers from Starter PAYG to Enterprise Plus with PQC readiness.',
+      },
+      billing: {
+        title: 'AWS Marketplace Metered Billing Service',
+        content: 'Automated hourly usage metering sent to AWS Marketplace Metering Service. Tracks overages, MRR, and volume across all active subscriptions.',
+      },
+      releases: {
+        title: 'Gateway Daemon Binary Version Release Center',
+        content: 'Publish official satellite gateway runtime updates with automated checksums. Tracks adoption rates and SHA256 verification across connected gateways.',
+      },
+      compliance: {
+        title: 'Global Legal, GDPR & SOC2 Regulatory Audit',
+        content: 'Cross-tenant cryptographic governance, key residence certification, and SOC 2 / ISO 27001 packages. Automated audit package export with cryptographic signatures.',
+      },
+    };
+
+    const info = infoMap[activeTab];
+    if (!info) return null;
+
+    return (
+      <InfoBubble
+        variant="info"
+        title={info.title}
+        content={info.content}
+        iconClassName="h-3.5 w-3.5 text-slate-400"
+        className="ml-1 shrink-0"
+      />
+    );
   };
 
   return (
@@ -119,29 +150,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Work Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2">
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2 transition-all duration-300 ease-in-out">
         <TopHeader
           icon={<Layers className="h-5 w-5 text-emerald-600" />}
           title={getHeaderTitle()}
-          subtitle={getHeaderSubtitle()}
+          infoIcon={getHeaderInfoIcon()}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search organizations or releases..."
           userInitials="BO"
           actionButton={
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Port :3001
-              </span>
-              <button
-                type="button"
-                onClick={onOpenAddOrg}
-                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Organization</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onOpenAddOrg}
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Organization</span>
+            </button>
           }
         />
 

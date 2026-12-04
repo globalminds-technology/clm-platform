@@ -37,8 +37,14 @@ export const PqcReadinessCard: React.FC<PqcReadinessCardProps> = ({ metrics }) =
                 title="Post-Quantum Cryptography (PQC) Readiness"
                 content="Measures resistance against quantum computer 'Harvest Now, Decrypt Later' threats under NIST CNSA 2.0 guidelines. Modern Elliptic Curves (P-256, P-384, Ed25519) and RSA 4096 provide the foundation for hybrid post-quantum migration."
               />
+              <InfoBubble
+                variant="info"
+                title="NIST CNSA 2.0 Migration Index"
+                content="Measures the percentage of certificates using quantum-resistant algorithms (ECC, Ed25519, RSA-4096) vs legacy RSA-2048. Tracks readiness for post-quantum migration."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
             </div>
-            <p className="text-xs text-slate-500">NIST CNSA 2.0 quantum migration index</p>
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-black bg-purple-50 text-purple-700 border border-purple-200">

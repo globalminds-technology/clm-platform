@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Radio, RefreshCw } from 'lucide-react';
-import { Badge } from '@clm/ui';
+import { Badge, AnimatedPillTabs } from '@clm/ui';
 import { type Gateway, type Certificate } from '@clm/shared-types';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { DiscoveryJobs } from './DiscoveryJobs';
@@ -34,14 +34,14 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">
       {/* Discovery Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
               Discovery &amp; Threat Surveillance
             </h3>
             <Badge
               variant="outline"
-              className="text-[10px] font-bold text-blue-600 bg-blue-50 border-blue-200"
+              className="text-[10px] font-bold text-blue-600 bg-blue-50 border-blue-200 whitespace-nowrap shrink-0"
             >
               Network + Global CT Logs
             </Badge>
@@ -53,39 +53,23 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
 
         <div className="flex items-center gap-3">
           {/* Sub-tab Switcher: Jobs | Installations | CT Logs */}
-          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-            <button
-              type="button"
-              onClick={() => setActiveSubTab('jobs')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'jobs' ? 'pill-tab-active' : 'pill-tab-inactive'
-                }`}
-            >
-              Network Scanners ({discoveryJobs.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('installations')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'installations' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-        Discovered Endpoints ({discoveryInstallations.length})
-      </button>
-      <button
-        type="button"
-        onClick={() => setActiveSubTab('ctlogs')}
-        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'ctlogs' ? 'pill-tab-active' : 'pill-tab-inactive'
-          }`}
-      >
-        CT Log Surveillance
-      </button>
-    </div>
+          <AnimatedPillTabs
+            options={[
+              { value: 'jobs' as const, label: `Network Scanners (${discoveryJobs.length})` },
+              { value: 'installations' as const, label: `Discovered Endpoints (${discoveryInstallations.length})` },
+              { value: 'ctlogs' as const, label: 'CT Log Surveillance' },
+            ]}
+            value={activeSubTab}
+            onChange={setActiveSubTab}
+            className="bg-[#F8FAFC] border border-slate-100"
+          />
 
         {
     activeSubTab === 'jobs' && (
       <button
         type="button"
         onClick={() => setShowCreateDiscoveryModal(true)}
-        className="primary-gradient-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
+        className="primary-gradient-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer whitespace-nowrap shrink-0"
       >
         <Plus className="h-4 w-4" />
         <span>Create Scanner</span>
@@ -99,7 +83,7 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
         type="button"
         onClick={() => handleTriggerDiscoveryScan()}
         disabled={isScanningDiscovery}
-        className="px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50"
+        className="px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
       >
         {isScanningDiscovery ? (
           <RefreshCw className="h-4 w-4 animate-spin" />

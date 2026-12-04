@@ -1,13 +1,18 @@
 import React from 'react';
+import { InfoBubble } from '@clm/ui';
 
 export const SubscriptionsView: React.FC = () => {
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-6">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h3 className="text-base font-bold text-slate-900">Commercial Packaging & Plans</h3>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Feature gates, certificate quota limits, and pricing tiers provisioned across the CLM Platform.
-        </p>
+        <InfoBubble
+          variant="info"
+          title="Commercial Packaging & Plans"
+          content="Feature gates, certificate quota limits, and pricing tiers provisioned across the CLM Platform. Four tiers from Starter PAYG to Enterprise Plus with PQC readiness."
+          iconClassName="h-3.5 w-3.5 text-slate-400"
+          className="shrink-0"
+        />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

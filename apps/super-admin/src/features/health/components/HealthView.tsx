@@ -1,13 +1,20 @@
 import React from 'react';
 import { Database, Cpu } from 'lucide-react';
+import { InfoBubble } from '@clm/ui';
 
 export const HealthView: React.FC = () => {
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-5">
       <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-        <div>
+        <div className="flex items-center gap-1.5">
           <h3 className="text-base font-extrabold text-[#0F172A]">Core Infrastructure & Service Mesh Health</h3>
-          <p className="text-xs text-slate-500">Real-time health telemetry across PostgreSQL, Redis, and event brokers.</p>
+          <InfoBubble
+            variant="info"
+            title="Infrastructure Health"
+            content="Real-time health telemetry across PostgreSQL, Redis, and event brokers. Monitors connection pools, replication lag, cache hit rates, and uptime for zero-downtime operations."
+            iconClassName="h-3.5 w-3.5 text-slate-400"
+            className="shrink-0"
+          />
         </div>
         <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
           All Systems Operational

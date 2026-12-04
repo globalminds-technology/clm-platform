@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Plus,
 } from 'lucide-react';
-import { Sidebar, TopHeader } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import type { SuperAdminTab } from '../../types';
 
 interface AppLayoutProps {
@@ -96,15 +96,46 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
-  const getHeaderSubtitle = () => {
-    switch (activeTab) {
-      case 'fleet': return 'Active daemon beacons, latency metrics, and version distribution across client VPCs';
-      case 'cloud-endpoints': return 'IAM cross-account roles and direct API endpoints for AWS, GCP, and Azure';
-      case 'on-prem': return 'Dedicated datacenter bastions and virtual satellite runtimes';
-      case 'ca-vendors': return 'Master purchasing accounts and automated top-up pools for commercial CAs';
-      case 'health': return 'PostgreSQL RLS connection pools, Redis cache status, and queue telemetry';
-      case 'audit': return 'Immutable platform-level administrative event logging';
-    }
+  const getHeaderInfoIcon = () => {
+    const infoMap: Record<SuperAdminTab, { title: string; content: string }> = {
+      fleet: {
+        title: 'Satellite Gateway Fleet',
+        content: 'Active daemon beacons, latency metrics, and version distribution across client VPCs. Each gateway maintains an outbound mTLS tunnel to the control plane for zero-touch certificate deployment.',
+      },
+      'cloud-endpoints': {
+        title: 'Multi-Cloud Endpoints',
+        content: 'IAM cross-account roles and direct API endpoints for AWS, GCP, and Azure. Enables zero-touch certificate deployment to cloud load balancers, CDNs, and managed services.',
+      },
+      'on-prem': {
+        title: 'On-Premises Endpoints',
+        content: 'Dedicated datacenter bastions and virtual satellite runtimes. Secure IP/SSH subnet peering for legacy financial and hospital server clusters without public internet exposure.',
+      },
+      'ca-vendors': {
+        title: 'CA Purchasing Pools',
+        content: 'Master purchasing accounts and automated top-up pools for commercial CAs (DigiCert, Sectigo, Let\'s Encrypt). Shared balance pools enable enterprise auto-issuance across all tenants.',
+      },
+      health: {
+        title: 'Platform Health',
+        content: 'PostgreSQL RLS connection pools, Redis cache status, and queue telemetry. Real-time monitoring of database replication lag, connection pools, and event broker uptime.',
+      },
+      audit: {
+        title: 'Operational Audit Trail',
+        content: 'Immutable platform-level administrative event logging. Tamper-proof append-only log for compliance, forensic investigation, and KMS rotation tracking.',
+      },
+    };
+
+    const info = infoMap[activeTab];
+    if (!info) return null;
+
+    return (
+      <InfoBubble
+        variant="info"
+        title={info.title}
+        content={info.content}
+        iconClassName="h-3.5 w-3.5 text-slate-400"
+        className="ml-1 shrink-0"
+      />
+    );
   };
 
   return (
@@ -124,28 +155,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Work Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2">
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2 transition-all duration-300 ease-in-out">
         <TopHeader
           icon={<Server className="h-5 w-5 text-blue-600" />}
           title={getHeaderTitle()}
-          subtitle={getHeaderSubtitle()}
+          infoIcon={getHeaderInfoIcon()}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search infrastructure endpoints..."
           userInitials="SA"
           actionButton={
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                Port :3002
-              </span>
-              <button
-                type="button"
-                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Cloud Endpoint</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Cloud Endpoint</span>
+            </button>
           }
         />
 

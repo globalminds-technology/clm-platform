@@ -29,8 +29,14 @@ export const CryptoDistributionCard: React.FC<CryptoDistributionCardProps> = ({ 
                 title="Certificate Authority Trust Anchors"
                 content="Breakdown of public commercial (DigiCert, Sectigo), ACME (Let's Encrypt), and private enterprise PKI (HashiCorp Vault, AWS Private CA) roots actively issuing certificates across your infrastructure."
               />
+              <InfoBubble
+                variant="info"
+                title="Cross-Authority Trust Architecture"
+                content="Shows the distribution of certificates across all connected CA trust roots — public commercial CAs, ACME providers, and private enterprise PKI."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
             </div>
-            <p className="text-xs text-slate-500">Cross-authority trust architecture</p>
           </div>
         </div>
       </div>

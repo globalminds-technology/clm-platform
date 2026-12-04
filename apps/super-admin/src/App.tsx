@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { AppLayout } from './components/layout/AppLayout';
 import { FleetView } from './features/fleet';
 import { CloudEndpointsView } from './features/cloud';
@@ -73,7 +72,8 @@ const INITIAL_GATEWAYS: GatewayTelemetry[] = [
     };
 
                 return (
-                <AppLayout
+                <div>
+                  <AppLayout
                   activeTab={activeTab}
                   setActiveTab={setActiveTab}
                   searchTerm={searchTerm}
@@ -82,24 +82,6 @@ const INITIAL_GATEWAYS: GatewayTelemetry[] = [
                   cloudCount={cloudAccounts.length}
                   onPremCount={onPremEndpoints.length}
                 >
-                  {/* Zero-Trust Cryptographic Assurance Banner */}
-                  <div className="bg-white rounded-[24px] soft-card p-4 mr-3 mb-5 border-l-4 border-l-blue-600 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-                        <ShieldCheck className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-extrabold text-[#0F172A]">Zero-Trust Cryptographic Separation Active</div>
-                        <div className="text-[11px] text-slate-500">
-                          Central PostgreSQL database contains exactly <span className="font-bold text-emerald-600">0 private keys</span>. All cryptographic operations remain strictly isolated in customer VPC edge runtimes.
-                        </div>
-                      </div>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> 100% Edge Isolated
-                    </span>
-                  </div>
-
               {/* Feature Views */}
               {activeTab === 'fleet' && <FleetView gateways={gateways} />}
               {activeTab === 'cloud-endpoints' && <CloudEndpointsView cloudAccounts={cloudAccounts} />}
@@ -110,6 +92,7 @@ const INITIAL_GATEWAYS: GatewayTelemetry[] = [
               {activeTab === 'health' && <HealthView />}
               {activeTab === 'audit' && <AuditTrailView auditLogs={auditLogs} />}
             </AppLayout>
+          </div>
           );
 }
 

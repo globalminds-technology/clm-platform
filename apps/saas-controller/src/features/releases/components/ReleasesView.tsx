@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, Download } from 'lucide-react';
-import { Modal } from '@clm/ui';
+import { Modal, InfoBubble } from '@clm/ui';
 import type { Release } from '../../../types';
 
 interface ReleasesViewProps {
@@ -27,11 +27,15 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-slate-900">Gateway Version Release Manager</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts.
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Gateway Version Release Manager"
+              content="Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts. Tracks adoption rates and SHA256 verification."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
           </div>
           <button
             type="button"

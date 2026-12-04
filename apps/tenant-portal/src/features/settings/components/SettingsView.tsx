@@ -5,6 +5,7 @@ import { GeneralSettings } from './GeneralSettings';
 import { CloudAccounts } from './CloudAccounts';
 import { TeamRbac } from './TeamRbac';
 import { CaIntegrations } from './CaIntegrations';
+import { AnimatedPillTabs } from '@clm/ui';
 
 interface SettingsViewProps {
   currentTenant: Tenant | null;
@@ -40,42 +41,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">Tenant Settings</h3>
           <p className="text-xs text-slate-500">Configure team access, RBAC permissions, and organization security.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-          <button
-            type="button"
-            onClick={() => setSettingsSubTab('general')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${settingsSubTab === 'general' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-            General
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsSubTab('cloud-accounts')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${settingsSubTab === 'cloud-accounts' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-            Cloud Providers ({cloudAccounts.length})
-          </button>
-          {can('manageTeam') && (
-            <button
-              type="button"
-              onClick={() => setSettingsSubTab('team')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${settingsSubTab === 'team' ? 'pill-tab-active' : 'pill-tab-inactive'
-                }`}
-            >
-              Team &amp; RBAC ({members.length})
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSettingsSubTab('ca-integrations')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${settingsSubTab === 'ca-integrations' ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-          >
-            Certificate Authorities ({caIntegrations.length})
-          </button>
-        </div>
+        <AnimatedPillTabs
+          options={[
+            { value: 'general' as const, label: 'General' },
+            { value: 'cloud-accounts' as const, label: `Cloud Providers (${cloudAccounts.length})` },
+            ...(can('manageTeam')
+              ? [{ value: 'team' as const, label: `Team & RBAC (${members.length})` }]
+              : []),
+            { value: 'ca-integrations' as const, label: `Certificate Authorities (${caIntegrations.length})` },
+          ]}
+          value={settingsSubTab}
+          onChange={setSettingsSubTab}
+          className="bg-[#F8FAFC] border border-slate-100"
+        />
       </div>
 
       {settingsSubTab === 'general' && (

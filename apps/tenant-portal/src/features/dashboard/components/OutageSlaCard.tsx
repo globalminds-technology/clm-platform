@@ -32,8 +32,14 @@ export const OutageSlaCard: React.FC<OutageSlaCardProps> = ({
                 title="Zero-Outage Automated SLA"
                 content="Tracks enterprise uptime SLA. Measures automated background renewals executed without downtime or manual human intervention before TLS certificates expire."
               />
+              <InfoBubble
+                variant="info"
+                title="Autonomous Renewal Index"
+                content="Measures the reliability of automated background renewals executed without downtime or manual intervention before TLS certificates expire."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
             </div>
-            <p className="text-xs text-slate-500">Autonomous renewal reliability index</p>
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
