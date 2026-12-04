@@ -66,7 +66,7 @@ export class GatewaysController {
     @Body() dto: PublishGatewayReleaseRequest,
     @CurrentUser() user: any,
   ): Promise<GatewayVersionRelease> {
-    const release = this.gatewaysService.publishRelease(dto);
+    const release = await this.gatewaysService.publishRelease(dto);
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,

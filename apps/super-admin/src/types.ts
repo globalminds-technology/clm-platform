@@ -50,7 +50,6 @@ export interface OperationalAuditEntry {
 
 export type SuperAdminTab =
   | 'fleet'
-  | 'cloud-endpoints'
   | 'on-prem'
   | 'ca-vendors'
   | 'health'

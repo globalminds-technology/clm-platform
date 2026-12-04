@@ -31,5 +31,24 @@ export class TenantsEndpoint {
   update(id: string, data: UpdateTenantRequest): Promise<Tenant> {
     return this.http.patch<Tenant>(`tenants/${id}`, data);
   }
+
+  getMySettings(): Promise<{
+    tenantId: string;
+    alertRecipientEmail: string;
+    slackWebhookUrl: string;
+    alertThresholdDays: number;
+    cryptoPolicies: Record<string, boolean>;
+  }> {
+    return this.http.get('tenants/my-settings');
+  }
+
+  updateMySettings(data: {
+    alertRecipientEmail?: string;
+    slackWebhookUrl?: string;
+    alertThresholdDays?: number;
+    cryptoPolicies?: Record<string, boolean>;
+  }): Promise<any> {
+    return this.http.patch('tenants/my-settings', data);
+  }
 }
 
