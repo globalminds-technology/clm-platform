@@ -1,5 +1,6 @@
 import React from 'react';
-import { Download, ShieldCheck } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { InfoBubble } from '@clm/ui';
 import type { Organization, ProductType } from '../../../types';
 
 interface ComplianceViewProps {
@@ -47,11 +48,15 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-slate-900">Regulatory Audit & SOC2 Assurance</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Generate cryptographically signed compliance attestations verifying zero-trust private key residency and RLS tenant boundaries.
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Regulatory Audit & SOC2 Assurance"
+              content="Generate cryptographically signed compliance attestations verifying zero-trust private key residency and RLS tenant boundaries. SOC2 Type II / ISO 27001 Cryptographic Assurance with automated audit package export."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
           </div>
           <button
             type="button"
@@ -63,16 +68,6 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
           </button>
         </div>
 
-        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2">
-          <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            Zero-Trust Cryptographic Audit Assertion
-          </div>
-          <p className="text-xs text-emerald-900/80 leading-relaxed">
-            The CLM Central Control Plane guarantees that zero private keys have ever been generated, transmitted, or stored on SaaS servers.
-            All private keys remain isolated in customer edge VPCs inside POSIX 0600 root-protected keystores or Hardware Security Modules (AWS KMS / Cloud HSM).
-          </p>
-        </div>
       </div>
     </div>
   );

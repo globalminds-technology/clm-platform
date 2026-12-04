@@ -16,7 +16,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
-import { Sidebar, TopHeader } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 
 export type AppTab =
@@ -138,6 +138,64 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   const navItems = allNavItems.filter((item) => !item.hidden);
 
+  const getInfoIcon = (tab: AppTab) => {
+    const infoMap: Record<AppTab, { title: string; content: string }> = {
+      dashboard: {
+        title: 'Cryptographic Posture & Security',
+        content: 'Executive overview of cryptographic health, PQC readiness, and automated zero-outage SLA. All metrics are computed in real-time from the tenant PostgreSQL database.',
+      },
+      certificates: {
+        title: 'Certificates',
+        content: 'Manage, renew and monitor SSL certificates across your infrastructure. View expiry timelines, issuer details, and deployment status.',
+      },
+      'add-certificate': {
+        title: 'Add & Issue Certificate',
+        content: 'Issue fresh production certificates with automated DCV, or monitor live web host endpoints.',
+      },
+      discovery: {
+        title: 'Certificate Discovery & CT Surveillance',
+        content: 'Actively scan subnets, domains, and TLS endpoints to discover unmanaged certificates.',
+      },
+      gateways: {
+        title: 'Local Gateways',
+        content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+      },
+      compliance: {
+        title: 'Policy Governance & Compliance Audits',
+        content: 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.',
+      },
+      integrations: {
+        title: 'Integrations & Certificate Authorities',
+        content: 'Configure CA integrations, cloud accounts, and certificate automation workflows.',
+      },
+      audit: {
+        title: 'Activity Logs',
+        content: 'Immutable audit trail of certificate lifecycle events and gateway operations.',
+      },
+      alerts: {
+        title: 'Security Alerts',
+        content: 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.',
+      },
+      settings: {
+        title: 'Tenant Settings',
+        content: 'Configure team access, RBAC permissions, and organization security.',
+      },
+    };
+
+    const info = infoMap[tab];
+    if (!info) return null;
+
+    return (
+      <InfoBubble
+        variant="info"
+        title={info.title}
+        content={info.content}
+        iconClassName="h-3.5 w-3.5 text-slate-400"
+        className="ml-1 shrink-0"
+      />
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
       {/* 1. Collapsible Sidebar */}
@@ -172,7 +230,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Workspace */}
-      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto transition-all duration-300 ease-in-out">
         <TopHeader
           icon={
             activeTab === 'dashboard' ? (
@@ -216,25 +274,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                               ? 'Add & Issue Certificate'
                               : 'Certificates'
           }
-          subtitle={
-            activeTab === 'dashboard'
-              ? 'Executive overview of cryptographic health, PQC readiness, and automated zero-outage SLA.'
-              : activeTab === 'compliance'
-                ? 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.'
-                : activeTab === 'gateways'
-                  ? 'Zero-trust agent daemons installed inside your VPC or on-prem networks.'
-                  : activeTab === 'discovery'
-                    ? 'Actively scan subnets, domains, and TLS endpoints to discover unmanaged certificates.'
-                    : activeTab === 'audit'
-                      ? 'Immutable audit trail of certificate lifecycle events and gateway operations.'
-                      : activeTab === 'alerts'
-                        ? 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.'
-                        : activeTab === 'settings'
-                          ? 'Configure team access, RBAC permissions, and organization security.'
-                          : activeTab === 'add-certificate'
-                            ? 'Issue fresh production certificates with automated DCV, or monitor live web host endpoints.'
-                            : 'Manage, renew and monitor SSL certificates across your infrastructure.'
-          }
+          infoIcon={getInfoIcon(activeTab)}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search certificates, domains, issuers..."

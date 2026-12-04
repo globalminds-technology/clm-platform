@@ -277,7 +277,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
     return (
       <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] font-sans selection:bg-blue-500/20 selection:text-blue-600 flex flex-col justify-between relative overflow-x-hidden">
-        <Toaster position="top-right" />
+        <Toaster position="bottom-right" />
 
         {/* Full-Page Clean Light Square Grid */}
         <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#F8FAFC]">

@@ -84,7 +84,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             content="Priority queue of certificates approaching expiration. The autonomous engine triggers background CA renewals when certificates enter the renewal window."
                           />
                         </div>
-                        <p className="text-xs text-slate-500">Prioritized by days remaining until outage</p>
+                        <InfoBubble
+                          variant="info"
+                          title="Prioritized by Days Remaining"
+                          content="Certificates are sorted by days until expiration. The autonomous engine triggers background CA renewals when certificates enter the renewal window."
+                          iconClassName="h-3.5 w-3.5 text-slate-400"
+                          className="ml-1 shrink-0"
+                        />
                       </div>
                     </div>
                     <button
@@ -192,7 +198,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           content="On-premise or cloud agents maintaining an outbound mTLS tunnel. Gateways deploy certificates directly to NGINX, Apache, IIS, or AWS targets without inbound firewall openings."
                         />
                       </div>
-                      <p className="text-xs text-slate-500">Autonomous deployment fleet</p>
+                      <InfoBubble
+                        variant="info"
+                        title="Autonomous Deployment Fleet"
+                        content="Gateways self-provision and maintain persistent outbound mTLS tunnels to the control plane. No inbound firewall rules required."
+                        iconClassName="h-3.5 w-3.5 text-slate-400"
+                        className="ml-1 shrink-0"
+                      />
                     </div>
                   </div>
                   <button

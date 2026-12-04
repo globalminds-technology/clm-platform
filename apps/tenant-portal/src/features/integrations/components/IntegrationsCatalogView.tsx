@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, Star } from 'lucide-react';
 import { type CaIntegration, type CloudAccount } from '@clm/shared-types';
-import { InfoBubble, toast } from '@clm/ui';
+import { InfoBubble, toast, AnimatedPillTabs } from '@clm/ui';
 import { CATALOG_PROVIDERS, type ProviderCatalogItem, type IntegrationCategory } from '../types';
 import { IntegrationCard } from './IntegrationCard';
 import { ConnectCaModal } from './ConnectCaModal';
@@ -113,25 +113,18 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 shadow-2xs">
-          {[
-            { id: 'ALL', label: `All (${CATALOG_PROVIDERS.length})` },
-            { id: 'PUBLIC_CA', label: `Public CAs (6)` },
-            { id: 'ACME', label: `ACME Directories (5)` },
-            { id: 'PRIVATE_CLOUD', label: `Others / Cloud (5)` },
-            { id: 'CONNECTED', label: `Connected (${caIntegrations.length})` },
-          ].map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setSelectedCategory(cat.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedCategory === cat.id ? 'pill-tab-active' : 'pill-tab-inactive'
-                }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+        <AnimatedPillTabs
+          options={[
+            { value: 'ALL' as const, label: `All (${CATALOG_PROVIDERS.length})` },
+            { value: 'PUBLIC_CA' as const, label: `Public CAs (6)` },
+            { value: 'ACME' as const, label: `ACME Directories (5)` },
+            { value: 'PRIVATE_CLOUD' as const, label: `Others / Cloud (5)` },
+            { value: 'CONNECTED' as const, label: `Connected (${caIntegrations.length})` },
+          ]}
+          value={selectedCategory}
+          onChange={(v) => setSelectedCategory(v as any)}
+          className="bg-white border border-slate-200 shadow-2xs"
+        />
       </div>
 
       {/* 1. Public CA Integrations */}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Layers, Sparkles, Shield } from 'lucide-react';
-import { Modal } from '@clm/ui';
+import { Modal, InfoBubble, AnimatedPillTabs } from '@clm/ui';
 import type { ProductType } from '../../types';
 
 interface ProductSwitcherProps {
@@ -12,52 +12,49 @@ export const ProductSwitcher: React.FC<ProductSwitcherProps> = ({
   selectedProduct,
   setSelectedProduct,
 }) => {
+  const options = [
+    { value: 'clm' as const, label: (
+      <span className="flex items-center gap-1.5">
+        <Layers className="w-3.5 h-3.5" />
+        <span>CLM 4.0 Core</span>
+      </span>
+    )},
+    { value: 'pqc' as const, label: (
+      <span className="flex items-center gap-1.5">
+        <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+        <span>PQC Shield Suite</span>
+      </span>
+    )},
+    { value: 'cloud-sec' as const, label: (
+      <span className="flex items-center gap-1.5">
+        <Shield className="w-3.5 h-3.5 text-blue-600" />
+        <span>Cloud Security Compliance</span>
+      </span>
+    )},
+  ];
+
   return (
     <div className="bg-white rounded-2xl p-2.5 mr-3 mb-6 soft-card border border-emerald-100 flex items-center justify-between">
       <div className="flex items-center gap-2">
         <span className="text-xs font-bold text-slate-500 uppercase tracking-wider pl-2">Product Line:</span>
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setSelectedProduct('clm')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              selectedProduct === 'clm'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>CLM 4.0 Core</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedProduct('pqc')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              selectedProduct === 'pqc'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-            <span>PQC Shield Suite</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedProduct('cloud-sec')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-              selectedProduct === 'cloud-sec'
-                ? 'bg-white text-emerald-700 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Shield className="w-3.5 h-3.5 text-blue-600" />
-            <span>Cloud Security Compliance</span>
-          </button>
-        </div>
+        <AnimatedPillTabs
+          options={options}
+          value={selectedProduct}
+          onChange={setSelectedProduct}
+          className="bg-slate-100 p-1 rounded-xl"
+          buttonClassName="px-3 py-1.5 rounded-lg text-xs font-bold"
+        />
       </div>
-      <div className="text-xs text-slate-500 font-medium pr-3 flex items-center gap-1">
+      <div className="flex items-center gap-1.5">
         <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        Stripe & AWS Marketplace Sync Active
+        <span className="text-xs text-slate-500 font-medium pr-3">Stripe & AWS Marketplace Sync Active</span>
+        <InfoBubble
+          variant="info"
+          title="Product Line"
+          content="Switch between CLM 4.0 Core, PQC Shield Suite (Post-Quantum Cryptography), and Cloud Security Compliance modules. Each product line has independent subscription tiers and feature gates."
+          iconClassName="h-3.5 w-3.5 text-slate-400"
+          className="shrink-0"
+        />
       </div>
     </div>
   );

@@ -21,6 +21,7 @@
   "devDependencies": {
     "prettier": "^3.5.0",
     "rimraf": "^6.0.0",
+    "tailwindcss-animate": "^1.0.7",
     "turbo": "^2.4.0",
     "typescript": "^5.7.0"
   },

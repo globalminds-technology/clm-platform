@@ -27,7 +27,8 @@ export function App() {
   const pendingCount = organizations.filter((o) => o.status === 'PENDING_APPROVAL').length;
 
   return (
-    <AppLayout
+    <div>
+      <AppLayout
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       searchTerm={searchTerm}
@@ -62,6 +63,7 @@ export function App() {
         onCreateOrg={createOrganization}
       />
     </AppLayout>
+    </div>
   );
 }
 

@@ -16,6 +16,7 @@ type Listener = (toasts: ToastItem[]) => void;
 class ToastStore {
   private toasts: ToastItem[] = [];
   private listeners: Set<Listener> = new Set();
+  private timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -42,19 +43,45 @@ class ToastStore {
     this.toasts = [newToast, ...this.toasts.slice(0, 4)];
     this.notify();
 
-    if (newToast.duration && newToast.duration > 0) {
-      setTimeout(() => {
-        this.dismiss(id);
-      }, newToast.duration);
-    }
+    this.schedule(id, newToast.duration ?? 0);
 
     return id;
   }
 
+  private schedule(id: string, ms: number) {
+    this.clearTimer(id);
+    if (!ms || ms <= 0) return;
+
+    this.timers.set(
+      id,
+      setTimeout(() => this.dismiss(id), ms),
+    );
+  }
+
+  private clearTimer(id: string) {
+    const timeoutId = this.timers.get(id);
+    if (timeoutId) clearTimeout(timeoutId);
+    this.timers.delete(id);
+  }
+
+  pause(id: string) {
+    this.clearTimer(id);
+  }
+
+  restart(id: string) {
+    const item = this.toasts.find(t => t.id === id);
+    if (!item) return;
+
+    this.schedule(id, item.duration ?? 0);
+  }
+
   dismiss(id?: string) {
     if (id) {
+      this.clearTimer(id);
       this.toasts = this.toasts.filter(t => t.id !== id);
     } else {
+      this.timers.forEach(timeoutId => clearTimeout(timeoutId));
+      this.timers.clear();
       this.toasts = [];
     }
     this.notify();

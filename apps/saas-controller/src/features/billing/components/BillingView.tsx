@@ -1,14 +1,19 @@
 import React from 'react';
+import { InfoBubble } from '@clm/ui';
 
 export const BillingView: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
-        <div>
+        <div className="flex items-center gap-1.5">
           <h3 className="text-base font-bold text-slate-900">AWS Marketplace Metered Invoicing</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Automated telemetry reporting to AWS Marketplace Metering Service for customer certificate volume overages.
-          </p>
+          <InfoBubble
+            variant="info"
+            title="AWS Marketplace Metered Invoicing"
+            content="Automated telemetry reporting to AWS Marketplace Metering Service for customer certificate volume overages. Tracks usage across all subscriptions and reports to AWS for accurate billing."
+            iconClassName="h-3.5 w-3.5 text-slate-400"
+            className="shrink-0"
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

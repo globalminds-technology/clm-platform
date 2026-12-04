@@ -11,7 +11,7 @@ import {
   CertificateTrackingMode,
   type Certificate,
 } from '@clm/shared-types';
-import { StatusBadge } from '@clm/ui';
+import { StatusBadge, AnimatedPillTabs, prefersReducedMotion } from '@clm/ui';
 
 interface CertificateTableProps {
   certs: Certificate[];
@@ -46,6 +46,13 @@ c.status !== CertStatus.REVOKED &&
   (c.status === CertStatus.EXPIRED || c.daysRemaining <= 7)
   ).length;
 
+const filterOptions = [
+  { value: 'ALL' as const, label: `All (${certs.length})` },
+  { value: 'ACTIVE' as const, label: `Active (${activeCount})` },
+  { value: 'EXPIRING' as const, label: `Expiring (${expiringCount})` },
+  { value: 'CRITICAL' as const, label: `Critical (${criticalCount})` },
+];
+
 const filteredCerts = certs.filter((cert) => {
   const matchesSearch =
     cert.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -65,43 +72,18 @@ const filteredCerts = certs.filter((cert) => {
 return matchesSearch && matchesStatus;
   });
 
+// Stagger delay for list items
+const staggerDelay = 30;
+
 return (
   <div className="bg-white rounded-[28px] soft-card p-5 space-y-4">
-    {/* Pill Filter Tabs */}
-    <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-      <button
-        type="button"
-        onClick={() => setStatusFilter('ALL')}
-        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${statusFilter === 'ALL' ? 'pill-tab-active' : 'pill-tab-inactive'
-          }`}
-      >
-        All ({certs.length})
-      </button>
-      <button
-        type="button"
-        onClick={() => setStatusFilter('ACTIVE')}
-        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${statusFilter === 'ACTIVE' ? 'pill-tab-active' : 'pill-tab-inactive'
-          }`}
-      >
-        Active ({activeCount})
-      </button>
-      <button
-        type="button"
-        onClick={() => setStatusFilter('EXPIRING')}
-        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${statusFilter === 'EXPIRING' ? 'pill-tab-active' : 'pill-tab-inactive'
-          }`}
-      >
-        Expiring ({expiringCount})
-      </button>
-      <button
-        type="button"
-        onClick={() => setStatusFilter('CRITICAL')}
-        className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${statusFilter === 'CRITICAL' ? 'pill-tab-active' : 'pill-tab-inactive'
-          }`}
-      >
-        Critical ({criticalCount})
-      </button>
-    </div>
+    {/* Animated Pill Filter Tabs */}
+    <AnimatedPillTabs
+      options={filterOptions}
+      value={statusFilter}
+      onChange={setStatusFilter}
+      ariaLabel="Certificate status filter"
+    />
 
     {/* Search Input Bar */}
     <div className="relative">
@@ -121,26 +103,30 @@ return (
       <span>Days Left</span>
     </div>
 
-    {/* Certificates List */}
+    {/* Certificates List - Animated */}
     <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
       {filteredCerts.length === 0 ? (
         <div className="text-center py-12 text-slate-400 text-xs">
           No certificates match your query.
         </div>
       ) : (
-        filteredCerts.map((cert) => {
+        filteredCerts.map((cert, idx) => {
           const isSelected = cert.id === selectedCertId;
           const isCritical = cert.status === CertStatus.EXPIRED || cert.daysRemaining <= 7;
           const isExpiring = cert.status === CertStatus.EXPIRING_SOON;
+          const reduced = prefersReducedMotion();
 
           return (
             <div
               key={cert.id}
               onClick={() => onSelectCert(cert)}
-              className={`p-3.5 rounded-2xl transition-all cursor-pointer flex items-center justify-between border ${isSelected
+              className={`p-3.5 rounded-2xl cursor-pointer flex items-center justify-between border animate-in fade-in-0 slide-in-from-bottom-2 duration-150 ease-out ${isSelected
                   ? 'bg-blue-50/50 border-blue-200 shadow-xs ring-1 ring-blue-500/20'
                   : 'bg-white border-slate-100 hover:border-slate-200 hover:bg-slate-50/60'
                 }`}
+              style={{
+                animationDelay: reduced ? '0ms' : `${idx * staggerDelay}ms`,
+              }}
             >
               <div className="flex items-center gap-3 min-w-0 pr-2">
                 <input

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Cloud, Plus, Lock, RefreshCw, Activity, Trash2 } from 'lucide-react';
 import { CloudProvider, type CloudAccount } from '@clm/shared-types';
-import { StatusBadge, Modal, PasswordInput, toast } from '@clm/ui';
+import { StatusBadge, Modal, PasswordInput, toast, AnimatedPillTabs } from '@clm/ui';
 import { api } from '../../../config/api';
 
 interface CloudAccountsProps {
@@ -264,40 +264,17 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
         maxWidth="lg"
       >
         <form onSubmit={handleCreateCloudAccount} className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#F8FAFC] border border-slate-100">
-              <button
-                type="button"
-                onClick={() => setCloudProvider(CloudProvider.AWS)}
-                className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.AWS ? 'pill-tab-active' : 'pill-tab-inactive'
-                  }`}
-              >
-                AWS
-              </button>
-              <button
-                type="button"
-                onClick={() => setCloudProvider(CloudProvider.AZURE)}
-              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.AZURE ? 'pill-tab-active' : 'pill-tab-inactive'
-                }`}
-            >
-              Azure
-            </button>
-            <button
-              type="button"
-              onClick={() => setCloudProvider(CloudProvider.GCP)}
-              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.GCP ? 'pill-tab-active' : 'pill-tab-inactive'
-                }`}
-            >
-              GCP
-            </button>
-            <button
-              type="button"
-              onClick={() => setCloudProvider(CloudProvider.CLOUDFLARE)}
-              className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${cloudProvider === CloudProvider.CLOUDFLARE ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-            >
-            Cloudflare
-          </button>
-        </div>
+            <AnimatedPillTabs
+              options={[
+                { value: CloudProvider.AWS, label: 'AWS' },
+                { value: CloudProvider.AZURE, label: 'Azure' },
+                { value: CloudProvider.GCP, label: 'GCP' },
+                { value: CloudProvider.CLOUDFLARE, label: 'Cloudflare' },
+              ]}
+              value={cloudProvider}
+              onChange={setCloudProvider}
+              className="bg-[#F8FAFC] border border-slate-100"
+            />
 
         <div>
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
