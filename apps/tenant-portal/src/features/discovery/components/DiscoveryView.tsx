@@ -51,7 +51,7 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col md:flex-row items-start md:items-center gap-3 w-full md:w-auto">
           {/* Sub-tab Switcher: Jobs | Installations | CT Logs */}
           <AnimatedPillTabs
             options={[
@@ -94,8 +94,8 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
       </button>
     )
   }
-    </div >
-      </div >
+          </div>
+        </div >
 
   {/* Discovery Content */ }
 {

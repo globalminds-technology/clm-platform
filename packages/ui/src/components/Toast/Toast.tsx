@@ -4,7 +4,7 @@ import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { cn } from '../../utils/cn';
 import { type ToastItem, toast } from './toast-store';
-import { DURATION, prefersReducedMotion } from '../../utils/motion';
+import { prefersReducedMotion } from '../../utils/motion';
 
 export interface ToastProps {
   item: ToastItem;
@@ -15,6 +15,11 @@ export function Toast({ item }: ToastProps) {
   const progressRef = useRef<Animation | null>(null);
   const [entering, setEntering] = useState(true);
   const [exiting, setExiting] = useState(false);
+
+  // Sync with store's exiting state
+  useEffect(() => {
+    setExiting(item.exiting ?? false);
+  }, [item.exiting]);
 
   const startBar = useCallback(() => {
     const el = barRef.current;
@@ -40,23 +45,21 @@ export function Toast({ item }: ToastProps) {
     };
   }, [startBar]);
 
-  const hold = () => {
+  const hold = useCallback(() => {
     toast.restart(item.id);
     startBar();
     progressRef.current?.pause();
     toast.pause(item.id);
-  };
+  }, [item.id, startBar]);
 
-  const release = () => {
+  const release = useCallback(() => {
     toast.restart(item.id);
     startBar();
-  };
+  }, [item.id, startBar]);
 
-  const handleDismiss = () => {
-    setExiting(true);
-    // Let exit animation play, then dismiss
-    setTimeout(() => toast.dismiss(item.id), prefersReducedMotion() ? 0 : DURATION.fast);
-  };
+  const handleDismiss = useCallback(() => {
+    toast.dismiss(item.id);
+  }, [item.id]);
 
   const barColors = {
     success: 'bg-emerald-500',
@@ -87,6 +90,7 @@ export function Toast({ item }: ToastProps) {
   };
 
   const reduced = prefersReducedMotion();
+  const isExiting = exiting || item.exiting;
 
   return (
     <div
@@ -102,8 +106,8 @@ export function Toast({ item }: ToastProps) {
         clsx(
           'relative flex items-start gap-3.5 w-full p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xl shadow-slate-900/15',
           borderStyles[item.type],
-          entering && !reduced && 'animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150 ease-out',
-          exiting && !reduced && 'animate-out fade-out-100 zoom-out-95 slide-out-to-top-2 duration-100 ease-in',
+          entering && !reduced && !isExiting && 'animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150 ease-out',
+          isExiting && !reduced && 'animate-out fade-out zoom-out-95 slide-out-to-top-2 duration-100 ease-in',
         ),
       )}
     >

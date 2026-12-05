@@ -46,6 +46,8 @@ export function OriginAwarePopover({
     arrowLeft: number;
     arrowTop: number;
     actualPlacement: 'bottom' | 'top' | 'left' | 'right';
+    originX: number;
+    originY: number;
   } | null>(null);
 
   const toggle = React.useCallback(() => setOpen((v) => !v), []);
@@ -126,7 +128,11 @@ export function OriginAwarePopover({
       }
     }
 
-    setPlacementState({ top, left, arrowLeft, arrowTop, actualPlacement });
+    // Calculate origin point relative to panel for transform-origin
+    const originX = r.left + r.width / 2 - left;
+    const originY = r.top + r.height / 2 - top;
+
+    setPlacementState({ top, left, arrowLeft, arrowTop, actualPlacement, originX, originY });
   }, [placement, width, offset]);
 
   React.useLayoutEffect(() => {
@@ -181,7 +187,10 @@ export function OriginAwarePopover({
               left: placementState.left,
               width: typeof width === 'number' ? width : parseInt(width, 10),
               opacity: shown ? 1 : 0,
-              transform: shown ? 'translateY(0)' : 'translateY(-4px)',
+              transform: shown
+                ? 'scale(1)'
+                : 'scale(0.15)',
+              transformOrigin: `${placementState.originX}px ${placementState.originY}px`,
               transition: reduced
                 ? 'none'
                 : `opacity ${shown ? DURATION.base : DURATION.fast}ms ${shown ? EASE_OUT : EASE_IN}, transform ${

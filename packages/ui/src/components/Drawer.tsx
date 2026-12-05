@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../utils/cn';
+import { usePresence } from '../hooks/usePresence';
+import { DURATION, EASE_IN, EASE_OUT, prefersReducedMotion } from '../utils/motion';
 
 export interface DrawerProps {
   isOpen: boolean;
@@ -23,6 +25,9 @@ export const Drawer: React.FC<DrawerProps> = ({
   width = 'lg',
   className,
 }) => {
+  const { mounted, visible } = usePresence(isOpen, DURATION.fast);
+  const reduced = prefersReducedMotion();
+
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -37,7 +42,7 @@ export const Drawer: React.FC<DrawerProps> = ({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const widthClasses = {
     md: 'max-w-md',
@@ -47,10 +52,14 @@ export const Drawer: React.FC<DrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-50 overflow-hidden" style={{ pointerEvents: visible ? 'auto' : 'none' }}>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+        style={{
+          opacity: visible ? 1 : 0,
+          transition: reduced ? 'none' : `opacity ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}`,
+        }}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -58,10 +67,14 @@ export const Drawer: React.FC<DrawerProps> = ({
       <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
         <div
           className={cn(
-            'w-screen bg-white shadow-2xl flex flex-col transform transition-transform animate-in slide-in-from-right duration-300 ease-out border-l border-slate-100',
+            'w-screen bg-white shadow-2xl flex flex-col border-l border-slate-100',
             widthClasses[width],
             className,
           )}
+          style={{
+            transform: visible ? 'translateX(0)' : 'translateX(100%)',
+            transition: reduced ? 'none' : `transform ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}`,
+          }}
         >
           {/* Header */}
           <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between bg-slate-50/50">

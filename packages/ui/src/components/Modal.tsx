@@ -2,6 +2,8 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../utils/cn';
+import { usePresence } from '../hooks/usePresence';
+import { DURATION, EASE_IN, EASE_OUT, prefersReducedMotion } from '../utils/motion';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -22,7 +24,10 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = 'md',
   className,
 }) => {
-  if (!isOpen) return null;
+  const { mounted, visible } = usePresence(isOpen, DURATION.fast);
+  const reduced = prefersReducedMotion();
+
+  if (!mounted) return null;
 
   const maxWidthClasses = {
     sm: 'max-w-sm',
@@ -32,13 +37,34 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   const modalContent = (
-    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      style={{
+        opacity: visible ? 1 : 0,
+        transition: reduced ? 'none' : `opacity ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}`,
+        pointerEvents: visible ? 'auto' : 'none',
+      }}
+    >
+      <div
+        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+        style={{
+          opacity: visible ? 1 : 0,
+          transition: reduced ? 'none' : `opacity ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}`,
+        }}
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         className={cn(
-          'w-full max-h-[90vh] flex flex-col bg-white rounded-[28px] border border-slate-100 shadow-[0_20px_50px_rgba(15,23,42,0.12)] p-6 space-y-4 transform transition-all overflow-hidden',
+          'w-full max-h-[90vh] flex flex-col bg-white rounded-[28px] border border-slate-100 shadow-[0_20px_50px_rgba(15,23,42,0.12)] p-6 space-y-4 overflow-hidden relative z-10',
           maxWidthClasses[maxWidth],
           className,
         )}
+        style={{
+          opacity: visible ? 1 : 0,
+          transform: visible ? 'scale(1)' : 'scale(0.95) translateY(8px)',
+          transition: reduced ? 'none' : `opacity ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}, transform ${visible ? DURATION.base : DURATION.fast}ms ${visible ? EASE_OUT : EASE_IN}`,
+        }}
       >
         <div className="flex items-start justify-between pb-3 border-b border-slate-100 shrink-0">
           <div>

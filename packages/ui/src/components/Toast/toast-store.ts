@@ -9,6 +9,7 @@ export interface ToastItem {
   type: ToastType;
   duration?: number;
   createdAt: number;
+  exiting?: boolean;
 }
 
 type Listener = (toasts: ToastItem[]) => void;
@@ -17,6 +18,7 @@ class ToastStore {
   private toasts: ToastItem[] = [];
   private listeners: Set<Listener> = new Set();
   private timers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private exitTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -37,6 +39,7 @@ class ToastStore {
       id,
       duration: toast.duration ?? 4500,
       createdAt: Date.now(),
+      exiting: false,
     };
 
     // Keep up to 5 concurrent toasts
@@ -54,7 +57,7 @@ class ToastStore {
 
     this.timers.set(
       id,
-      setTimeout(() => this.dismiss(id), ms),
+      setTimeout(() => this.startExit(id), ms),
     );
   }
 
@@ -64,13 +67,35 @@ class ToastStore {
     this.timers.delete(id);
   }
 
+  private clearExitTimer(id: string) {
+    const timeoutId = this.exitTimers.get(id);
+    if (timeoutId) clearTimeout(timeoutId);
+    this.exitTimers.delete(id);
+  }
+
+  private startExit(id: string) {
+    this.toasts = this.toasts.map(t => t.id === id ? { ...t, exiting: true } : t);
+    this.notify();
+
+    // Actually remove after exit animation completes (~200ms)
+    this.exitTimers.set(id, setTimeout(() => this.dismiss(id), 200));
+  }
+
   pause(id: string) {
     this.clearTimer(id);
+    this.clearExitTimer(id);
   }
 
   restart(id: string) {
     const item = this.toasts.find(t => t.id === id);
     if (!item) return;
+
+    // If it was exiting, cancel the exit
+    if (item.exiting) {
+      this.toasts = this.toasts.map(t => t.id === id ? { ...t, exiting: false } : t);
+      this.notify();
+      this.clearExitTimer(id);
+    }
 
     this.schedule(id, item.duration ?? 0);
   }
@@ -78,10 +103,13 @@ class ToastStore {
   dismiss(id?: string) {
     if (id) {
       this.clearTimer(id);
+      this.clearExitTimer(id);
       this.toasts = this.toasts.filter(t => t.id !== id);
     } else {
       this.timers.forEach(timeoutId => clearTimeout(timeoutId));
+      this.exitTimers.forEach(timeoutId => clearTimeout(timeoutId));
       this.timers.clear();
+      this.exitTimers.clear();
       this.toasts = [];
     }
     this.notify();
