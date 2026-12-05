@@ -16,6 +16,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Sidebar, TopHeader, StatusBadge } from '@clm/ui';
+import { parseCertificatePem, type ParsedX509Info } from './utils/pemParser';
 
 type TabType = 'local-console' | 'keystore' | 'discovery' | 'ca-import' | 'commands' | 'local-rbac';
 
@@ -57,8 +58,10 @@ export function App() {
 
   // Pre-flight & Import CA States
   const [importDomain, setImportDomain] = useState('');
-  const [importIssuer, setImportIssuer] = useState('DigiCert Global Root G2');
+  const [importIssuer, setImportIssuer] = useState('');
   const [importCert, setImportCert] = useState('');
+  const [importKeyPath, setImportKeyPath] = useState('');
+  const [parsedCertInfo, setParsedCertInfo] = useState<ParsedX509Info | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [preflightTargetType, setPreflightTargetType] = useState<'NGINX' | 'APACHE'>('NGINX');
@@ -230,12 +233,41 @@ export function App() {
     }
   };
 
+  const handlePemInput = useCallback(async (pemText: string) => {
+    setImportCert(pemText);
+    if (importError) setImportError(null);
+
+    if (!pemText.includes('-----BEGIN CERTIFICATE-----')) {
+      setParsedCertInfo(null);
+      return;
+    }
+
+    const parsed = await parseCertificatePem(pemText);
+    setParsedCertInfo(parsed);
+    if (parsed?.commonName) {
+      setImportDomain(parsed.commonName);
+      setImportKeyPath((prev) => prev || `/etc/clm-gateway/ssl/${parsed.commonName}.key`);
+    }
+    if (parsed?.issuer) {
+      setImportIssuer(parsed.issuer);
+    }
+  }, [importError]);
+
+  const handleCertFileUpload = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      const text = await file.text();
+      await handlePemInput(text);
+    },
+    [handlePemInput],
+  );
+
   const handleImportExternalCert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session || !importDomain.trim()) return;
     const trimmedPem = importCert.trim();
     if (!trimmedPem.includes('-----BEGIN CERTIFICATE-----')) {
-      setImportError('Please paste a valid X.509 Public Certificate PEM block (-----BEGIN CERTIFICATE-----).');
+      setImportError('Please upload or paste a valid X.509 Public Certificate PEM block (-----BEGIN CERTIFICATE-----).');
       return;
     }
     setIsImporting(true);
@@ -246,15 +278,24 @@ export function App() {
         method: 'POST',
         body: JSON.stringify({
           domain: importDomain.trim(),
+          sans: parsedCertInfo?.sans?.length ? parsedCertInfo.sans : [importDomain.trim()],
           issuer: importIssuer.trim() || 'External Paid CA',
           gatewayId: session.gatewayId,
           certificatePem: trimmedPem,
+          notBefore: parsedCertInfo?.notBefore,
+          notAfter: parsedCertInfo?.notAfter,
+          fingerprintSha256: parsedCertInfo?.sha256,
           autoRenew: false,
         }),
       });
-      setActionMsg(`Certificate for ${importDomain.trim()} registered and bound to gateway ${gateway?.name || 'Edge Gateway'}.`);
+      setActionMsg(
+        `Certificate for ${importDomain.trim()} registered and bound to gateway ${gateway?.name || 'Edge Gateway'}.`,
+      );
       setImportDomain('');
+      setImportIssuer('');
       setImportCert('');
+      setImportKeyPath('');
+      setParsedCertInfo(null);
       await loadGatewayData();
     } catch (err: any) {
       setImportError(err.message || 'Failed to register external certificate');
@@ -744,10 +785,81 @@ export function App() {
                           )}
 
                           <form onSubmit={handleImportExternalCert} className="space-y-4 max-w-2xl">
+                            <div>
+                              <label className="text-[11px] font-bold text-slate-700 block mb-1.5">
+                                1. Upload Certificate File (`.pem` / `.crt` / `.cer`) or Paste Below <span className="text-rose-500">*</span>
+                              </label>
+                              <label
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  handleCertFileUpload(e.dataTransfer.files?.[0]);
+                                }}
+                                className="flex flex-col items-center justify-center gap-1.5 p-5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/30 transition-colors cursor-pointer text-center"
+                              >
+                                <Upload className="h-5 w-5 text-blue-600" />
+                                <span className="text-xs font-bold text-slate-700">
+                                  Click to upload or drag &amp; drop `.crt` / `.pem` file
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  CN, SANs, Issuer, Expiry, and SHA-256 are parsed automatically in your browser
+                                </span>
+                                <input
+                                  type="file"
+                                  accept=".pem,.crt,.cer,application/x-x509-ca-cert,application/pkix-cert"
+                                  className="hidden"
+                                  onChange={(e) => handleCertFileUpload(e.target.files?.[0])}
+                                />
+                              </label>
+                            </div>
+
+                            <div>
+                              <label className="text-[11px] font-bold text-slate-700 block">
+                                Public Certificate PEM <span className="text-rose-500">*</span>
+                              </label>
+                              <textarea
+                                rows={5}
+                                required
+                                value={importCert}
+                                onChange={(e) => handlePemInput(e.target.value)}
+                                placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
+                                className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono bg-white"
+                              />
+                            </div>
+
+                            {parsedCertInfo && (
+                              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2 text-xs">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-extrabold text-emerald-800">
+                                    X.509 Certificate Parsed Automatically
+                                  </span>
+                                  {parsedCertInfo.notAfter && (
+                                    <span className="px-2 py-0.5 rounded-lg bg-white text-emerald-700 font-bold border border-emerald-200 text-[11px]">
+                                      Expires: {new Date(parsedCertInfo.notAfter).toLocaleDateString()}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-700">
+                                  <div>
+                                    <span className="text-slate-400 font-semibold">SANs: </span>
+                                    <span className="font-mono font-bold">
+                                      {parsedCertInfo.sans.length > 0 ? parsedCertInfo.sans.join(', ') : '—'}
+                                    </span>
+                                  </div>
+                                  <div>
+                                    <span className="text-slate-400 font-semibold">SHA-256: </span>
+                                    <span className="font-mono truncate inline-block max-w-[200px] align-bottom">
+                                      {parsedCertInfo.sha256 || '—'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                               <div>
                                 <label className="text-[11px] font-bold text-slate-700 block">
-                                  Domain (CN / SAN) <span className="text-rose-500">*</span>
+                                  Domain (CN / Primary SAN) <span className="text-rose-500">*</span>
                                 </label>
                                 <input
                                   type="text"
@@ -766,7 +878,7 @@ export function App() {
                                   type="text"
                                   value={importIssuer}
                                   onChange={(e) => setImportIssuer(e.target.value)}
-                                  placeholder="DigiCert Global Root G2"
+                                  placeholder="Auto-filled from PEM (e.g. DigiCert)"
                                   className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                                 />
                               </div>
@@ -774,19 +886,18 @@ export function App() {
 
                             <div>
                               <label className="text-[11px] font-bold text-slate-700 block">
-                                Public Certificate PEM <span className="text-rose-500">*</span>
+                                Edge Local Private Key Path (Stays on Gateway Disk)
                               </label>
-                              <textarea
-                                rows={5}
-                                required
-                                value={importCert}
-                                onChange={(e) => {
-                                  setImportCert(e.target.value);
-                                  if (importError) setImportError(null);
-                                }}
-                                placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
-                                className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono bg-white"
+                              <input
+                                type="text"
+                                value={importKeyPath}
+                                onChange={(e) => setImportKeyPath(e.target.value)}
+                                placeholder="/etc/clm-gateway/ssl/api.yourdomain.com.key"
+                                className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono bg-slate-50"
                               />
+                              <p className="text-[11px] text-slate-400 mt-1">
+                                Private keys never leave {gateway?.name || 'your gateway'}. Ensure the `.key` file exists at this path with `chmod 0600`.
+                              </p>
                             </div>
 
                         <div className="flex items-center gap-3">

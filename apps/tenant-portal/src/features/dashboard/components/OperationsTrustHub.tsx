@@ -1,19 +1,19 @@
 import React from 'react';
-import { Layers, Plus, Radio, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
+import { Layers, Plus, Server, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
 import { InfoBubble } from '@clm/ui';
 import type { CryptoPostureMetrics } from '../types';
 
 interface OperationsTrustHubProps {
   metrics: CryptoPostureMetrics;
   onOpenAddCert: () => void;
-  onNavigateToDiscovery: () => void;
+  onNavigateToGateways: () => void;
   onNavigateToCerts: (filter?: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL') => void;
 }
 
 export const OperationsTrustHub: React.FC<OperationsTrustHubProps> = ({
   metrics,
   onOpenAddCert,
-  onNavigateToDiscovery,
+  onNavigateToGateways,
   onNavigateToCerts,
 }) => {
   const {
@@ -143,11 +143,11 @@ export const OperationsTrustHub: React.FC<OperationsTrustHubProps> = ({
             <span>Request Certificate</span>
           </button>
           <button
-            onClick={onNavigateToDiscovery}
+            onClick={onNavigateToGateways}
             className="py-2 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
           >
-            <Radio className="h-3.5 w-3.5 text-blue-600" />
-            <span>Scan Subnets</span>
+            <Server className="h-3.5 w-3.5 text-blue-600" />
+            <span>Scan VPC</span>
           </button>
           <button
             onClick={() => onNavigateToCerts('ALL')}

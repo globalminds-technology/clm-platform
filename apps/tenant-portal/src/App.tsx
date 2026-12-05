@@ -5,7 +5,6 @@ import { AppLayout, type AppTab } from './components/layout/AppLayout';
 import { PublicHome, PublicAuth } from './features/public';
 import { DashboardView } from './features/dashboard';
 import { CertificatesView, AddCertificatePage, useCertificates } from './features/certificates';
-import { DiscoveryView } from './features/discovery';
 import { GatewaysView, useGateways } from './features/gateways';
 import { ComplianceView } from './features/compliance';
 import { IntegrationsCatalogView } from './features/integrations';
@@ -28,8 +27,7 @@ function AuthenticatedApp() {
       (activeTab === 'integrations' && !can('manageSettings')) ||
       (activeTab === 'audit' && !can('viewAudit')) ||
       (activeTab === 'compliance' && !can('viewCompliance')) ||
-      (activeTab === 'gateways' && !can('viewGateways')) ||
-      (activeTab === 'discovery' && !can('viewDiscovery'));
+    (activeTab === 'gateways' && !can('viewGateways'));
 
     if (isForbidden) {
       setActiveTab('dashboard');
@@ -116,7 +114,6 @@ function AuthenticatedApp() {
             if (filter) certsHook.setStatusFilter(filter);
             setActiveTab('certificates');
           }}
-          onNavigateToDiscovery={() => setActiveTab('discovery')}
           onNavigateToGateways={() => setActiveTab('gateways')}
         />
       )}
@@ -164,16 +161,6 @@ function AuthenticatedApp() {
           setIsAddModalOpen={setIsAddModalOpen}
           currentTenant={currentTenant}
           onNavigateToIntegrations={() => setActiveTab('integrations')}
-        />
-      )}
-
-      {activeTab === 'discovery' && (
-        <DiscoveryView
-          gateways={gatewaysHook.gateways}
-          onCertImported={(cert) => {
-            certsHook.setCerts((prev) => [cert, ...prev]);
-            certsHook.setSelectedCertId(cert.id);
-          }}
         />
       )}
 
