@@ -148,6 +148,7 @@ export const CertificateTable: React.FC<CertificateTableProps> = ({
         <span>Days Left</span>
       </div>
 
+<<<<<<< HEAD
       {/* Certificates List - Animated */}
       <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
         {displayedItems.length === 0 ? (
@@ -215,6 +216,53 @@ export const CertificateTable: React.FC<CertificateTableProps> = ({
                       )}
                       <span className="truncate">{cert.issuer}</span>
                     </div>
+=======
+          return (
+            <div
+              key={cert.id}
+              onClick={() => onSelectCert(cert)}
+              className={`p-3.5 rounded-2xl cursor-pointer flex items-center justify-between border animate-in fade-in-0 slide-in-from-bottom-2 duration-150 ease-out ${isSelected
+                  ? 'bg-blue-50/50 border-blue-200 shadow-xs ring-1 ring-blue-500/20'
+                  : 'bg-white border-slate-100 hover:border-slate-200 hover:bg-slate-50/60'
+                }`}
+              style={{
+                animationDelay: reduced ? '0ms' : `${idx * staggerDelay}ms`,
+              }}
+            >
+              <div className="flex items-center gap-3 min-w-0 pr-2">
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => onSelectCert(cert)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <div className="min-w-0">
+                  <div className="font-bold text-xs text-[#0F172A] truncate">
+                    {cert.domain}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+                    {cert.trackingMode === CertificateTrackingMode.MONITORED ? (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                        <Radio className="h-2.5 w-2.5" /> Monitored
+                      </span>
+                    ) : cert.issuer.includes('Amazon') || cert.issuer.includes('AWS') ? (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                        <Cloud className="h-2.5 w-2.5" /> AWS Cloud
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                        <Shield className="h-2.5 w-2.5" /> Managed
+                      </span>
+                    )}
+                    {(cert.gatewayId || cert.trackingMode === CertificateTrackingMode.MANAGED_GATEWAY) && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shrink-0">
+                        <Server className="h-2.5 w-2.5" /> Gateway
+                      </span>
+                    )}
+                    <span className="truncate">
+                      {cert.issuer === cert.domain ? 'Self-Signed' : cert.issuer}
+                    </span>
+>>>>>>> main
                   </div>
                 </div>
 

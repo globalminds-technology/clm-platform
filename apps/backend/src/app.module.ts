@@ -16,6 +16,8 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.module';
 import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.module';
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
+import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 @Module({
   imports: [
@@ -39,6 +41,8 @@ import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycl
     CloudAccountsModule,
     CaIntegrationsModule,
     LifecycleSchedulerModule,
+    DiscoveryModule,
+    AdminModule,
   ],
 })
 export class AppModule { }

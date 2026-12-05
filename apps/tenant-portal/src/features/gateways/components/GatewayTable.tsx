@@ -227,7 +227,15 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       <td className="py-3.5 px-4">
                         <StatusBadge
                           variant={isOnline ? 'healthy' : isProvisioning ? 'warning' : 'critical'}
-                          label={isOnline ? 'ONLINE' : isProvisioning ? 'IN PROGRESS' : gw.status}
+                          label={
+                            isOnline
+                              ? 'ONLINE'
+                              : (gw.labels as any)?.awsTerminationStatus === 'TERMINATED_IN_AWS'
+                                ? 'TERMINATED IN AWS'
+                                : isProvisioning
+                                  ? 'IN PROGRESS'
+                                  : gw.status
+                          }
                         />
                       </td>
 

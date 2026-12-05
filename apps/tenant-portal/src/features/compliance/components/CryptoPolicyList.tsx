@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, Shield } from 'lucide-react';
 import { InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
+import { api } from '../../../config/api';
 import type { CryptoPolicy } from '../types';
 
 export const INITIAL_POLICIES: CryptoPolicy[] = [
@@ -54,38 +55,28 @@ export const INITIAL_POLICIES: CryptoPolicy[] = [
 
 export const CryptoPolicyList: React.FC = () => {
   const { currentTenant } = useAuth();
-  const storageKey = `clm_crypto_policies_${currentTenant?.id || 'default'}`;
-
-  const [policies, setPolicies] = useState<CryptoPolicy[]>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Record<string, boolean>;
-        return INITIAL_POLICIES.map((p) =>
-          typeof parsed[p.id] === 'boolean' ? { ...p, enabled: parsed[p.id]! } : p
-        );
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return INITIAL_POLICIES;
-  });
+  const [policies, setPolicies] = useState<CryptoPolicy[]>(INITIAL_POLICIES);
 
   useEffect(() => {
-    try {
-      const stateMap = policies.reduce<Record<string, boolean>>((acc, p) => {
-        acc[p.id] = p.enabled;
-        return acc;
-      }, {});
-      localStorage.setItem(storageKey, JSON.stringify(stateMap));
-    } catch {
-      // ignore storage errors
-    }
-  }, [policies, storageKey]);
+    if (!currentTenant?.id) return;
+    api.tenants
+      .getMySettings()
+      .then((settings) => {
+        const savedMap = settings?.cryptoPolicies || {};
+        setPolicies(
+          INITIAL_POLICIES.map((p) =>
+            typeof savedMap[p.id] === 'boolean' ? { ...p, enabled: savedMap[p.id]! } : p,
+          ),
+        );
+      })
+      .catch(() => {
+        // Keep default policies if fetch fails
+      });
+  }, [currentTenant?.id]);
 
   const togglePolicy = (id: string) => {
-    setPolicies((prev) =>
-      prev.map((p) => {
+    setPolicies((prev) => {
+      const updated = prev.map((p) => {
         if (p.id === id) {
           const next = !p.enabled;
           toast.info(
@@ -95,8 +86,18 @@ export const CryptoPolicyList: React.FC = () => {
           return { ...p, enabled: next };
         }
         return p;
-      })
-    );
+      });
+
+      const stateMap = updated.reduce<Record<string, boolean>>((acc, p) => {
+        acc[p.id] = p.enabled;
+        return acc;
+      }, {});
+      api.tenants.updateMySettings({ cryptoPolicies: stateMap }).catch(() => {
+        toast.error('Save Failed', 'Could not persist policy toggle to PostgreSQL.');
+      });
+
+      return updated;
+    });
   };
 
   return (

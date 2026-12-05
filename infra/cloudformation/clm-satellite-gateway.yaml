@@ -22,7 +22,7 @@ Parameters:
 
   InstanceType:
     Type: String
-    Default: 't3.medium'
+    Default: 't3.micro'
     AllowedValues:
       - 't3.nano'
       - 't3.micro'
@@ -67,7 +67,12 @@ Resources:
     Properties:
       GroupDescription: 'CLM Satellite Gateway - Outbound-only zero-trust security group'
       VpcId: !Ref VpcId
-      SecurityGroupIngress: []
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 10.0.0.0/8
+          Description: 'Internal VPC HTTPS probe/test listener on port 443'
       SecurityGroupEgress:
         - IpProtocol: tcp
           FromPort: 443

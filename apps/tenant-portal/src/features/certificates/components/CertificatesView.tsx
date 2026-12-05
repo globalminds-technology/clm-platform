@@ -191,6 +191,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             selectedCert={selectedCert}
             gateways={gateways}
             cloudAccounts={cloudAccounts}
+            caIntegrations={caIntegrations}
             isReprobingCertId={isReprobingCertId}
             onDownloadPem={onDownloadPem}
             onReprobe={onReprobe}

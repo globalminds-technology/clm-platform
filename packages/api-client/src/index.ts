@@ -11,5 +11,6 @@ export * from './endpoints/plans';
 export * from './endpoints/cloud-accounts';
 export * from './endpoints/ca-integrations';
 export * from './endpoints/scheduler';
+export * from './endpoints/admin';
 export * from './mock/mock-client';
 

@@ -11,6 +11,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
+import { useAuth } from '../../context/AuthContext';
 import type { TabType } from '../../types';
 
 interface AppLayoutProps {
@@ -33,6 +34,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const { currentUser, logout } = useAuth();
+
+  const userName = currentUser
+    ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
+    : 'Business Ops Admin';
+  const userInitials = currentUser
+    ? `${currentUser.firstName?.[0] || ''}${currentUser.lastName?.[0] || ''}`.toUpperCase() ||
+      currentUser.email.slice(0, 2).toUpperCase()
+    : 'BO';
 
   const navItems = [
     {
@@ -143,10 +153,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         brandIcon={<Briefcase className="h-6 w-6" />}
         items={navItems}
         user={{
-          name: 'Business Ops Admin',
-          role: 'SAAS_CONTROLLER',
-          initials: 'BO',
+          name: userName,
+          role: currentUser?.role || 'SAAS_OPERATOR',
+          initials: userInitials,
+          email: currentUser?.email,
         }}
+        onLogout={logout}
       />
 
       {/* 2. Main Work Area */}
@@ -158,7 +170,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search organizations or releases..."
-          userInitials="BO"
+          userInitials={userInitials}
           actionButton={
             <button
               type="button"

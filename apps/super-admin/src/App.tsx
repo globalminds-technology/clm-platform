@@ -1,99 +1,170 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Toaster, toast } from '@clm/ui';
+import type {
+  AdminFleetOverview,
+  AdminFleetGateway,
+  AdminCaProviderHealth,
+  AdminOperationalAuditEntry,
+} from '@clm/api-client';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginScreen } from './components/auth/LoginScreen';
 import { AppLayout } from './components/layout/AppLayout';
 import { FleetView } from './features/fleet';
-import { CloudEndpointsView } from './features/cloud';
 import { OnPremView } from './features/onprem';
 import { CaVendorsView } from './features/cavendors';
 import { HealthView } from './features/health';
 import { AuditTrailView } from './features/audit';
-import type {
-  SuperAdminTab,
-  GatewayTelemetry,
-  CloudAccountEndpoint,
-  OnPremEndpoint,
-  CaVendorPool,
-  OperationalAuditEntry,
-} from './types';
+import { api } from './config/api';
+import type { SuperAdminTab } from './types';
 
-const INITIAL_GATEWAYS: GatewayTelemetry[] = [
-  { id: 'gw-aws-us-east-1', name: 'US-East Production Gateway', provider: 'AWS', ip: '10.0.12.84', version: '1.2.0', status: 'ONLINE', latencyMs: 14, certsCount: 42, lastHeartbeat: '2026-11-23T07:25:00Z' },
-  { id: 'gw-gcp-eu-west-1', name: 'EU-West Frankfurt Gateway', provider: 'GCP', ip: '10.142.4.19', version: '1.2.0', status: 'ONLINE', latencyMs: 28, certsCount: 29, lastHeartbeat: '2026-11-23T07:24:45Z' },
-  { id: 'gw-onprem-dc1', name: 'Chicago Datacenter Core Edge', provider: 'ON_PREM_VM', ip: '172.16.8.102', version: '1.1.0', status: 'ONLINE', latencyMs: 42, certsCount: 88, lastHeartbeat: '2026-11-23T07:24:50Z' },
-  { id: 'gw-azure-eastus', name: 'Azure Core Payment Gateway', provider: 'AZURE', ip: '10.240.0.15', version: '1.2.0', status: 'ONLINE', latencyMs: 18, certsCount: 16, lastHeartbeat: '2026-11-23T07:24:58Z' },
-];
+function AuthenticatedSuperAdmin() {
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>('fleet');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [upgradingId, setUpgradingId] = useState<string | null>(null);
 
-  const INITIAL_CLOUD_ACCOUNTS: CloudAccountEndpoint[] = [
-    { id: 'acc-1', provider: 'AWS', accountId: '984123847120', roleArn: 'arn:aws:iam::984123847120:role/CLM-CrossAccount-Provisioner', region: 'us-east-1', status: 'ACTIVE', endpointsCount: 14 },
-    { id: 'acc-2', provider: 'GCP', accountId: 'clm-prod-infrastructure', roleArn: 'service-account@clm-prod.iam.gserviceaccount.com', region: 'europe-west3', status: 'ACTIVE', endpointsCount: 8 },
-    { id: 'acc-3', provider: 'AZURE', accountId: 'c9f82310-azure-sub', roleArn: 'Client-ID: 8820-clm-spn', region: 'eastus', status: 'ACTIVE', endpointsCount: 6 },
-  ];
+  const [overview, setOverview] = useState<AdminFleetOverview | null>(null);
+  const [gateways, setGateways] = useState<AdminFleetGateway[]>([]);
+  const [caProviders, setCaProviders] = useState<AdminCaProviderHealth[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminOperationalAuditEntry[]>([]);
 
-  const INITIAL_ON_PREM: OnPremEndpoint[] = [
-    { id: 'op-1', name: 'Chicago Financial DC-1', subnetCidr: '172.16.0.0/16', vSatelliteCount: 4, bastionHost: 'bastion-chi.internal:2222', status: 'HEALTHY' },
-    { id: 'op-2', name: 'London Colocation Rack 4', subnetCidr: '192.168.40.0/24', vSatelliteCount: 2, bastionHost: 'bastion-lon.internal:2222', status: 'HEALTHY' },
-  ];
+  const fetchAll = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const [ov, gws, providers, logs] = await Promise.all([
+        api.admin.getFleetOverview(),
+        api.admin.listFleetGateways(),
+        api.admin.getCaProvidersHealth(),
+        api.admin.listOperationalAudit({ limit: 100 }),
+      ]);
+      setOverview(ov);
+      setGateways(gws);
+      setCaProviders(providers);
+      setAuditLogs(logs);
+    } catch (err: any) {
+      toast.error('Failed to Load Platform Data', err?.message || 'Could not reach control plane API.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const INITIAL_CA_VENDORS: CaVendorPool[] = [
-    { id: 'ca-1', name: 'DigiCert CertCentral API', tier: 'ENTERPRISE_PREMIUM', balanceRemaining: '$14,250.00', apiEndpoint: 'https://www.digicert.com/services/v2', status: 'CONNECTED', autoRefill: true },
-    { id: 'ca-2', name: 'Sectigo Certificate Manager (SCM)', tier: 'COMMERCIAL', balanceRemaining: '$6,800.00', apiEndpoint: 'https://cert-manager.com/api/v1', status: 'CONNECTED', autoRefill: false },
-    { id: 'ca-3', name: 'Let’s Encrypt EAB Integration', tier: 'AUTOMATED_ACME', balanceRemaining: 'Unlimited (Free)', apiEndpoint: 'https://acme-v02.api.letsencrypt.org/directory', status: 'CONNECTED', autoRefill: false },
-  ];
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
 
-  const INITIAL_AUDIT: OperationalAuditEntry[] = [
-    { id: 'log-1', timestamp: '12:51:14', actor: 'superadmin@clm.platform', action: 'DEPLOY_GATEWAY_V1_2', target: 'gw-aws-us-east-1', status: 'SUCCESS' },
-    { id: 'log-2', timestamp: '12:44:20', actor: 'superadmin@clm.platform', action: 'UPDATE_CA_BALANCE_CHECK', target: 'DigiCert API', status: 'SUCCESS' },
-    { id: 'log-3', timestamp: '12:30:05', actor: 'system-beacon-monitor', action: 'HEALTHCHECK_PROBE_FLEET', target: '4 Gateways OK', status: 'SUCCESS' },
-    { id: 'log-4', timestamp: '11:15:22', actor: 'superadmin@clm.platform', action: 'ROTATE_KMS_PROVIDER_KEY', target: 'AWS KMS us-east-1', status: 'SUCCESS' },
-  ];
+  const handleSyncAwsStatus = async (gatewayId: string) => {
+    setSyncingId(gatewayId);
+    try {
+      const res = await api.admin.syncGatewayAwsStatus(gatewayId);
+      toast.success('AWS Status Synced', `Gateway status: ${res?.status || 'Verified'}`);
+      await fetchAll();
+    } catch (err: any) {
+      toast.error('AWS Sync Failed', err?.message || 'Could not sync AWS EC2 status.');
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
-  export function App() {
-    const [activeTab, setActiveTab] = useState<SuperAdminTab>('fleet');
-    const [searchTerm, setSearchTerm] = useState('');
-    const [gateways] = useState<GatewayTelemetry[]>(INITIAL_GATEWAYS);
-    const [cloudAccounts] = useState<CloudAccountEndpoint[]>(INITIAL_CLOUD_ACCOUNTS);
-    const [onPremEndpoints] = useState<OnPremEndpoint[]>(INITIAL_ON_PREM);
-    const [caVendors, setCaVendors] = useState<CaVendorPool[]>(INITIAL_CA_VENDORS);
-    const [auditLogs] = useState<OperationalAuditEntry[]>(INITIAL_AUDIT);
+  const handleUpgradeGateway = async (gatewayId: string) => {
+    const targetVersion = window.prompt('Enter target gateway version (e.g. 1.2.0):', '1.2.0');
+    if (!targetVersion || !targetVersion.trim()) return;
 
-    const handleTopUpCaVendor = (id: string) => {
-      setCaVendors((prev) =>
-        prev.map((c) => {
-          if (c.id === id && c.balanceRemaining.startsWith('$')) {
-            const current = parseFloat(c.balanceRemaining.replace(/[^0-9.]/g, ''));
-            const next = current + 5000;
-            return {
-              ...c,
-              balanceRemaining: `$${next.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-            };
-          }
-          return c;
-        })
-      );
-    };
+    setUpgradingId(gatewayId);
+    try {
+      await api.admin.upgradeGateway(gatewayId, targetVersion.trim());
+      toast.success('Upgrade Dispatched', `Rolling upgrade to v${targetVersion.trim()} queued.`);
+      await fetchAll();
+    } catch (err: any) {
+      toast.error('Upgrade Failed', err?.message || 'Could not dispatch upgrade command.');
+    } finally {
+      setUpgradingId(null);
+    }
+  };
 
-                return (
-                <div>
-                  <AppLayout
-                  activeTab={activeTab}
-                  setActiveTab={setActiveTab}
-                  searchTerm={searchTerm}
-                  setSearchTerm={setSearchTerm}
-                  gatewayCount={gateways.length}
-                  cloudCount={cloudAccounts.length}
-                  onPremCount={onPremEndpoints.length}
-                >
-              {/* Feature Views */}
-              {activeTab === 'fleet' && <FleetView gateways={gateways} />}
-              {activeTab === 'cloud-endpoints' && <CloudEndpointsView cloudAccounts={cloudAccounts} />}
-              {activeTab === 'on-prem' && <OnPremView onPremEndpoints={onPremEndpoints} />}
-              {activeTab === 'ca-vendors' && (
-                <CaVendorsView caVendors={caVendors} onTopUp={handleTopUpCaVendor} />
-              )}
-              {activeTab === 'health' && <HealthView />}
-              {activeTab === 'audit' && <AuditTrailView auditLogs={auditLogs} />}
-            </AppLayout>
-          </div>
-          );
+  const q = searchTerm.trim().toLowerCase();
+
+  const filteredGateways = useMemo(() => {
+    if (!q) return gateways;
+    return gateways.filter(
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        g.tenantName.toLowerCase().includes(q) ||
+        g.ip.toLowerCase().includes(q) ||
+        g.provider.toLowerCase().includes(q) ||
+        g.status.toLowerCase().includes(q),
+    );
+  }, [gateways, q]);
+
+  const onPremGateways = useMemo(
+    () => filteredGateways.filter((g) => g.provider === 'ON_PREM_VM' || g.provider === 'ON_PREM'),
+    [filteredGateways],
+  );
+
+  const filteredAuditLogs = useMemo(() => {
+    if (!q) return auditLogs;
+    return auditLogs.filter(
+      (l) =>
+        l.action.toLowerCase().includes(q) ||
+        l.actor.toLowerCase().includes(q) ||
+        l.tenantName.toLowerCase().includes(q) ||
+        l.target.toLowerCase().includes(q),
+    );
+  }, [auditLogs, q]);
+
+  return (
+    <div>
+      <AppLayout
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        searchTerm={searchTerm}
+        setSearchTerm={setSearchTerm}
+        gatewayCount={gateways.length}
+        onPremCount={gateways.filter((g) => g.provider === 'ON_PREM_VM' || g.provider === 'ON_PREM').length}
+        onRefresh={fetchAll}
+        isRefreshing={isLoading}
+      >
+        {activeTab === 'fleet' && (
+          <FleetView
+            gateways={filteredGateways}
+            isLoading={isLoading}
+            syncingId={syncingId}
+            upgradingId={upgradingId}
+            onSyncAwsStatus={handleSyncAwsStatus}
+            onUpgradeGateway={handleUpgradeGateway}
+          />
+        )}
+        {activeTab === 'on-prem' && <OnPremView onPremGateways={onPremGateways} />}
+        {activeTab === 'ca-vendors' && <CaVendorsView providers={caProviders} />}
+        {activeTab === 'health' && <HealthView overview={overview} />}
+        {activeTab === 'audit' && <AuditTrailView auditLogs={filteredAuditLogs} />}
+      </AppLayout>
+    </div>
+  );
 }
 
-  export default App;
+function SuperAdminGate() {
+  const { currentUser, isAuthLoaded } = useAuth();
+  if (!isAuthLoaded) {
+    return (
+      <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center text-sm font-semibold text-slate-500">
+        Verifying Super Admin session...
+      </div>
+    );
+  }
+  if (!currentUser) {
+    return <LoginScreen />;
+  }
+  return <AuthenticatedSuperAdmin />;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <Toaster position="bottom-right" />
+      <SuperAdminGate />
+    </AuthProvider>
+  );
+}
+
+export default App;

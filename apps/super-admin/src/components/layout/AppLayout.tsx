@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import {
   Server,
-  Cloud,
   Network,
   FileText,
   Key,
   Cpu,
   Radio,
   ShieldCheck,
-  Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
+import { useAuth } from '../../context/AuthContext';
 import type { SuperAdminTab } from '../../types';
 
 interface AppLayoutProps {
@@ -19,8 +19,9 @@ interface AppLayoutProps {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   gatewayCount: number;
-  cloudCount: number;
   onPremCount: number;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   children: React.ReactNode;
 }
 
@@ -30,11 +31,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   searchTerm,
   setSearchTerm,
   gatewayCount,
-  cloudCount,
   onPremCount,
+  onRefresh,
+  isRefreshing,
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const { currentUser, logout } = useAuth();
+
+  const userName = currentUser
+    ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
+    : 'Platform Super Admin';
+  const userInitials = currentUser
+    ? `${currentUser.firstName?.[0] || ''}${currentUser.lastName?.[0] || ''}`.toUpperCase() ||
+      currentUser.email.slice(0, 2).toUpperCase()
+    : 'SA';
 
   const navItems = [
     {
@@ -46,14 +57,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('fleet'),
     },
     {
-      id: 'cloud-endpoints',
-      label: 'Cloud Endpoints',
-      icon: <Cloud className="h-5 w-5" />,
-      badge: `${cloudCount}`,
-      active: activeTab === 'cloud-endpoints',
-      onClick: () => setActiveTab('cloud-endpoints'),
-    },
-    {
       id: 'on-prem',
       label: 'On-Premises VMs',
       icon: <Network className="h-5 w-5" />,
@@ -63,7 +66,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     },
     {
       id: 'ca-vendors',
-      label: 'CA Purchasing Pools',
+      label: 'CA Provider Health',
       icon: <Key className="h-5 w-5" />,
       active: activeTab === 'ca-vendors',
       onClick: () => setActiveTab('ca-vendors'),
@@ -88,9 +91,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const getHeaderTitle = () => {
     switch (activeTab) {
       case 'fleet': return 'Satellite Gateway Fleet Telemetry';
-      case 'cloud-endpoints': return 'Multi-Cloud Cross-Account Endpoints';
       case 'on-prem': return 'On-Premises Bastions & VM Endpoints';
-      case 'ca-vendors': return 'Commercial Certificate Authority Purchasing';
+      case 'ca-vendors': return 'Upstream Certificate Authority API Health';
       case 'health': return 'Platform PostgreSQL & Service Mesh Health';
       case 'audit': return 'Operational Technical Audit Trail';
     }
@@ -102,17 +104,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         title: 'Satellite Gateway Fleet',
         content: 'Active daemon beacons, latency metrics, and version distribution across client VPCs. Each gateway maintains an outbound mTLS tunnel to the control plane for zero-touch certificate deployment.',
       },
-      'cloud-endpoints': {
-        title: 'Multi-Cloud Endpoints',
-        content: 'IAM cross-account roles and direct API endpoints for AWS, GCP, and Azure. Enables zero-touch certificate deployment to cloud load balancers, CDNs, and managed services.',
-      },
       'on-prem': {
         title: 'On-Premises Endpoints',
-        content: 'Dedicated datacenter bastions and virtual satellite runtimes. Secure IP/SSH subnet peering for legacy financial and hospital server clusters without public internet exposure.',
+        content: 'On-premises and VM-hosted satellite gateways registered across tenants.',
       },
       'ca-vendors': {
-        title: 'CA Purchasing Pools',
-        content: 'Master purchasing accounts and automated top-up pools for commercial CAs (DigiCert, Sectigo, Let\'s Encrypt). Shared balance pools enable enterprise auto-issuance across all tenants.',
+        title: 'CA Provider API Health (BYO-CA)',
+        content: 'Health and reachability of supported upstream Certificate Authority APIs. Tenants bring and pay for their own CA accounts directly in Tenant Portal.',
       },
       health: {
         title: 'Platform Health',
@@ -148,10 +146,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         brandIcon={<ShieldCheck className="h-6 w-6" />}
         items={navItems}
         user={{
-          name: 'Platform Super Admin',
-          role: 'SUPER_ADMIN',
-          initials: 'SA',
+          name: userName,
+          role: currentUser?.role || 'SUPER_ADMIN',
+          initials: userInitials,
+          email: currentUser?.email,
         }}
+        onLogout={logout}
       />
 
       {/* 2. Main Work Area */}
@@ -163,15 +163,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search infrastructure endpoints..."
-          userInitials="SA"
+          userInitials={userInitials}
           actionButton={
-            <button
-              type="button"
-              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Cloud Endpoint</span>
-            </button>
+            onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <span>{isRefreshing ? 'Syncing...' : 'Refresh Telemetry'}</span>
+              </button>
+            ) : undefined
           }
         />
 

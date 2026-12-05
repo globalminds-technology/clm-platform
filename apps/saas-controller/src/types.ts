@@ -4,8 +4,13 @@ export interface Organization {
   slug: string;
   tier: string;
   status: string;
+  maxCertificates?: number;
+  maxGateways?: number;
   activeCerts: number;
   activeGateways: number;
+  onlineGateways?: number;
+  paidCaOrders?: number;
+  billingChannel?: string;
   mrr: string;
   joinedAt: string;
 }

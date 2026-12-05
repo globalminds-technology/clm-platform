@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   KeyAlgorithm,
   ValidationMethod,
@@ -36,6 +36,46 @@ export function useDiscovery(
 
   const [showCreateDiscoveryModal, setShowCreateDiscoveryModal] = useState(false);
   const [isScanningDiscovery, setIsScanningDiscovery] = useState(false);
+
+  const authHeaders = () => {
+    const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadFromDb = async () => {
+      try {
+        const [jobsResp, instResp] = await Promise.all([
+          fetch(`${API_BASE_URL}/discovery/jobs`, { headers: authHeaders() }),
+          fetch(`${API_BASE_URL}/discovery/installations`, { headers: authHeaders() }),
+        ]);
+        if (!cancelled && jobsResp.ok) {
+          const jobs = await jobsResp.json();
+          if (Array.isArray(jobs)) {
+            setDiscoveryJobs(jobs);
+            try { localStorage.setItem('clm_discovery_jobs', JSON.stringify(jobs)); } catch { }
+          }
+        }
+        if (!cancelled && instResp.ok) {
+          const insts = await instResp.json();
+          if (Array.isArray(insts)) {
+            setDiscoveryInstallations(insts);
+            try { localStorage.setItem('clm_discovered_installations', JSON.stringify(insts)); } catch { }
+          }
+        }
+      } catch {
+        // Keep localStorage cache if offline
+      }
+    };
+    loadFromDb();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleTriggerDiscoveryScan = async (jobId?: string) => {
     if (discoveryJobs.length === 0) {
@@ -136,14 +176,19 @@ export function useDiscovery(
                     status: 'UNMANAGED',
                   };
 
-                  setDiscoveryInstallations((prev) => {
-                    const updated = [newInstall, ...prev.filter((p) => p.endpoint !== newInstall.endpoint)];
-                    try {
-                      localStorage.setItem('clm_discovered_installations', JSON.stringify(updated));
-                    } catch { }
-                    return updated;
-                  });
-                  foundCount++;
+                    setDiscoveryInstallations((prev) => {
+                      const updated = [newInstall, ...prev.filter((p) => p.endpoint !== newInstall.endpoint)];
+                      try {
+                        localStorage.setItem('clm_discovered_installations', JSON.stringify(updated));
+                      } catch { }
+                      return updated;
+                    });
+                    fetch(`${API_BASE_URL}/discovery/installations`, {
+                      method: 'POST',
+                      headers: authHeaders(),
+                      body: JSON.stringify(newInstall),
+                    }).catch(() => {});
+                    foundCount++;
                 }
               } catch (probeErr: any) {
                 toast.info('Endpoint Unreachable', `Could not reach ${cleanHost}:${port} over TLS: ${probeErr.message || 'Connection failed'}`);
@@ -151,10 +196,11 @@ export function useDiscovery(
             }
           }
 
+          const completedAt = new Date().toISOString();
           setDiscoveryJobs((prev) => {
             const updated = prev.map((j) =>
               j.id === (jobId || job.id)
-                  ? { ...j, status: 'IDLE' as const, lastRunAt: new Date().toISOString(), installationsFound: foundCount }
+                  ? { ...j, status: 'IDLE' as const, lastRunAt: completedAt, installationsFound: foundCount }
                   : j
           );
             try {
@@ -162,6 +208,11 @@ export function useDiscovery(
             } catch { }
             return updated;
           });
+          fetch(`${API_BASE_URL}/discovery/jobs/${jobId || job.id}`, {
+            method: 'PATCH',
+            headers: authHeaders(),
+            body: JSON.stringify({ status: 'IDLE', lastRunAt: completedAt, installationsFound: foundCount }),
+          }).catch(() => {});
 
           if (foundCount > 0) {
             toast.success('Scan Completed', `Discovered ${foundCount} live TLS certificate(s).`);
@@ -220,6 +271,11 @@ export function useDiscovery(
           } catch { }
           return updated;
         });
+        fetch(`${API_BASE_URL}/discovery/jobs`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify(newJob),
+        }).catch(() => {});
         setShowCreateDiscoveryModal(false);
         toast.success('Scanner Registered', `Job "${newJob.name}" is armed and ready to scan.`);
       };
@@ -232,6 +288,10 @@ export function useDiscovery(
           } catch { }
           return updated;
         });
+        fetch(`${API_BASE_URL}/discovery/jobs/${jobId}`, {
+          method: 'DELETE',
+          headers: authHeaders(),
+        }).catch(() => {});
         toast.info('Job Removed', 'Scanner configuration deleted.');
       };
 

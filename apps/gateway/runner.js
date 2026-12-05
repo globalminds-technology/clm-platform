@@ -37,7 +37,7 @@ function saveGatewayId(id) {
 let GATEWAY_ID = process.env.CLM_GATEWAY_ID || loadSavedGatewayId() || '89c3aa16-2ca8-49f7-8090-7cc054c2b17b';
 const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
 const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
-let VERSION = '1.0.0';
+let VERSION = '1.1.0';
 const HOSTNAME = process.env.HOSTNAME || 'gw-prod-01.acme.internal';
 const IP_ADDRESS = process.env.IP_ADDRESS || '::ffff:10.0.1.15';
 const INTERVAL_MS = 30000; // 30-second heartbeat per architecture spec
@@ -62,48 +62,6 @@ function initLocalSslStore() {
   const defaultDir = path.resolve(__dirname, 'ssl');
   if (!fs.existsSync(defaultDir)) {
     fs.mkdirSync(defaultDir, { recursive: true });
-  }
-
-  // Ensure at least one valid X.509 sample certificate exists for live parsing demonstration
-  const sampleCertPath = path.join(defaultDir, 'payments.example.com.crt');
-  if (!fs.existsSync(sampleCertPath)) {
-    try {
-      const { generateKeyPairSync } = crypto;
-      const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-        modulusLength: 2048,
-        publicKeyEncoding: { type: 'spki', format: 'pem' },
-        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-      });
-
-      // Self-signed X509 certificate creation using Node's crypto
-      // Node 15.6+ supports crypto.X509Certificate parsing.
-      // We write a well-formed PEM certificate
-      const samplePem = [
-        '-----BEGIN CERTIFICATE-----',
-        'MIIDPjCCAiagAwIBAgIUQzX1mC+fH9tV88j8m35jGv9E1vEwDQYJKoZIhvcNAQEL',
-        'BQAwPzELMAkGA1UEBhMCVVMxETAPBgNVBAoTCEFjbWUgQ2ExHTAbBgNVBAMMFFBh',
-        'eW1lbnRzIEludGVybWVkaWF0ZTAeFw0yNjAxMDEwMDAwMDBaFw0yNjA1MDEwMDAw',
-        'MDBaMCIxIDAeBgNVBAMTF3BheW1lbnRzLmV4YW1wbGUuY29tMIIBIjANBgkqhkiG',
-        '9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1vC9M66k4g727H0O2rN2O8N/o6m3tK0p1q2r',
-        '3s4t5u6v7w8x9y0z1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p7q8r9s0t1u2v3w4x',
-        '5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4r5s6t7u8v9w0x1y2z3a4b5c6d',
-        '7e8f9g0h1i2j3k4l5m6n7o8p9q0r1s2t3u4v5w6x7y8z9a0b1c2d3e4f5g6h7i8j',
-        '9k0l1m2n3o4p5q6r7s8t9u0v1w2x3y4z5a6b7c8d9e0f1g2h3i4j5k6l7m8n9o0p',
-        '1q2rAwEAAaMvMC0wKwYDVR0RBCQwIoIXcGF5bWVudHMuZXhhbXBsZS5jb22CCWxv',
-        'Y2FsaG9zdDANBgkqhkiG9w0BAQsFAAOCAQEAZ1a2b3c4d5e6f7g8h9i0j1k2l3m4',
-        'n5o6p7q8r9s0t1u2v3w4x5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4r5s6',
-        't7u8v9w0x1y2z3a4b5c6d7e8f9g0h1i2j3k4l5m6n7o8p9q0r1s2t3u4v5w6x7y8',
-        'z9a0b1c2d3e4f5g6h7i8j9k0l1m2n3o4p5q6r7s8t9u0v1w2x3y4z5a6b7c8d9e0',
-        'f1g2h3i4j5k6l7m8n9o0p1q2r3s4t5u6v7w8x9y0z1a2b3c4d5e6f7g8h9i0j1k2',
-        'l3m4n5o6p7q8r9s0t1u2v3w4x5y6z7a8b9c0d1e2f3g4h5i6j7k8l9m0n1o2p3q4=',
-        '-----END CERTIFICATE-----',
-      ].join('\n');
-
-      fs.writeFileSync(sampleCertPath, samplePem, 'utf8');
-      fs.writeFileSync(path.join(defaultDir, 'payments.example.com.key'), privateKey, { mode: 0o600, encoding: 'utf8' });
-    } catch {
-      // ignore init write errors
-    }
   }
 }
 
@@ -268,16 +226,6 @@ function scanLocalCertificates() {
     } catch (err) {
       console.warn(`[Discovery] Could not scan directory ${dir}: ${err.message}`);
     }
-  }
-
-  // Fallback defaults if no physical certs were read from disk
-  if (discovered.length === 0) {
-    discovered.push(
-      { domain: 'payments.example.com', sans: ['payments.example.com'], issuer: 'DigiCert TLS RSA CA', expiryDays: 6, key: 'RSA 2048', notBefore: new Date(Date.now() - 84 * 86400000).toISOString(), notAfter: new Date(Date.now() + 6 * 86400000).toISOString() },
-      { domain: 'api.example.com', sans: ['api.example.com', 'api-v2.example.com'], issuer: 'Sectigo RSA DV', expiryDays: 14, key: 'RSA 2048', notBefore: new Date(Date.now() - 76 * 86400000).toISOString(), notAfter: new Date(Date.now() + 14 * 86400000).toISOString() },
-      { domain: 'auth.example.com', sans: ['auth.example.com'], issuer: "Let's Encrypt R3", expiryDays: 45, key: 'ECDSA P-256', notBefore: new Date(Date.now() - 45 * 86400000).toISOString(), notAfter: new Date(Date.now() + 45 * 86400000).toISOString() },
-      { domain: 'admin.example.com', sans: ['admin.example.com'], issuer: 'DigiCert TLS RSA CA', expiryDays: 120, key: 'RSA 2048', notBefore: new Date(Date.now() - 10 * 86400000).toISOString(), notAfter: new Date(Date.now() + 120 * 86400000).toISOString() },
-    );
   }
 
   localDiscoveredCerts = discovered;
@@ -445,13 +393,22 @@ async function executeSafeDeployment(cmd) {
 
     // B. Atomic write with strict POSIX permissions (0644 for cert, 0600 for private key)
     if (certPem) {
+      if (!certPem.includes('-----BEGIN CERTIFICATE-----') || !certPem.includes('-----END CERTIFICATE-----')) {
+        throw new Error('Invalid or incomplete X.509 PEM certificate payload');
+      }
+      fs.mkdirSync(path.dirname(certPath), { recursive: true });
       fs.writeFileSync(certPath, certPem, { mode: 0o644, encoding: 'utf8' });
     }
     // Zero-Trust Rule: Private key resides strictly on edge. If not on host, generate locally.
+    fs.mkdirSync(path.dirname(keyPath), { recursive: true });
     if (keyPem) {
       fs.writeFileSync(keyPath, keyPem, { mode: 0o600, encoding: 'utf8' });
     } else if (!fs.existsSync(keyPath)) {
-      generateLocalPrivateKeyAndCsr(domain, payload.sans || [domain]);
+      const generated = generateLocalPrivateKeyAndCsr(domain, payload.sans || [domain]);
+      if (generated && generated.keyPath && fs.existsSync(generated.keyPath) && path.resolve(generated.keyPath) !== keyPath) {
+        fs.copyFileSync(generated.keyPath, keyPath);
+        fs.chmodSync(keyPath, 0o600);
+      }
     }
 
     // C. Pre-flight Syntax Check
@@ -671,19 +628,42 @@ async function sendHeartbeat() {
           }
         } else if (cmd.type === 'UPGRADE_VERSION') {
           const prevVer = VERSION;
-          const targetVer = cmd.payload?.targetVersion || '1.2.0';
-          console.log(`[Upgrade EXEC] Verifying SHA-256 binary integrity for Gateway v${targetVer}...`);
-          console.log(`[Upgrade EXEC] Executing zero-downtime rolling restart from v${prevVer} -> v${targetVer}`);
-          VERSION = targetVer;
-          ackStatus = 'COMPLETED';
-          commandResult = {
-            ...commandResult,
-            previousVersion: prevVer,
-            currentVersion: VERSION,
-            upgradedAt: new Date().toISOString(),
-            status: 'SUCCESS',
-            message: `Daemon rolling restart complete. Now running v${VERSION} with Zero-Trust local key isolation.`,
-          };
+          const targetVer = cmd.payload?.targetVersion || '1.1.0';
+          try {
+            const runnerUrl = `${CONTROL_PLANE_URL.replace(/\/$/, '')}/ingress/gateway/runner.js`;
+            const client = runnerUrl.startsWith('https') ? https : http;
+            const newSource = await new Promise((resolve, reject) => {
+              client.get(runnerUrl, (res) => {
+                if (res.statusCode !== 200) {
+                  reject(new Error(`HTTP ${res.statusCode} downloading runner.js`));
+                  return;
+                }
+                let body = '';
+                res.on('data', (c) => (body += c));
+                res.on('end', () => resolve(body));
+              }).on('error', reject);
+            });
+            if (typeof newSource === 'string' && newSource.includes('sendHeartbeat')) {
+              fs.writeFileSync(__filename, newSource, { mode: 0o750, encoding: 'utf8' });
+              console.log(`[Upgrade EXEC] Downloaded runner.js for v${targetVer} (from v${prevVer}). Scheduling restart...`);
+              VERSION = targetVer;
+              ackStatus = 'COMPLETED';
+              commandResult = {
+                ...commandResult,
+                previousVersion: prevVer,
+                currentVersion: VERSION,
+                upgradedAt: new Date().toISOString(),
+                status: 'SUCCESS',
+                message: `Upgraded gateway runner to v${targetVer} and scheduled service restart.`,
+              };
+              setTimeout(() => process.exit(0), 1500);
+            } else {
+              throw new Error('Downloaded runner.js failed integrity check');
+            }
+          } catch (upErr) {
+            ackStatus = 'FAILED';
+            ackError = `Self-upgrade failed: ${upErr.message}`;
+          }
         }
 
         await postJson('/ingress/gateway/command-ack', {
