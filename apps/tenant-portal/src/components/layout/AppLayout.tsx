@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ShieldCheck,
   FileText,
-  Radio,
   Server,
   Zap,
   Bell,
@@ -23,7 +22,6 @@ export type AppTab =
   | 'dashboard'
   | 'certificates'
   | 'add-certificate'
-  | 'discovery'
   | 'gateways'
   | 'compliance'
   | 'integrations'
@@ -96,14 +94,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('viewCompliance'),
     },
     {
-      id: 'discovery',
-      label: 'Discovery & CT',
-      icon: <Radio className="h-5 w-5" />,
-      active: activeTab === 'discovery',
-      onClick: () => setActiveTab('discovery'),
-      hidden: !can('viewDiscovery'),
-    },
-    {
       id: 'certificates',
       label: 'Certificates',
       icon: <FileText className="h-5 w-5" />,
@@ -149,12 +139,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         content: 'Manage, renew and monitor SSL certificates across your infrastructure. View expiry timelines, issuer details, and deployment status.',
       },
       'add-certificate': {
-        title: 'Add & Issue Certificate',
-        content: 'Issue fresh production certificates with automated DCV, or monitor live web host endpoints.',
-      },
-      discovery: {
-        title: 'Certificate Discovery & CT Surveillance',
-        content: 'Actively scan subnets, domains, and TLS endpoints to discover unmanaged certificates.',
+        title: 'Issue Certificate',
+        content: 'Issue fresh production certificates with automated DCV, or via CLM Internal Private CA.',
       },
       gateways: {
         title: 'Local Gateways',
@@ -241,8 +227,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Boxes className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'gateways' ? (
               <Server className="h-5 w-5 text-blue-600" />
-            ) : activeTab === 'discovery' ? (
-              <Radio className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'audit' ? (
               <Zap className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'alerts' ? (
@@ -262,17 +246,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'
                     ? 'Local Gateways'
-                    : activeTab === 'discovery'
-                      ? 'Certificate Discovery & CT Surveillance'
-                      : activeTab === 'audit'
-                        ? 'Activity Logs'
-                        : activeTab === 'alerts'
-                          ? 'Security Alerts'
-                          : activeTab === 'settings'
-                            ? 'Tenant Settings'
-                            : activeTab === 'add-certificate'
-                              ? 'Add & Issue Certificate'
-                              : 'Certificates'
+                        : activeTab === 'audit'
+                          ? 'Activity Logs'
+                          : activeTab === 'alerts'
+                            ? 'Security Alerts'
+                            : activeTab === 'settings'
+                              ? 'Tenant Settings'
+                              : activeTab === 'add-certificate'
+                                ? 'Issue Certificate'
+                                : 'Certificates'
           }
           infoIcon={getInfoIcon(activeTab)}
           searchValue={searchTerm}
@@ -316,7 +298,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     className="primary-gradient-btn px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>Add Certificate</span>
+                    <span>Issue Certificate</span>
                   </button>
                 ) : null
               )}

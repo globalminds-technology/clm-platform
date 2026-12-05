@@ -64,26 +64,54 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Set default CA if available
+  // Exclude Gateway EC2 IAM roles from Cloud DNS accounts
+  const dnsCloudAccounts = cloudAccounts.filter(
+    (acc) =>
+      !acc.name.toLowerCase().includes('gateway role') &&
+      !(acc.awsRoleArn || '').includes('CLM-SatelliteGateway-InstanceRole'),
+  );
+
+  // Set default CA if available (or CLM Internal Private CA for .internal domains)
   useEffect(() => {
+    const isInternal = /\.(internal|local|corp|lan)$/i.test(newDomain.trim());
+    if (isInternal && selectedCaId !== '__internal_private_ca__') {
+      setSelectedCaId('__internal_private_ca__');
+      setNewIssuer('CLM Internal Private CA');
+      return;
+    }
     if (caIntegrations.length > 0 && !selectedCaId) {
       const defaultCa = caIntegrations.find((ca) => ca.isDefault) || caIntegrations[0];
       if (defaultCa) {
         setSelectedCaId(defaultCa.id);
         setNewIssuer(defaultCa.name || defaultCa.provider);
       }
+    } else if (caIntegrations.length === 0 && !selectedCaId) {
+      setSelectedCaId('__internal_private_ca__');
+      setNewIssuer('CLM Internal Private CA');
     }
-  }, [caIntegrations, selectedCaId]);
+  }, [caIntegrations, selectedCaId, newDomain]);
 
-  // Pre-select default cloud account for DNS-01 if available
+  // Pre-select default DNS-01 cloud account (or fallback to MANUAL if none)
   useEffect(() => {
-    if (cloudAccounts.length > 0 && !selectedCloudAccountId) {
-      const firstAccount = cloudAccounts[0];
+    if (dnsCloudAccounts.length > 0 && !selectedCloudAccountId) {
+      const firstAccount = dnsCloudAccounts[0];
       if (firstAccount) {
         setSelectedCloudAccountId(firstAccount.id);
       }
+    } else if (dnsCloudAccounts.length === 0 && validationMethod === ValidationMethod.DNS_01) {
+      setValidationMethod(ValidationMethod.MANUAL);
     }
-  }, [cloudAccounts, selectedCloudAccountId]);
+  }, [dnsCloudAccounts, selectedCloudAccountId, validationMethod]);
+
+  // Default to first ONLINE Satellite Gateway when available
+  useEffect(() => {
+    if (!selectedGatewayId && gateways.length > 0) {
+      const onlineGw = gateways.find((g) => g.status === 'ONLINE') || gateways[0];
+      if (onlineGw) {
+        setSelectedGatewayId(onlineGw.id);
+      }
+    }
+  }, [gateways, selectedGatewayId]);
 
   // Pre-populate admin email when domain changes
   useEffect(() => {
@@ -100,7 +128,11 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
     }
   }, [certPurpose]);
 
+  const isInternalDomain = /\.(internal|local|corp|lan)$/i.test(newDomain.trim());
   const isPrivatePki =
+    selectedCaId === '__internal_private_ca__' ||
+    isInternalDomain ||
+    certPurpose === 'MTLS' ||
     selectedCaId.includes('vault') ||
     selectedCaId.includes('msca') ||
     selectedCaId.includes('aws-pca') ||
@@ -139,8 +171,9 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
         sans: sansArray.length > 0 ? sansArray : [finalDomain],
         keyAlgorithm: newAlgorithm,
         validationMethod: isPrivatePki ? ValidationMethod.MANUAL : validationMethod,
-        issuer: newIssuer,
-        caIntegrationId: selectedCaId || undefined,
+        issuer: newIssuer || 'CLM Internal Private CA',
+        caIntegrationId:
+          selectedCaId && selectedCaId !== '__internal_private_ca__' ? selectedCaId : undefined,
         cloudAccountId: validationMethod === ValidationMethod.DNS_01 ? (selectedCloudAccountId || undefined) : undefined,
         notBefore: notBefore.toISOString(),
         notAfter: notAfter.toISOString(),
@@ -326,6 +359,10 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                   value={selectedCaId}
                   onChange={(e) => {
                     setSelectedCaId(e.target.value);
+                    if (e.target.value === '__internal_private_ca__') {
+                      setNewIssuer('CLM Internal Private CA');
+                      return;
+                    }
                     const found = caIntegrations.find((ca) => ca.id === e.target.value);
                     setNewIssuer(found ? (found.name || found.provider) : '');
                   }}
@@ -336,6 +373,9 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                       {ca.name} ({ca.provider}) {ca.isDefault ? '— ★ Default Issuer' : ''}
                     </option>
                   ))}
+                  <option value="__internal_private_ca__">
+                    CLM Internal Private CA (Built-in for .internal / VPC / mTLS)
+                  </option>
                 </select>
               ) : (
                 <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2.5">
@@ -500,13 +540,13 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                       <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
                       <span className="text-[11px] text-blue-600 font-semibold">AWS Route53 &bull; Cloud DNS</span>
                     </div>
-                    {cloudAccounts.length > 0 ? (
+                    {dnsCloudAccounts.length > 0 ? (
                       <select
                         value={selectedCloudAccountId}
                         onChange={(e) => setSelectedCloudAccountId(e.target.value)}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600 shadow-2xs"
                       >
-                        {cloudAccounts.map((acc) => (
+                        {dnsCloudAccounts.map((acc) => (
                           <option key={acc.id} value={acc.id}>
                             {acc.name} ({acc.provider}) — {acc.maskedSecret}
                           </option>

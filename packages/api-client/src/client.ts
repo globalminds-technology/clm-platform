@@ -11,6 +11,7 @@ import { CloudAccountsEndpoint } from './endpoints/cloud-accounts';
 import { CaIntegrationsEndpoint } from './endpoints/ca-integrations';
 import { SchedulerEndpoint } from './endpoints/scheduler';
 import { AdminEndpoint } from './endpoints/admin';
+import { DomainsEndpoint } from './endpoints/domains';
 import { MockApiClient } from './mock/mock-client';
 
 export interface ApiClientConfig extends Partial<HttpClientConfig> {
@@ -30,6 +31,7 @@ export interface ApiClient {
   caIntegrations: CaIntegrationsEndpoint;
   scheduler: SchedulerEndpoint;
   admin: AdminEndpoint;
+  domains: DomainsEndpoint;
   http?: HttpClient;
   setDefaultHeaders?: (headers: Record<string, string>) => void;
 }
@@ -61,6 +63,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     caIntegrations: new CaIntegrationsEndpoint(http),
     scheduler: new SchedulerEndpoint(http),
     admin: new AdminEndpoint(http),
+    domains: new DomainsEndpoint(http),
   };
 }
 
