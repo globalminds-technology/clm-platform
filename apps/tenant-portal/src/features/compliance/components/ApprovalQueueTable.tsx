@@ -13,6 +13,16 @@ export const ApprovalQueueTable: React.FC = () => {
   const [actionType, setActionType] = useState<'APPROVE' | 'REJECT' | null>(null);
   const [notes, setNotes] = useState('');
 
+  // Keep the last review snapshot so the modal content survives its exit
+  // animation after `selectedReq`/`actionType` are cleared.
+  const lastReview = React.useRef<{ req: ApprovalRequest; action: 'APPROVE' | 'REJECT' } | null>(null);
+  if (selectedReq && actionType) {
+    lastReview.current = { req: selectedReq, action: actionType };
+  }
+  const reviewReq = selectedReq ?? lastReview.current?.req ?? null;
+  const reviewAction = actionType ?? lastReview.current?.action ?? null;
+  const reviewOpen = Boolean(selectedReq && actionType);
+
   const handleActionConfirm = () => {
     if (!selectedReq || !actionType) return;
 
@@ -176,24 +186,24 @@ export const ApprovalQueueTable: React.FC = () => {
       </div>
 
       {/* Review Modal */}
-      {selectedReq && actionType && (
-        <Modal
-          isOpen={true}
-          onClose={() => {
-            setSelectedReq(null);
-            setActionType(null);
-          }}
-          title={actionType === 'APPROVE' ? 'Approve Certificate Issuance' : 'Reject Certificate Request'}
-        >
+      <Modal
+        isOpen={reviewOpen}
+        onClose={() => {
+          setSelectedReq(null);
+          setActionType(null);
+        }}
+        title={reviewAction === 'APPROVE' ? 'Approve Certificate Issuance' : 'Reject Certificate Request'}
+      >
+        {reviewReq && reviewAction && (
           <div className="space-y-4 text-xs">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <div className="font-extrabold text-[#0F172A] text-sm">{selectedReq.domain}</div>
+              <div className="font-extrabold text-[#0F172A] text-sm">{reviewReq.domain}</div>
               <p className="text-slate-500">
-                Target CA: <span className="font-bold text-slate-700">{selectedReq.targetCa}</span> • Algorithm:{' '}
-                <span className="font-bold text-slate-700">{selectedReq.keyAlgorithm}</span>
+                Target CA: <span className="font-bold text-slate-700">{reviewReq.targetCa}</span> • Algorithm:{' '}
+                <span className="font-bold text-slate-700">{reviewReq.keyAlgorithm}</span>
               </p>
               <p className="text-slate-500">
-                Requested by: <span className="font-bold text-slate-700">{selectedReq.requesterEmail}</span> ({selectedReq.requesterRole})
+                Requested by: <span className="font-bold text-slate-700">{reviewReq.requesterEmail}</span> ({reviewReq.requesterRole})
               </p>
             </div>
 
@@ -221,15 +231,15 @@ export const ApprovalQueueTable: React.FC = () => {
               <button
                 type="button"
                 onClick={handleActionConfirm}
-                className={`px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer ${actionType === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer ${reviewAction === 'APPROVE' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                   }`}
               >
-                {actionType === 'APPROVE' ? 'Authorize & Dispatch to CA' : 'Confirm Rejection'}
+                {reviewAction === 'APPROVE' ? 'Authorize & Dispatch to CA' : 'Confirm Rejection'}
               </button>
             </div>
           </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

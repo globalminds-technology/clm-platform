@@ -43,15 +43,9 @@ export const OperationsTrustHub: React.FC<OperationsTrustHubProps> = ({
               <InfoBubble
                 title="Authority Trust & Operations"
                 content="Aggregated view of active Certificate Authority trust roots, imminent expiration SLA countdowns, and quick operational shortcuts."
+                className="shrink-0"
               />
             </div>
-            <InfoBubble
-              variant="info"
-              title="Cross-CA Distribution & SLA"
-              content="Shows active certificates across all connected CAs with SLA countdowns for imminent expiries. 99.99% outage SLA guaranteed."
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="shrink-0"
-            />
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">

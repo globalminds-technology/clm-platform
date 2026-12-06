@@ -10,7 +10,7 @@ import {
   ChevronDown,
   Clock,
 } from 'lucide-react';
-import { Drawer, toast } from '@clm/ui';
+import { Drawer, toast, AnimatedSelect, usePresence, DURATION, EASE_IN, EASE_OUT } from '@clm/ui';
 import { type Certificate, type CaIntegration, type Gateway } from '@clm/shared-types';
 import { BrandLogo } from '../../integrations/components/BrandLogos';
 import { api } from '../../../config/api';
@@ -55,6 +55,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   const [copiedPem, setCopiedPem] = useState(false);
   const [isChangingCa, setIsChangingCa] = useState(false);
   const [isSavingBinding, setIsSavingBinding] = useState(false);
+
+  // Animate the "Change CA" panel in and out instead of mounting it abruptly.
+  const { mounted: caPanelMounted, visible: caPanelVisible } = usePresence(isChangingCa, DURATION.fast);
 
   // Local binding state
   const [selectedCaId, setSelectedCaId] = useState<string>(cert?.caIntegrationId || '');
@@ -200,23 +203,31 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           </div>
 
           {/* Changing CA Dropdown Box */}
-          {isChangingCa && (
-            <div className="p-3 bg-blue-50/50 border border-blue-200 rounded-xl space-y-2 animate-in fade-in duration-200">
+          {caPanelMounted && (
+            <div
+              className="p-3 bg-blue-50/50 border border-blue-200 rounded-xl space-y-2 overflow-hidden"
+              style={{
+                opacity: caPanelVisible ? 1 : 0,
+                transform: caPanelVisible ? 'translateY(0) scale(1)' : 'translateY(-6px) scale(0.98)',
+                transition: `opacity ${caPanelVisible ? DURATION.base : DURATION.fast}ms ${caPanelVisible ? EASE_OUT : EASE_IN}, transform ${caPanelVisible ? DURATION.base : DURATION.fast}ms ${caPanelVisible ? EASE_OUT : EASE_IN}`,
+              }}
+            >
               <label className="text-xs font-bold text-slate-700 block">
                 Select Connected CA from Catalog:
               </label>
-              <select
+              <AnimatedSelect
                 value={selectedCaId}
-                onChange={(e) => setSelectedCaId(e.target.value)}
-                className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg p-2 text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">Default Tenant Catalog CA (Automatic)</option>
-                {caIntegrations.map((ca) => (
-                  <option key={ca.id} value={ca.id}>
-                    {ca.name} ({ca.provider}) {ca.isDefault ? '— Default' : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedCaId}
+                ariaLabel="Select connected CA from catalog"
+                options={[
+                  { value: '', label: 'Default Tenant Catalog CA (Automatic)' },
+                  ...caIntegrations.map((ca) => ({
+                    value: ca.id,
+                    label: `${ca.name} (${ca.provider})${ca.isDefault ? ' — Default' : ''}`,
+                  })),
+                ]}
+                buttonClassName="bg-white border-slate-300"
+              />
               <div className="flex justify-end pt-1">
                 <button
                   type="button"

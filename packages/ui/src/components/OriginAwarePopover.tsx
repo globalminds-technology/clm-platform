@@ -5,8 +5,13 @@ import { usePresence } from '../hooks/usePresence';
 import { DURATION, EASE_IN, EASE_OUT, prefersReducedMotion } from '../utils/motion';
 
 export interface OriginAwarePopoverProps {
-  /** Render prop that receives (ref, toggle) */
-  children: (props: { ref: React.RefObject<HTMLElement>; toggle: () => void }) => React.ReactElement;
+  /** Render prop that receives (ref, toggle, close, open) */
+  children: (props: {
+    ref: React.RefObject<HTMLElement>;
+    toggle: () => void;
+    close: () => void;
+    open: boolean;
+  }) => React.ReactElement;
   /** Popover content */
   content: React.ReactNode;
   /** Additional className for the popover panel */
@@ -17,6 +22,8 @@ export interface OriginAwarePopoverProps {
   placement?: 'bottom' | 'top' | 'left' | 'right';
   /** Width of the popover */
   width?: number | string;
+  /** When true, the panel is as wide as the trigger element */
+  matchTriggerWidth?: boolean;
   /** Called when popover opens/closes */
   onOpenChange?: (open: boolean) => void;
   /** Enable arrow pointing to trigger */
@@ -32,6 +39,7 @@ export function OriginAwarePopover({
   offset = 8,
   placement = 'bottom',
   width = 260,
+  matchTriggerWidth = false,
   onOpenChange,
   showArrow = true,
 }: OriginAwarePopoverProps) {
@@ -43,6 +51,7 @@ export function OriginAwarePopover({
   const [placementState, setPlacementState] = React.useState<{
     top: number;
     left: number;
+    panelWidth: number;
     arrowLeft: number;
     arrowTop: number;
     actualPlacement: 'bottom' | 'top' | 'left' | 'right';
@@ -51,13 +60,18 @@ export function OriginAwarePopover({
   } | null>(null);
 
   const toggle = React.useCallback(() => setOpen((v) => !v), []);
+  const close = React.useCallback(() => setOpen(false), []);
 
   const measure = React.useCallback(() => {
     const t = triggerRef.current;
     if (!t || typeof window === 'undefined') return;
 
     const r = t.getBoundingClientRect();
-    const panelW = typeof width === 'number' ? width : parseInt(width, 10);
+    const panelW = matchTriggerWidth
+      ? Math.max(r.width, 120)
+      : typeof width === 'number'
+        ? width
+        : parseInt(width, 10);
     const panelH = panelRef.current?.offsetHeight ?? 200;
 
     let top = 0;
@@ -132,8 +146,8 @@ export function OriginAwarePopover({
     const originX = r.left + r.width / 2 - left;
     const originY = r.top + r.height / 2 - top;
 
-    setPlacementState({ top, left, arrowLeft, arrowTop, actualPlacement, originX, originY });
-  }, [placement, width, offset]);
+    setPlacementState({ top, left, panelWidth: panelW, arrowLeft, arrowTop, actualPlacement, originX, originY });
+  }, [placement, width, offset, matchTriggerWidth]);
 
   React.useLayoutEffect(() => {
     if (open) measure();
@@ -185,11 +199,11 @@ export function OriginAwarePopover({
               position: 'fixed',
               top: placementState.top,
               left: placementState.left,
-              width: typeof width === 'number' ? width : parseInt(width, 10),
+              width: placementState.panelWidth,
               opacity: shown ? 1 : 0,
               transform: shown
                 ? 'scale(1)'
-                : 'scale(0.15)',
+                : 'scale(0.2)',
               transformOrigin: `${placementState.originX}px ${placementState.originY}px`,
               transition: reduced
                 ? 'none'
@@ -197,6 +211,7 @@ export function OriginAwarePopover({
                     shown ? DURATION.base : DURATION.fast
                   }ms ${shown ? EASE_OUT : EASE_IN}`,
               pointerEvents: shown ? 'auto' : 'none',
+              willChange: 'transform, opacity',
               zIndex: 99998,
             }}
             className={cn(
@@ -208,7 +223,7 @@ export function OriginAwarePopover({
               <div
                 style={{
                   position: 'absolute',
-                  left: Math.max(ARROW_SIZE, Math.min(placementState.arrowLeft, typeof width === 'number' ? width - ARROW_SIZE : parseInt(width, 10) - ARROW_SIZE)),
+                  left: Math.max(ARROW_SIZE, Math.min(placementState.arrowLeft, placementState.panelWidth - ARROW_SIZE)),
                   top: placementState.arrowTop,
                   transform: 'translateX(-50%)',
                 }}
@@ -230,7 +245,7 @@ export function OriginAwarePopover({
         )
       : null;
 
-  const triggerProps = { ref: triggerRef, toggle };
+  const triggerProps = { ref: triggerRef, toggle, close, open };
 
   onOpenChange?.(open);
 

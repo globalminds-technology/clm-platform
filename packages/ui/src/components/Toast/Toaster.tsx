@@ -12,10 +12,10 @@ export function Toaster({ position = 'bottom-right' }: ToasterProps) {
   if (toasts.length === 0) return null;
 
   const positionClasses = {
-    'top-right': 'top-4 right-4 flex-col-reverse items-end',
-    'top-center': 'top-4 left-1/2 -translate-x-1/2 flex-col-reverse items-center',
-    'bottom-right': 'bottom-4 right-4 flex-col items-end',
-    'bottom-left': 'bottom-4 left-4 flex-col items-start',
+    'top-right': 'top-4 right-4 flex-col items-end',
+    'top-center': 'top-4 left-1/2 -translate-x-1/2 flex-col items-center',
+    'bottom-right': 'bottom-4 right-4 flex-col-reverse items-end',
+    'bottom-left': 'bottom-4 left-4 flex-col-reverse items-start',
   };
 
   const reduced = prefersReducedMotion();

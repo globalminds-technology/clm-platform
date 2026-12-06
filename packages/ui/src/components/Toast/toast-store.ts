@@ -73,12 +73,28 @@ class ToastStore {
     this.exitTimers.delete(id);
   }
 
+  /** Exit animation duration; keep in sync with the Toast transition. */
+  private readonly exitMs = 220;
+
   private startExit(id: string) {
+    this.clearTimer(id);
     this.toasts = this.toasts.map(t => t.id === id ? { ...t, exiting: true } : t);
     this.notify();
 
-    // Actually remove after exit animation completes (~200ms)
-    this.exitTimers.set(id, setTimeout(() => this.dismiss(id), 200));
+    this.clearExitTimer(id);
+    // Actually remove after the exit animation completes.
+    this.exitTimers.set(id, setTimeout(() => this.dismiss(id), this.exitMs));
+  }
+
+  /**
+   * Public animated dismissal used by the toast close button.
+   * Marks the toast as exiting so the component can play its exit transition
+   * before the store removes it.
+   */
+  beginExit(id: string) {
+    const item = this.toasts.find(t => t.id === id);
+    if (!item || item.exiting) return;
+    this.startExit(id);
   }
 
   pause(id: string) {

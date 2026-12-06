@@ -1,7 +1,7 @@
 import React from 'react';
 import { Check, Plus, Star, MoreVertical, Trash2 } from 'lucide-react';
 import { type CaIntegration } from '@clm/shared-types';
-import { ConfirmDialog } from '@clm/ui';
+import { ConfirmDialog, usePresence, DURATION, EASE_IN, EASE_OUT, prefersReducedMotion } from '@clm/ui';
 import { type ProviderCatalogItem } from '../types';
 import { BrandLogo } from './BrandLogos';
 
@@ -22,6 +22,8 @@ export const IntegrationCard: React.FC<IntegrationCardProps> = ({
 }) => {
   const [showMenu, setShowMenu] = React.useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = React.useState<{ id: string; name: string } | null>(null);
+  const { mounted: menuMounted, visible: menuVisible } = usePresence(showMenu, DURATION.fast);
+  const reducedMotion = prefersReducedMotion();
 
   // Match all connected instances for this provider
   const connections = connectedList.filter((c) => c.provider === item.provider);
@@ -70,10 +72,20 @@ export const IntegrationCard: React.FC<IntegrationCardProps> = ({
                 <MoreVertical className="h-4 w-4" />
               </button>
 
-              {showMenu && (
+              {menuMounted && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="absolute right-0 top-7 w-44 rounded-xl bg-white shadow-xl border border-slate-100 py-1 z-30 text-left text-xs font-medium text-slate-700 animate-in fade-in-0 zoom-in-95"
+                  className="absolute right-0 top-7 w-44 rounded-xl bg-white shadow-xl border border-slate-100 py-1 z-30 text-left text-xs font-medium text-slate-700"
+                  style={{
+                    opacity: menuVisible ? 1 : 0,
+                    transform: menuVisible ? 'scale(1) translateY(0)' : 'scale(0.85) translateY(-4px)',
+                    transformOrigin: 'top right',
+                    transition: reducedMotion
+                      ? 'none'
+                      : `opacity ${menuVisible ? DURATION.base : DURATION.fast}ms ${menuVisible ? EASE_OUT : EASE_IN}, transform ${menuVisible ? DURATION.base : DURATION.fast}ms ${menuVisible ? EASE_OUT : EASE_IN}`,
+                    pointerEvents: menuVisible ? 'auto' : 'none',
+                    willChange: 'opacity, transform',
+                  }}
                 >
                   {!isDefault && primaryConnection && (
                     <button

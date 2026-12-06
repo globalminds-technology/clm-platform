@@ -33,25 +33,25 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">
       {/* Discovery Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
-              Discovery &amp; Threat Surveillance
-            </h3>
-            <Badge
-              variant="outline"
-              className="text-[10px] font-bold text-blue-600 bg-blue-50 border-blue-200 whitespace-nowrap shrink-0"
-            >
-              Network + Global CT Logs
-            </Badge>
+      <div className="pb-4 border-b border-slate-100 space-y-3">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
+                Discovery &amp; Threat Surveillance
+              </h3>
+              <Badge
+                variant="outline"
+                className="text-[10px] font-bold text-blue-600 bg-blue-50 border-blue-200 whitespace-nowrap shrink-0"
+              >
+                Network + Global CT Logs
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Discover unmanaged internal SSL certificates across IP subnets and monitor global public Certificate Transparency logs for shadow IT.
+            </p>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Discover unmanaged internal SSL certificates across IP subnets and monitor global public Certificate Transparency logs for shadow IT.
-          </p>
-        </div>
 
-        <div className="flex flex-col md:flex-row items-start md:items-center gap-3 w-full md:w-auto">
           {/* Sub-tab Switcher: Jobs | Installations | CT Logs */}
           <AnimatedPillTabs
             options={[
@@ -61,41 +61,40 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
             ]}
             value={activeSubTab}
             onChange={setActiveSubTab}
-            className="bg-[#F8FAFC] border border-slate-100"
+            className="bg-[#F8FAFC] border border-slate-100 shrink-0"
           />
+        </div>
 
-        {
-    activeSubTab === 'jobs' && (
-      <button
-        type="button"
-        onClick={() => setShowCreateDiscoveryModal(true)}
-        className="primary-gradient-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer whitespace-nowrap shrink-0"
-      >
-        <Plus className="h-4 w-4" />
-        <span>Create Scanner</span>
-      </button>
-    )
-  }
+        {/* Primary action — bottom-right of the header block */}
+        <div className="flex justify-end">
+          {activeSubTab === 'jobs' && (
+            <button
+              type="button"
+              onClick={() => setShowCreateDiscoveryModal(true)}
+              className="primary-gradient-btn px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Create Scanner</span>
+            </button>
+          )}
 
-  {
-    activeSubTab === 'installations' && (
-      <button
-        type="button"
-        onClick={() => handleTriggerDiscoveryScan()}
-        disabled={isScanningDiscovery}
-        className="px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-      >
-        {isScanningDiscovery ? (
-          <RefreshCw className="h-4 w-4 animate-spin" />
-        ) : (
-          <Radio className="h-4 w-4" />
-        )}
-        <span>Scan Network Now</span>
-      </button>
-    )
-  }
-          </div>
-        </div >
+          {activeSubTab === 'installations' && (
+            <button
+              type="button"
+              onClick={() => handleTriggerDiscoveryScan()}
+              disabled={isScanningDiscovery}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              {isScanningDiscovery ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Radio className="h-4 w-4" />
+              )}
+              <span>Scan Network Now</span>
+            </button>
+          )}
+        </div>
+      </div>
 
   {/* Discovery Content */ }
 {

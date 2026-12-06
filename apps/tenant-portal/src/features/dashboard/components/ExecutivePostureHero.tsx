@@ -72,15 +72,9 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
               <InfoBubble
                 title="Certificate Security Report"
                 content="Live health score (0-100) across your certificates, checking upcoming expirations, auto-renewal protection, and encryption strength. Click any row to view matching certificates."
+                className="shrink-0"
               />
             </div>
-            <InfoBubble
-              variant="info"
-              title="Live Health Check"
-              content={`Live health check across your ${metrics.totalCertificates} ${metrics.totalCertificates === 1 ? 'certificate' : 'certificates'}. Evaluates expiration risk, auto-renewal coverage, and encryption strength.`}
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="ml-1 shrink-0"
-            />
           </div>
         </div>
         <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>

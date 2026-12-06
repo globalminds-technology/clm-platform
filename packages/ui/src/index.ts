@@ -13,6 +13,7 @@ export * from './components/PasswordInput';
 export * from './components/Toast';
 export * from './components/Tooltip';
 export * from './components/AnimatedPillTabs';
+export * from './components/AnimatedSelect';
 export * from './components/OriginAwarePopover';
 export * from './utils/motion';
 export * from './hooks/usePresence';

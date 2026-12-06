@@ -11,7 +11,7 @@ import {
   type CaIntegration,
   type Tenant,
 } from '@clm/shared-types';
-import { ConfirmDialog } from '@clm/ui';
+import { ConfirmDialog, AnimatedSelect } from '@clm/ui';
 import { api } from '../../../config/api';
 import { CertificateTable } from './CertificateTable';
 import { CertificateDetail } from './CertificateDetail';
@@ -136,16 +136,17 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             </div>
             <div className="pt-3 space-y-2">
               <label className="text-[11px] font-bold text-slate-500 uppercase">Filter By Target</label>
-              <select
+              <AnimatedSelect
                 value={targetFilter}
-                onChange={(e) => setTargetFilter(e.target.value as any)}
-                className="w-full px-3 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="ALL">All Targets (AWS ACM, ALB, NGINX)</option>
-                <option value="AWS_ACM">AWS ACM Endpoints</option>
-                <option value="AWS_ALB">AWS Application Load Balancers</option>
-                <option value="NGINX">NGINX / On-Prem Gateways</option>
-              </select>
+                onChange={(value) => setTargetFilter(value as any)}
+                ariaLabel="Filter certificates by target"
+                options={[
+                  { value: 'ALL', label: 'All Targets (AWS ACM, ALB, NGINX)' },
+                  { value: 'AWS_ACM', label: 'AWS ACM Endpoints' },
+                  { value: 'AWS_ALB', label: 'AWS Application Load Balancers' },
+                  { value: 'NGINX', label: 'NGINX / On-Prem Gateways' },
+                ]}
+              />
             </div>
           </div>
 

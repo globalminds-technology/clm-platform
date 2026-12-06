@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
-import { clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
 import { cn } from '../../utils/cn';
 import { type ToastItem, toast } from './toast-store';
-import { prefersReducedMotion } from '../../utils/motion';
+import { DURATION, EASE_IN, EASE_OUT, prefersReducedMotion } from '../../utils/motion';
 
 export interface ToastProps {
   item: ToastItem;
@@ -13,13 +11,25 @@ export interface ToastProps {
 export function Toast({ item }: ToastProps) {
   const barRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<Animation | null>(null);
-  const [entering, setEntering] = useState(true);
-  const [exiting, setExiting] = useState(false);
+  // Starts hidden and flips on the next frame, so the enter transition runs.
+  const [entered, setEntered] = useState(false);
 
-  // Sync with store's exiting state
+  const reduced = prefersReducedMotion();
+  const isExiting = !!item.exiting;
+  const shown = entered && !isExiting;
+
+  // Enter animation (double RAF guarantees a painted start frame).
   useEffect(() => {
-    setExiting(item.exiting ?? false);
-  }, [item.exiting]);
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setEntered(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, []);
 
   const startBar = useCallback(() => {
     const el = barRef.current;
@@ -36,29 +46,29 @@ export function Toast({ item }: ToastProps) {
 
   useEffect(() => {
     startBar();
-    // Enter animation
-    setEntering(true);
-    const raf = requestAnimationFrame(() => setEntering(false));
-    return () => {
-      cancelAnimationFrame(raf);
-      progressRef.current?.cancel();
-    };
+    return () => progressRef.current?.cancel();
   }, [startBar]);
 
   const hold = useCallback(() => {
-    toast.restart(item.id);
+    if (item.exiting) return;
+    // Agreed behaviour: on hover, reset the timer to full and freeze it.
+    toast.pause(item.id);
+    progressRef.current?.cancel();
     startBar();
     progressRef.current?.pause();
-    toast.pause(item.id);
-  }, [item.id, startBar]);
+  }, [item.id, item.exiting, startBar]);
 
   const release = useCallback(() => {
-    toast.restart(item.id);
+    if (item.exiting) return;
+    // On leave, start a fresh full-duration countdown.
+    progressRef.current?.cancel();
     startBar();
-  }, [item.id, startBar]);
+    toast.restart(item.id);
+  }, [item.id, item.exiting, startBar]);
 
   const handleDismiss = useCallback(() => {
-    toast.dismiss(item.id);
+    // Animate out first, then the store removes the item.
+    toast.beginExit(item.id);
   }, [item.id]);
 
   const barColors = {
@@ -89,9 +99,6 @@ export function Toast({ item }: ToastProps) {
     info: 'bg-blue-50 text-blue-600 ring-1 ring-blue-500/20',
   };
 
-  const reduced = prefersReducedMotion();
-  const isExiting = exiting || item.exiting;
-
   return (
     <div
       role="alert"
@@ -102,16 +109,21 @@ export function Toast({ item }: ToastProps) {
         if (event.relatedTarget && event.currentTarget.contains(event.relatedTarget as Node)) return;
         release();
       }}
-      className={twMerge(
-        clsx(
-          'relative flex items-start gap-3.5 w-full p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xl shadow-slate-900/15',
-          borderStyles[item.type],
-          entering && !reduced && !isExiting && 'animate-in fade-in zoom-in-95 slide-in-from-bottom-2 duration-150 ease-out',
-          isExiting && !reduced && 'animate-out fade-out zoom-out-95 slide-out-to-top-2 duration-100 ease-in',
-        ),
+      className={cn(
+        'pointer-events-auto relative flex items-start gap-3.5 w-full p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xl shadow-slate-900/15',
+        borderStyles[item.type],
       )}
+      style={{
+        opacity: shown ? 1 : 0,
+        transform: shown ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.96)',
+        transition: reduced
+          ? 'none'
+          : `opacity ${shown ? DURATION.base : DURATION.fast}ms ${shown ? EASE_OUT : EASE_IN}, transform ${shown ? DURATION.base : DURATION.fast}ms ${shown ? EASE_OUT : EASE_IN}`,
+        pointerEvents: shown ? 'auto' : 'none',
+        willChange: 'opacity, transform',
+      }}
     >
-      <div className={twMerge(clsx('p-2 rounded-xl flex items-center justify-center shrink-0 mt-0.5', iconPillStyles[item.type]))}>
+      <div className={cn('p-2 rounded-xl flex items-center justify-center shrink-0 mt-0.5', iconPillStyles[item.type])}>
         {icons[item.type]}
       </div>
 

@@ -10,7 +10,9 @@ import * as React from 'react';
  */
 export function usePresence(open: boolean, exitMs = 140) {
   const [mounted, setMounted] = React.useState(open);
-  const [visible, setVisible] = React.useState(open);
+  // Always start hidden, even when `open` is true on first render, so the
+  // browser paints the start state before the enter transition begins.
+  const [visible, setVisible] = React.useState(false);
 
   React.useEffect(() => {
     let raf1 = 0;

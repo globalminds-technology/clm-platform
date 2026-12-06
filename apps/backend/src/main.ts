@@ -12,9 +12,30 @@ async function bootstrap() {
   // Security Middleware
   app.use(helmet());
   app.use(cookieParser());
+
+  // CORS: explicit allow-list from CORS_ORIGINS, plus local dev portals.
+  // Local ports are only tolerated outside production so that a deployment
+  // cannot accidentally trust http://localhost origins.
+  const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const isProduction = process.env.NODE_ENV === 'production';
+  const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
   app.enableCors({
-    origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : true,
+    origin: (origin, callback) => {
+      // Requests without an Origin header (curl, server-to-server) are not
+      // subject to CORS and should always pass.
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      if (!isProduction && localDevOrigin.test(origin)) return callback(null, true);
+
+      logger.warn(`Blocked CORS request from origin: ${origin}`);
+      return callback(null, false);
+    },
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
   });
 
   // Global Route Prefix
