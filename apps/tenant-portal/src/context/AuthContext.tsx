@@ -159,16 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [currentTenant?.status]);
 
-  // Periodic polling for review status if organization is under verification
-  useEffect(() => {
-    if (currentTenant?.status === TenantStatus.PENDING_APPROVAL) {
-      const interval = setInterval(() => {
-        checkTenantVerificationStatus(false);
-      }, 15000);
-      return () => clearInterval(interval);
-    }
-    return undefined;
-  }, [currentTenant?.status, checkTenantVerificationStatus]);
+  // Tenant onboarding is immediate (ACTIVE); no PENDING_APPROVAL polling needed
 
   return (
     <AuthContext.Provider

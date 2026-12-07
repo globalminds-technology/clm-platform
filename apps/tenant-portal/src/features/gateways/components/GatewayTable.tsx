@@ -8,7 +8,7 @@ import {
   Lock,
   Eye,
 } from 'lucide-react';
-import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
+import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog } from '@clm/ui';
 
 interface GatewayTableProps {
@@ -24,7 +24,7 @@ interface GatewayTableProps {
 
 export const GatewayTable: React.FC<GatewayTableProps> = ({
   gateways,
-  currentTenant,
+  currentTenant: _currentTenant,
   onOpenEnroll,
   onDeleteGateway,
   onDeleteOfflineGateways,
@@ -37,7 +37,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
   const [showCleanOfflineConfirm, setShowCleanOfflineConfirm] = useState(false);
 
-  const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
+  const isPendingApproval = false;
 
   const offlineCount = gateways.filter((g) => g.status === GatewayStatus.OFFLINE).length;
   const onlineCount = gateways.filter((g) => g.status === GatewayStatus.ONLINE).length;

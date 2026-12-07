@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
 import { type Tenant } from '@clm/shared-types';
 import { TenantsRepository } from './tenants.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
@@ -41,6 +41,9 @@ export class TenantsService {
     locality?: string;
     department?: string;
   }): Promise<{ tenant: Tenant; adminUser: any }> {
+    if (!dto?.organizationName?.trim() || !dto?.adminEmail?.trim() || !dto?.password) {
+      throw new BadRequestException('organizationName, adminEmail, and password are required');
+    }
     const baseSlug =
       dto.organizationName
         .toLowerCase()

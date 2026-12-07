@@ -399,8 +399,8 @@ export class AdminService {
   }
 
   async updateTenantStatus(tenantId: string, status: string) {
-    if (!status || !['ACTIVE', 'SUSPENDED', 'PENDING_APPROVAL', 'DEACTIVATED'].includes(status)) {
-      throw new BadRequestException('Invalid tenant status');
+    if (!status || !['ACTIVE', 'SUSPENDED', 'DEACTIVATED'].includes(status)) {
+      throw new BadRequestException('Invalid tenant status. Allowed values: ACTIVE, SUSPENDED, DEACTIVATED');
     }
 
     return this.tenantContextService.withSystemContext(async (client) => {
