@@ -19,6 +19,7 @@
     "db:init": "docker exec -i clm-postgres psql -U postgres -d clm_db -f /docker-entrypoint-initdb.d/01-init-rls.sql"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "prettier": "^3.5.0",
     "rimraf": "^6.0.0",
     "tailwindcss-animate": "^1.0.7",

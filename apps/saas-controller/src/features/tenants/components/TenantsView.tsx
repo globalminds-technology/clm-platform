@@ -186,7 +186,6 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
             >
               <option value="ACTIVE">ACTIVE</option>
               <option value="SUSPENDED">SUSPENDED</option>
-              <option value="PENDING_APPROVAL">PENDING_APPROVAL</option>
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">

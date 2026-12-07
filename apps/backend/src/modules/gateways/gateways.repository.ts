@@ -131,29 +131,48 @@ export class GatewaysRepository {
 
   async create(tenantId: string, data: { name: string; targetTypesSupported: DeployTargetType[]; labels?: Record<string, any> }): Promise<Gateway> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
-      const tenantCheck = await client.query('SELECT status FROM tenants WHERE id = $1;', [tenantId]);
-      if (tenantCheck.rows[0]?.status === 'PENDING_APPROVAL') {
-        throw new ForbiddenException('Gateway enrollment is locked. Organization is pending security review.');
-      }
+        const tenantCheck = await client.query(
+          `SELECT t.status, t.tier, COALESCE(t.max_gateways, p.max_gateways, 2) AS effective_max_gateways
+         FROM tenants t
+         LEFT JOIN plans p ON p.tier = t.tier
+         WHERE t.id = $1;`,
+          [tenantId],
+        );
+        const tenantRow = tenantCheck.rows[0];
+        if (tenantRow?.status === 'SUSPENDED') {
+          throw new ForbiddenException('Gateway enrollment is locked. Organization workspace is suspended.');
+        }
 
-      const res = await client.query(
-        `INSERT INTO gateways (
+        const gwCountRes = await client.query(
+          'SELECT COUNT(*) FROM gateways WHERE tenant_id = $1;',
+          [tenantId],
+        );
+        const currentGwCount = parseInt(gwCountRes.rows[0].count, 10) || 0;
+        const maxGateways = Number(tenantRow?.effective_max_gateways) || 2;
+        if (currentGwCount >= maxGateways) {
+          throw new ForbiddenException(
+            `Gateway quota limit reached (${currentGwCount}/${maxGateways}). Your ${tenantRow?.tier || 'COMMUNITY'} plan allows up to ${maxGateways} gateway(s). Please upgrade your subscription plan.`,
+          );
+        }
+
+        const res = await client.query(
+          `INSERT INTO gateways (
           tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING *;`,
-        [
-          tenantId,
-          data.name,
-          'pending-connection',
-          '0.0.0.0',
-          'unknown',
-          GatewayStatus.OFFLINE,
-          data.targetTypesSupported,
-          JSON.stringify(data.labels || {}),
-        ],
-      );
-      return this.mapRowToGateway(res.rows[0]);
-    });
+          [
+            tenantId,
+            data.name,
+            'pending-connection',
+            '0.0.0.0',
+            'unknown',
+            GatewayStatus.OFFLINE,
+            data.targetTypesSupported,
+            JSON.stringify(data.labels || {}),
+          ],
+        );
+        return this.mapRowToGateway(res.rows[0]);
+      });
   }
 
   async updateLabels(tenantId: string, gatewayId: string, labelsPatch: Record<string, any>): Promise<void> {

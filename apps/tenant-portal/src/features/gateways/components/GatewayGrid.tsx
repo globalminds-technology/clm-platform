@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Server, Plus, Lock, Shield, Trash2, ExternalLink, Eye } from 'lucide-react';
-import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
+import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
 import { api } from '../../../config/api';
 
@@ -15,14 +15,14 @@ interface GatewayGridProps {
 
 export const GatewayGrid: React.FC<GatewayGridProps> = ({
   gateways,
-  currentTenant,
+  currentTenant: _currentTenant,
   onOpenEnroll,
   onDeleteGateway,
   onViewCertificates,
   onViewDetails,
 }) => {
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
-  const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
+  const isPendingApproval = false;
 
   if (gateways.length === 0) {
     return (

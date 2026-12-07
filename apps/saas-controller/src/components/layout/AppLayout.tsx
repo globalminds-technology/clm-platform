@@ -3,7 +3,6 @@ import {
   Building2,
   CreditCard,
   Package,
-  FileCheck2,
   Briefcase,
   Zap,
   ShieldCheck,
@@ -19,7 +18,6 @@ interface AppLayoutProps {
   setActiveTab: (tab: TabType) => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
-  pendingCount: number;
   onOpenAddOrg: () => void;
   children: React.ReactNode;
 }
@@ -29,7 +27,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   setActiveTab,
   searchTerm,
   setSearchTerm,
-  pendingCount,
   onOpenAddOrg,
   children,
 }) => {
@@ -51,14 +48,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <Building2 className="h-5 w-5" />,
       active: activeTab === 'tenants',
       onClick: () => setActiveTab('tenants'),
-    },
-    {
-      id: 'verifications',
-      label: 'Verification Queue',
-      icon: <FileCheck2 className="h-5 w-5" />,
-      badge: pendingCount > 0 ? `${pendingCount}` : undefined,
-      active: activeTab === 'verifications',
-      onClick: () => setActiveTab('verifications'),
     },
     {
       id: 'subscriptions',
@@ -93,7 +82,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const getHeaderTitle = () => {
     switch (activeTab) {
       case 'tenants': return 'Customer Organizations & Workspace Directory';
-      case 'verifications': return 'Security Verification Queue';
       case 'subscriptions': return 'Subscription Plans & Tier Quotas';
       case 'billing': return 'AWS Marketplace Metered Billing Service';
       case 'releases': return 'Gateway Daemon Binary Version Release Center';
@@ -106,10 +94,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       tenants: {
         title: 'Customer Organizations & Workspace Directory',
         content: 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR. Each tenant has isolated certificate inventory, gateway fleet, and billing.',
-      },
-      verifications: {
-        title: 'Security Verification Queue',
-        content: 'Pending security review and compliance approval queue for new organizations. 4-Eyes approval workflow ensures compliance before provisioning.',
       },
       subscriptions: {
         title: 'Subscription Plans & Tier Quotas',

@@ -65,83 +65,86 @@ export class CertificatesRepository {
   async create(tenantId: string, dto: CreateCertificateDto): Promise<Certificate> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const tenantCheck = await client.query(
-        'SELECT status, tier, max_certificates FROM tenants WHERE id = $1;',
+        `SELECT t.status, t.tier, COALESCE(t.max_certificates, p.max_certificates, 50) AS effective_max_certificates
+         FROM tenants t
+         LEFT JOIN plans p ON p.tier = t.tier
+         WHERE t.id = $1;`,
         [tenantId],
       );
       const tenantRow = tenantCheck.rows[0];
-      if (tenantRow?.status === 'PENDING_APPROVAL') {
-        throw new ForbiddenException('Certificate issuance is locked. Organization is pending security review.');
-      }
+        if (tenantRow?.status === 'SUSPENDED') {
+          throw new ForbiddenException('Certificate issuance is locked. Organization workspace is suspended.');
+        }
 
-      // Check tier quota limit strictly for this tenant
-      const countRes = await client.query(
-        'SELECT COUNT(*) FROM certificates WHERE tenant_id = $1 AND status != $2;',
-        [tenantId, CertStatus.REVOKED],
-      );
-      const currentActiveCount = parseInt(countRes.rows[0].count, 10) || 0;
-      const maxAllowed = tenantRow?.max_certificates || 50;
-
-      if (currentActiveCount >= maxAllowed) {
-        throw new ForbiddenException(
-          `Certificate quota limit reached (${currentActiveCount}/${maxAllowed}). Free Community plan allows up to 50 active certificates. Please upgrade to Professional or Enterprise plan.`,
+        // Check tier quota limit strictly for this tenant
+        const countRes = await client.query(
+          'SELECT COUNT(*) FROM certificates WHERE tenant_id = $1 AND status != $2;',
+          [tenantId, CertStatus.REVOKED],
         );
-      }
+        const currentActiveCount = parseInt(countRes.rows[0].count, 10) || 0;
+        const maxAllowed = Number(tenantRow?.effective_max_certificates) || 50;
 
-      const notBefore = dto.notBefore ? new Date(dto.notBefore) : new Date();
-      const notAfter = dto.notAfter ? new Date(dto.notAfter) : new Date(Date.now() + 90 * 86400000);
-      const serialNumber = dto.serialNumber || Math.random().toString(16).substring(2, 18);
-      const fingerprint = dto.fingerprintSha256 || Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-      const issuer = dto.issuer || 'DigiCert TLS RSA CA';
+        if (currentActiveCount >= maxAllowed) {
+          throw new ForbiddenException(
+            `Certificate quota limit reached (${currentActiveCount}/${maxAllowed}). Your ${tenantRow?.tier || 'COMMUNITY'} plan allows up to ${maxAllowed} active certificates. Please upgrade your subscription plan.`,
+          );
+        }
 
-      const now = new Date();
-      const daysRemaining = Math.max(0, Math.ceil((notAfter.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-      let status = CertStatus.ACTIVE;
-      if (daysRemaining <= 0) {
-        status = CertStatus.EXPIRED;
-      } else if (daysRemaining <= 30) {
-        status = CertStatus.EXPIRING_SOON;
-      }
+        const notBefore = dto.notBefore ? new Date(dto.notBefore) : new Date();
+        const notAfter = dto.notAfter ? new Date(dto.notAfter) : new Date(Date.now() + 90 * 86400000);
+        const serialNumber = dto.serialNumber || Math.random().toString(16).substring(2, 18);
+        const fingerprint = dto.fingerprintSha256 || Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        const issuer = dto.issuer || 'DigiCert TLS RSA CA';
 
-      const trackingMode = dto.trackingMode || CertificateTrackingMode.MANAGED_GATEWAY;
-      if (
-        dto.validationMethod === ValidationMethod.MANUAL &&
-        !dto.certificatePem &&
-        trackingMode !== CertificateTrackingMode.MONITORED
-      ) {
-        status = CertStatus.PENDING_VALIDATION;
-      }
+        const now = new Date();
+        const daysRemaining = Math.max(0, Math.ceil((notAfter.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+        let status = CertStatus.ACTIVE;
+        if (daysRemaining <= 0) {
+          status = CertStatus.EXPIRED;
+        } else if (daysRemaining <= 30) {
+          status = CertStatus.EXPIRING_SOON;
+        }
 
-      const res = await client.query(
-        `INSERT INTO certificates (
+        const trackingMode = dto.trackingMode || CertificateTrackingMode.MANAGED_GATEWAY;
+        if (
+          dto.validationMethod === ValidationMethod.MANUAL &&
+          !dto.certificatePem &&
+          trackingMode !== CertificateTrackingMode.MONITORED
+        ) {
+          status = CertStatus.PENDING_VALIDATION;
+        }
+
+        const res = await client.query(
+          `INSERT INTO certificates (
           tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer,
           serial_number, fingerprint_sha256, not_before, not_after,
           auto_renew, renew_before_days, gateway_id, ca_integration_id, cloud_account_id, deployment_target_type, certificate_pem
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         RETURNING *;`,
-        [
-          tenantId,
-          dto.domain,
-          dto.sans || [dto.domain],
-          status,
-          dto.keyAlgorithm || KeyAlgorithm.RSA_2048,
-          trackingMode,
-          issuer,
-          serialNumber,
-          fingerprint,
-          notBefore.toISOString(),
-          notAfter.toISOString(),
-          dto.autoRenew ?? true,
-          dto.renewBeforeDays ?? 30,
-          dto.gatewayId || null,
-          dto.caIntegrationId || null,
-          dto.cloudAccountId || null,
-          dto.deploymentTargetType || 'GATEWAY',
-          dto.certificatePem || null,
-        ],
-      );
+          [
+            tenantId,
+            dto.domain,
+            dto.sans || [dto.domain],
+            status,
+            dto.keyAlgorithm || KeyAlgorithm.RSA_2048,
+            trackingMode,
+            issuer,
+            serialNumber,
+            fingerprint,
+            notBefore.toISOString(),
+            notAfter.toISOString(),
+            dto.autoRenew ?? true,
+            dto.renewBeforeDays ?? 30,
+            dto.gatewayId || null,
+            dto.caIntegrationId || null,
+            dto.cloudAccountId || null,
+            dto.deploymentTargetType || 'GATEWAY',
+            dto.certificatePem || null,
+          ],
+        );
 
-      return this.mapRowToCertificate(res.rows[0]);
-    });
+        return this.mapRowToCertificate(res.rows[0]);
+      });
   }
 
   async upsertDiscovered(
@@ -289,34 +292,34 @@ export class CertificatesRepository {
   async renew(
     tenantId: string,
     id: string,
-        issuedData ?: {
-          notBefore?: string;
-          notAfter?: string;
-          serialNumber?: string;
-          issuer?: string;
-          fingerprintSha256?: string;
-          caIntegrationId?: string;
-          certificatePem?: string;
-        },
-      ): Promise<Certificate | null>{
-        return this.tenantContextService.withTenantContext(tenantId, async client => {
-          const check = await client.query(
-            'SELECT tracking_mode, domain, ca_integration_id FROM certificates WHERE id = $1 AND tenant_id = $2;',
-            [id, tenantId],
-          );
+    issuedData?: {
+      notBefore?: string;
+      notAfter?: string;
+      serialNumber?: string;
+      issuer?: string;
+      fingerprintSha256?: string;
+      caIntegrationId?: string;
+      certificatePem?: string;
+    },
+  ): Promise<Certificate | null> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const check = await client.query(
+        'SELECT tracking_mode, domain, ca_integration_id FROM certificates WHERE id = $1 AND tenant_id = $2;',
+        [id, tenantId],
+      );
 
-          if (check.rows.length === 0) {
-            return null;
-          }
+      if (check.rows.length === 0) {
+        return null;
+      }
 
-          if (check.rows[0].tracking_mode === CertificateTrackingMode.MONITORED) {
-            throw new ForbiddenException(
-              `Domain "${check.rows[0].domain}" is an external monitored domain. Renewal must be performed on the origin host (e.g. Vercel, GitHub). Use "Re-Probe Live Server" to sync live server updates.`,
-            );
-          }
+      if (check.rows[0].tracking_mode === CertificateTrackingMode.MONITORED) {
+        throw new ForbiddenException(
+          `Domain "${check.rows[0].domain}" is an external monitored domain. Renewal must be performed on the origin host (e.g. Vercel, GitHub). Use "Re-Probe Live Server" to sync live server updates.`,
+        );
+      }
 
-          const notBefore = issuedData?.notBefore || new Date().toISOString();
-          const notAfter = issuedData?.notAfter || new Date(Date.now() + 90 * 86400000).toISOString();
+      const notBefore = issuedData?.notBefore || new Date().toISOString();
+      const notAfter = issuedData?.notAfter || new Date(Date.now() + 90 * 86400000).toISOString();
 
       const res = await client.query(
         `UPDATE certificates
@@ -362,19 +365,19 @@ export class CertificatesRepository {
 
       if (data.caIntegrationId !== undefined) {
         values.push(data.caIntegrationId);
-        sets.push(`ca_integration_id = $${ values.length } `);
+        sets.push(`ca_integration_id = $${values.length} `);
       }
       if (data.gatewayId !== undefined) {
         values.push(data.gatewayId);
-        sets.push(`gateway_id = $${ values.length } `);
+        sets.push(`gateway_id = $${values.length} `);
       }
       if (data.autoRenew !== undefined) {
         values.push(data.autoRenew);
-        sets.push(`auto_renew = $${ values.length } `);
+        sets.push(`auto_renew = $${values.length} `);
       }
       if (data.renewBeforeDays !== undefined) {
         values.push(data.renewBeforeDays);
-        sets.push(`renew_before_days = $${ values.length } `);
+        sets.push(`renew_before_days = $${values.length} `);
       }
 
       if (sets.length === 0) {
@@ -385,7 +388,7 @@ export class CertificatesRepository {
       sets.push('updated_at = NOW()');
       values.push(id, tenantId);
 
-          const query = `
+      const query = `
         UPDATE certificates
         SET ${sets.join(', ')}
         WHERE id = $${values.length - 1} AND tenant_id = $${values.length}
