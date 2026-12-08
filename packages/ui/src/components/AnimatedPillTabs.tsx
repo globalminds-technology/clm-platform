@@ -38,7 +38,12 @@ export function AnimatedPillTabs<T extends string = string>({
   ariaLabel,
 }: AnimatedPillTabsProps<T>) {
   const trackRef = React.useRef<HTMLDivElement>(null);
-  const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
+  const [indicator, setIndicator] = React.useState<{
+    left: number;
+    width: number;
+    top: number;
+    height: number;
+  } | null>(null);
   const [ready, setReady] = React.useState(false);
 
   const measure = React.useCallback(() => {
@@ -49,7 +54,12 @@ export function AnimatedPillTabs<T extends string = string>({
       setIndicator(null);
       return;
     }
-    setIndicator({ left: active.offsetLeft, width: active.offsetWidth });
+    setIndicator({
+      left: active.offsetLeft,
+      width: active.offsetWidth,
+      top: active.offsetTop,
+      height: active.offsetHeight,
+    });
   }, [value]);
 
   React.useLayoutEffect(() => {
@@ -79,12 +89,14 @@ export function AnimatedPillTabs<T extends string = string>({
       {indicator && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 bottom-0.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 shadow-sm shadow-blue-500/20"
+          className="pointer-events-none absolute rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 shadow-sm shadow-blue-500/20"
           style={{
             left: indicator.left,
             width: indicator.width,
+            top: indicator.top,
+            height: indicator.height,
             opacity: ready ? 1 : 0,
-            transition: transition('left, width, opacity', DURATION.move, EASE_OUT),
+            transition: transition('left, width, top, height, opacity', DURATION.move, EASE_OUT),
           }}
         />
       )}

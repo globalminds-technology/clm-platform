@@ -34,18 +34,20 @@ export const ProductSwitcher: React.FC<ProductSwitcherProps> = ({
   ];
 
   return (
-    <div className="bg-white rounded-2xl p-2.5 mr-3 mb-6 soft-card border border-emerald-100 flex items-center justify-between">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider pl-2">Product Line:</span>
-        <AnimatedPillTabs
-          options={options}
-          value={selectedProduct}
-          onChange={setSelectedProduct}
-          className="bg-slate-100 p-1 rounded-xl"
-          buttonClassName="px-3 py-1.5 rounded-lg text-xs font-bold"
-        />
+    <div className="bg-white rounded-2xl p-2.5 mr-3 mb-6 soft-card border border-emerald-100 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="hidden lg:inline text-xs font-bold text-slate-500 uppercase tracking-wider pl-2 shrink-0">Product Line:</span>
+        <div className="min-w-0 flex-1 py-0.5">
+          <AnimatedPillTabs
+            options={options}
+            value={selectedProduct}
+            onChange={setSelectedProduct}
+            className="bg-slate-100 p-1 rounded-xl w-full flex-wrap lg:w-max"
+            buttonClassName="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap"
+          />
+        </div>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="hidden lg:flex items-center gap-1.5 shrink-0">
         <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         <span className="text-xs text-slate-500 font-medium pr-3">Stripe & AWS Marketplace Sync Active</span>
         <InfoBubble

@@ -101,7 +101,7 @@ export const TeamRbac: React.FC<TeamRbacProps> = ({
         </div>
 
         <div className="overflow-x-auto rounded-2xl border border-slate-100">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-[#F8FAFC] text-slate-500 font-bold border-b border-slate-100">
               <tr>
                 <th className="py-3 px-4">Member Name</th>

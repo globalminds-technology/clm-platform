@@ -129,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={cn(
-        'h-[calc(100vh-24px)] sticky top-3 flex flex-col justify-between bg-white rounded-[28px] border border-slate-100 shadow-[0_10px_30px_-4px_rgba(15,23,42,0.04)] transition-all duration-300 ease-in-out shrink-0 z-30 select-none',
+        'max-md:hidden h-[calc(100dvh-24px)] sticky top-3 flex flex-col justify-between bg-white rounded-[28px] border border-slate-100 shadow-[0_10px_30px_-4px_rgba(15,23,42,0.04)] transition-all duration-300 ease-in-out shrink-0 z-30 select-none',
         isCollapsed ? 'w-[72px] p-2.5' : 'w-64 p-3.5',
         className,
       )}

@@ -319,7 +319,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-600">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-600 hidden sm:flex">
               <ShieldCheck className="h-3.5 w-3.5 text-blue-600" />
               <span>Secure Authentication</span>
             </div>
@@ -327,17 +327,17 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
         </header>
 
             {/* Dedicated Auth Form Card */}
-            <main className="flex-1 flex items-center justify-center p-6 py-12 relative z-10">
-              <div className="w-full max-w-2xl bg-white/95 border border-slate-200/90 rounded-[32px] p-8 sm:p-10 shadow-xl backdrop-blur-xl">
-                <div className="flex border-b border-slate-200 pb-4 mb-8 items-center justify-between">
-                  <div className="flex gap-4">
+            <main className="flex-1 flex items-center justify-center p-3 sm:p-6 py-8 sm:py-12 relative z-10">
+              <div className="w-full max-w-2xl bg-white/95 border border-slate-200/90 rounded-[28px] sm:rounded-[32px] p-5 sm:p-10 shadow-xl backdrop-blur-xl">
+                <div className="flex border-b border-slate-200 pb-4 mb-8 items-center justify-between gap-2">
+                  <div className="flex gap-3 sm:gap-4 flex-wrap">
                     <button
                       type="button"
                       onClick={() => {
                         setLoginErrorHint(false);
                         setAuthMode('signup');
                       }}
-                      className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signup'
+                      className={`text-xs sm:text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signup'
                           ? 'text-blue-600 border-b-2 border-blue-600'
                           : 'text-slate-500 hover:text-slate-800'
                         }`}
@@ -350,7 +350,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                         setLoginErrorHint(false);
                         setAuthMode('signin');
                       }}
-                      className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signin'
+                      className={`text-xs sm:text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signin'
                           ? 'text-blue-600 border-b-2 border-blue-600'
                           : 'text-slate-500 hover:text-slate-800'
                         }`}
@@ -358,7 +358,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                       Sign In to Workspace
                     </button>
                     {(authMode === 'forgot' || authMode === 'reset') && (
-                      <span className="text-sm font-extrabold pb-2 text-blue-600 border-b-2 border-blue-600 flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-extrabold pb-2 text-blue-600 border-b-2 border-blue-600 flex items-center gap-1.5">
                         <KeyRound className="h-3.5 w-3.5" />
                         <span>Reset Password</span>
                       </span>

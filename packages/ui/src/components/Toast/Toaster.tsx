@@ -14,8 +14,10 @@ export function Toaster({ position = 'bottom-right' }: ToasterProps) {
   const positionClasses = {
     'top-right': 'top-4 right-4 flex-col items-end',
     'top-center': 'top-4 left-1/2 -translate-x-1/2 flex-col items-center',
-    'bottom-right': 'bottom-4 right-4 flex-col-reverse items-end',
-    'bottom-left': 'bottom-4 left-4 flex-col-reverse items-start',
+    'bottom-right':
+      'bottom-[calc(74px+env(safe-area-inset-bottom))] md:bottom-4 right-4 flex-col-reverse items-end',
+    'bottom-left':
+      'bottom-[calc(74px+env(safe-area-inset-bottom))] md:bottom-4 left-4 flex-col-reverse items-start',
   };
 
   const reduced = prefersReducedMotion();

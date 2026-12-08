@@ -88,7 +88,7 @@ export const ApprovalQueueTable: React.FC = () => {
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white soft-card">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full min-w-[640px] text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50/75 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               <th className="py-3 px-4">Request ID & Domain</th>

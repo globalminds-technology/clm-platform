@@ -58,7 +58,7 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({ auditLogs }) => 
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-[#F8FAFC] text-slate-500 font-bold border-b border-slate-200 uppercase tracking-wider">
               <tr>
                 <th className="py-3 px-4">Timestamp</th>

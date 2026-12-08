@@ -71,7 +71,7 @@ export const GatewayCertsModal: React.FC<GatewayCertsModalProps> = ({
         ) : (
           <div className="border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[640px] text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-4">Domain & SANs</th>

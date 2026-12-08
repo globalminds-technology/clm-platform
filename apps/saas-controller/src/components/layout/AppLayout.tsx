@@ -9,7 +9,7 @@ import {
   Layers,
   Plus,
 } from 'lucide-react';
-import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble, MobileNav, type SidebarNavItem } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 import type { TabType } from '../../types';
 
@@ -41,7 +41,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       currentUser.email.slice(0, 2).toUpperCase()
     : 'BO';
 
-  const navItems = [
+  const navItems: SidebarNavItem[] = [
     {
       id: 'tenants',
       label: 'Organizations & RLS',
@@ -89,6 +89,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
+  const getMobileTitle = () => {
+    switch (activeTab) {
+      case 'tenants': return 'Organizations';
+      case 'subscriptions': return 'Subscription Plans';
+      case 'billing': return 'Marketplace Billing';
+      case 'releases': return 'Gateway Releases';
+      case 'compliance': return 'Compliance Audit';
+    }
+  };
+
   const getHeaderInfoIcon = () => {
     const infoMap: Record<TabType, { title: string; content: string }> = {
       tenants: {
@@ -128,7 +138,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-emerald-500/20 selection:text-emerald-700">
+    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-2 sm:p-3 font-sans selection:bg-emerald-500/20 selection:text-emerald-700">
       {/* 1. Shared Sidebar Navigation */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -146,23 +156,32 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Work Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2 transition-all duration-300 ease-in-out">
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-3 sm:px-4 py-2 pb-[calc(74px+env(safe-area-inset-bottom))] md:pb-2 transition-all duration-300 ease-in-out">
         <TopHeader
           icon={<Layers className="h-5 w-5 text-emerald-600" />}
           title={getHeaderTitle()}
+          mobileTitle={getMobileTitle()}
           infoIcon={getHeaderInfoIcon()}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search organizations or releases..."
+          profile={{
+            name: userName,
+            role: currentUser?.role || 'SAAS_OPERATOR',
+            initials: userInitials,
+            email: currentUser?.email,
+          }}
+          onLogout={logout}
           userInitials={userInitials}
           actionButton={
             <button
               type="button"
               onClick={onOpenAddOrg}
-              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
+              aria-label="Add organization"
+              className="primary-gradient-btn px-3 sm:px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Add Organization</span>
+              <span className="hidden sm:inline">Add Organization</span>
             </button>
           }
         />
@@ -170,6 +189,35 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {/* Tab View Content */}
         {children}
       </div>
+
+      <MobileNav
+        primary={navItems.map((item) => ({
+          id: item.id,
+          label:
+            item.id === 'tenants'
+              ? 'Orgs'
+              : item.id === 'subscriptions'
+                ? 'Plans'
+                : item.id === 'billing'
+                  ? 'Billing'
+                  : item.id === 'releases'
+                    ? 'Releases'
+                    : 'Audit',
+          fullLabel: item.label,
+          icon: item.icon,
+          badge: item.badge,
+          active: item.active,
+          onClick: item.onClick,
+        }))}
+        accent="emerald"
+        user={{
+          name: userName,
+          role: currentUser?.role || 'SAAS_OPERATOR',
+          initials: userInitials,
+          email: currentUser?.email,
+        }}
+        onLogout={logout}
+      />
     </div>
   );
 };

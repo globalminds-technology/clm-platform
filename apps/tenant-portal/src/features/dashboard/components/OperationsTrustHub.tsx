@@ -54,7 +54,7 @@ export const OperationsTrustHub: React.FC<OperationsTrustHubProps> = ({
       </div>
 
       {/* Status Badges Row */}
-      <div className="grid grid-cols-4 gap-2 text-center text-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
         <button
           onClick={() => onNavigateToCerts('ACTIVE')}
           className="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-100 transition cursor-pointer"

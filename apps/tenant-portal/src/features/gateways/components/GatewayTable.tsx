@@ -153,7 +153,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
       {/* Modern Gateways Table */}
       <div className="border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-[#F8FAFC] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200/80">
               <tr>
                 <th className="py-3 px-4">Gateway Daemon</th>

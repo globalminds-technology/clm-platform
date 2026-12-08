@@ -15,7 +15,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
-import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble, MobileNav, type SidebarNavItem } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 
 export type AppTab =
@@ -61,7 +61,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     useAuth();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
-  const allNavItems = [
+  const allNavItems: SidebarNavItem[] = [
     {
       id: 'dashboard',
       label: 'Dashboard',
@@ -128,6 +128,32 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   const navItems = allNavItems.filter((item) => !item.hidden);
 
+  // Phone tab bar: the four pages people open daily, plus a "More" sheet.
+  const PRIMARY_TABS = ['dashboard', 'certificates', 'gateways', 'alerts'];
+  const TAB_LABELS: Record<string, string> = {
+    dashboard: 'Home',
+    certificates: 'Certs',
+    gateways: 'Gateways',
+    alerts: 'Alerts',
+    integrations: 'Integrations',
+    compliance: 'Compliance',
+    audit: 'Audit logs',
+    settings: 'Settings',
+  };
+  const toMobileItem = (item: SidebarNavItem) => ({
+    id: item.id,
+    label: TAB_LABELS[item.id] ?? item.label,
+    fullLabel: item.label,
+    icon: item.icon,
+    badge: item.badge,
+    active: item.active,
+    onClick: item.onClick,
+  });
+  const primaryNav = PRIMARY_TABS.map((id) => navItems.find((item) => item.id === id)).filter(
+    (item): item is SidebarNavItem => Boolean(item),
+  );
+  const overflowNav = navItems.filter((item) => !PRIMARY_TABS.includes(item.id));
+
   const getInfoIcon = (tab: AppTab) => {
     const infoMap: Record<AppTab, { title: string; content: string }> = {
       dashboard: {
@@ -183,7 +209,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
+    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-2 sm:p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
       {/* 1. Collapsible Sidebar */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -216,7 +242,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Workspace */}
-      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto transition-all duration-300 ease-in-out">
+      <main className="flex-1 flex flex-col min-w-0 pl-0 md:pl-5 pb-[calc(74px+env(safe-area-inset-bottom))] md:pb-0 overflow-y-auto transition-all duration-300 ease-in-out">
         <TopHeader
           icon={
             activeTab === 'dashboard' ? (
@@ -257,10 +283,43 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                                 : 'Certificates'
           }
           infoIcon={getInfoIcon(activeTab)}
+          mobileTitle={
+            activeTab === 'dashboard'
+              ? 'Security Posture'
+              : activeTab === 'compliance'
+                ? 'Compliance'
+                : activeTab === 'integrations'
+                  ? 'Integrations'
+                  : activeTab === 'gateways'
+                    ? 'Gateways'
+                    : activeTab === 'audit'
+                      ? 'Activity Logs'
+                      : activeTab === 'alerts'
+                        ? 'Security Alerts'
+                        : activeTab === 'settings'
+                          ? 'Settings'
+                          : activeTab === 'add-certificate'
+                            ? 'Issue Certificate'
+                            : 'Certificates'
+          }
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search certificates, domains, issuers..."
           unreadNotifications={criticalCount > 0}
+          profile={
+            currentUser
+              ? {
+                  name:
+                    `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+                    currentUser.email,
+                  role: currentUser.role || 'TENANT_ADMIN',
+                  initials: `${currentUser.firstName?.[0] || 'U'}${currentUser.lastName?.[0] || ''}`.toUpperCase(),
+                  email: currentUser.email,
+                }
+              : undefined
+          }
+          onOpenProfile={() => setActiveTab('settings')}
+          onLogout={logout}
           userInitials={
             currentUser
               ? `${currentUser.firstName?.[0] || 'U'}${currentUser.lastName?.[0] || ''}`.toUpperCase()
@@ -285,20 +344,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveTab('certificates')}
-                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                  aria-label="Back to certificates"
+                  className="px-3 sm:px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4 text-slate-500" />
-                  <span>Back to Certificates</span>
+                  <span className="hidden sm:inline">Back to Certificates</span>
                 </button>
               ) : activeTab !== 'certificates' ? null : (
                 can('addCert') ? (
                   <button
                     type="button"
                     onClick={onOpenAddCert}
-                    className="primary-gradient-btn px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
+                    aria-label="Issue certificate"
+                    className="primary-gradient-btn px-3 sm:px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>Issue Certificate</span>
+                    <span className="hidden sm:inline">Issue Certificate</span>
                   </button>
                 ) : null
               )}
@@ -344,6 +405,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {/* Tab View Content */}
         {children}
       </main>
+
+      {/* Phone / tablet bottom navigation */}
+      <MobileNav
+        primary={primaryNav.map(toMobileItem)}
+        overflow={overflowNav.map(toMobileItem)}
+        accent="blue"
+        user={
+          currentUser
+            ? {
+                name:
+                  `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+                  currentUser.email,
+                role: currentUser.role || 'TENANT_ADMIN',
+                initials: `${currentUser.firstName?.[0] || 'U'}${currentUser.lastName?.[0] || ''}`.toUpperCase(),
+                email: currentUser.email,
+              }
+            : undefined
+        }
+        onLogout={logout}
+      />
     </div>
   );
 };

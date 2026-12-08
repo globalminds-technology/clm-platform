@@ -83,7 +83,7 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
       </div>
 
       {/* Main Content Grid: Gauge on Left, Clickable Security Checks on Right */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
         {/* Circular Gauge */}
           <button
             type="button"

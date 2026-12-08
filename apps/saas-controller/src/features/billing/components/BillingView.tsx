@@ -86,7 +86,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[640px] text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 font-semibold uppercase border-y border-slate-100">
                 <tr>
                   <th className="py-3 px-4">Date</th>

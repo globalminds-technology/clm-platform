@@ -4,6 +4,7 @@ export * from './components/Badge';
 export * from './components/Card';
 export * from './components/StatusBadge';
 export * from './components/Sidebar';
+export * from './components/MobileNav';
 export * from './components/Modal';
 export * from './components/TopHeader';
 export * from './components/DataTable';
