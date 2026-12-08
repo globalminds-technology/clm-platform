@@ -11,5 +11,9 @@ export class PlansEndpoint {
   update(tier: SubscriptionTier, data: Partial<PlanDefinition>): Promise<PlanDefinition> {
     return this.http.patch<PlanDefinition>(`plans/${tier}`, data);
   }
+
+  create(data: Partial<PlanDefinition>): Promise<PlanDefinition> {
+    return this.http.post<PlanDefinition>('plans', data);
+  }
 }
 

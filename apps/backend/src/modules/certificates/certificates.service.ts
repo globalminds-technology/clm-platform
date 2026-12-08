@@ -262,15 +262,15 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
         });
         return pausedCert || cert;
       }
-      // If live CA call fails (e.g. non-routable test domain), fallback gracefully to database renewal with warning
-      this.auditLogsService.log(tenantId, {
+      await this.auditLogsService.log(tenantId, {
         actorType: AuditActorType.SYSTEM,
         actorId: 'ca-driver',
         action: AuditAction.CERT_RENEWED,
         resourceType: 'CERTIFICATE',
         resourceId: cert.id,
-        metadata: { domain: cert.domain, note: `CA order note: ${caErr.message}` },
+        metadata: { domain: cert.domain, error: caErr.message },
       });
+      throw new BadRequestException(`CA renewal failed: ${caErr.message}`);
     }
 
     // 4. Update certificate record in database with new validity period & real CA metadata

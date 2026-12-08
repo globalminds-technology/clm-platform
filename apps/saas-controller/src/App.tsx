@@ -5,7 +5,6 @@ import { LoginScreen } from './components/auth/LoginScreen';
 import { AppLayout } from './components/layout/AppLayout';
 import { ProductSwitcher, AddOrgModal } from './components/shared/ProductSwitcher';
 import { TenantsView } from './features/tenants';
-import { VerificationsView } from './features/verifications';
 import { SubscriptionsView } from './features/subscriptions';
 import { BillingView } from './features/billing';
 import { ReleasesView } from './features/releases';
@@ -26,11 +25,11 @@ function AuthenticatedSaasController() {
     billingOverview,
     regulatoryLogs,
     publishRelease,
-    approveTenant,
     updateTenantStatus,
     updateTenantTier,
     createOrganization,
     updatePlan,
+    createPlan,
     generateInvoices,
   } = useSaasController();
 
@@ -53,8 +52,6 @@ function AuthenticatedSaasController() {
     );
   }, [releases, q]);
 
-  const pendingCount = organizations.filter((o) => o.status === 'PENDING_APPROVAL').length;
-
   return (
     <div>
       <AppLayout
@@ -62,7 +59,6 @@ function AuthenticatedSaasController() {
         setActiveTab={setActiveTab}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
-        pendingCount={pendingCount}
         onOpenAddOrg={() => setShowAddOrgModal(true)}
       >
         <ProductSwitcher
@@ -77,11 +73,8 @@ function AuthenticatedSaasController() {
             onUpdateStatus={updateTenantStatus}
           />
         )}
-        {activeTab === 'verifications' && (
-          <VerificationsView organizations={filteredOrgs} onApproveTenant={approveTenant} />
-        )}
         {activeTab === 'subscriptions' && (
-          <SubscriptionsView plans={plans} onUpdatePlan={updatePlan} />
+          <SubscriptionsView plans={plans} onUpdatePlan={updatePlan} onCreatePlan={createPlan} />
         )}
         {activeTab === 'billing' && (
           <BillingView

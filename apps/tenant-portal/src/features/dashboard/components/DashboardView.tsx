@@ -19,7 +19,6 @@ interface DashboardViewProps {
   currentTenant?: Tenant | null;
   onOpenAddCert: () => void;
   onNavigateToCerts: (filter?: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL') => void;
-  onNavigateToDiscovery: () => void;
   onNavigateToGateways: () => void;
 }
 
@@ -28,7 +27,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   gateways,
   onOpenAddCert,
   onNavigateToCerts,
-  onNavigateToDiscovery,
   onNavigateToGateways,
 }) => {
   // Compute real-time metrics strictly from database state
@@ -59,7 +57,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <OperationsTrustHub
                 metrics={metrics}
                 onOpenAddCert={onOpenAddCert}
-                onNavigateToDiscovery={onNavigateToDiscovery}
+                onNavigateToGateways={onNavigateToGateways}
                 onNavigateToCerts={onNavigateToCerts}
               />
             </div>

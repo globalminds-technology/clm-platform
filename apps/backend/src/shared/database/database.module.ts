@@ -391,6 +391,19 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
             crypto_policies JSONB NOT NULL DEFAULT '{}'::jsonb,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
+
+          CREATE TABLE IF NOT EXISTS verified_domains (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+            domain VARCHAR(255) NOT NULL,
+            verification_method VARCHAR(32) NOT NULL DEFAULT 'DNS_TXT',
+            verification_token VARCHAR(128) NOT NULL,
+            status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+            verified_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (tenant_id, domain)
+          );
+          CREATE INDEX IF NOT EXISTS idx_verified_domains_tenant ON verified_domains (tenant_id, status);
         `);
 
         const plansCountRes = await client.query('SELECT COUNT(*)::int AS cnt FROM plans;');

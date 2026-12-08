@@ -602,6 +602,9 @@ export class GatewaysService {
   }
 
   async publishRelease(dto: PublishGatewayReleaseRequest): Promise<GatewayVersionRelease> {
+    if (!dto?.version?.trim()) {
+      throw new BadRequestException('Release version is required.');
+    }
     const existing = await this.gatewaysRepository.findReleaseByVersion(dto.version);
     if (existing) {
       throw new BadRequestException(`Version ${dto.version} has already been published.`);
@@ -614,7 +617,7 @@ export class GatewaysService {
       channel: dto.channel || 'STABLE_ENTERPRISE',
       downloadUrl: dto.downloadUrl || `https://cdn.clm-platform.internal/dist/gateway/v${dto.version}/clm-gateway-linux-amd64.tar.gz`,
       sha256: dto.sha256 || crypto.randomBytes(32).toString('hex'),
-      summary: dto.summary,
+      summary: dto.summary?.trim() || `Gateway daemon release v${dto.version}`,
       cvePatches: dto.cvePatches || [],
       pqcEnabled: dto.pqcEnabled ?? true,
       adaptersAdded: dto.adaptersAdded || ['NGINX', 'Apache'],

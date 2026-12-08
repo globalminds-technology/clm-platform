@@ -84,7 +84,7 @@ export class AdminController {
 
   @Patch('tenants/:id/status')
   @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
-  @ApiOperation({ summary: 'Update tenant status (ACTIVE, SUSPENDED, PENDING_APPROVAL)' })
+  @ApiOperation({ summary: 'Update tenant status (ACTIVE, SUSPENDED)' })
   updateTenantStatus(
     @Param('id') id: string,
     @Body() body: { status: string },

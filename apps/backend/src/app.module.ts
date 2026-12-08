@@ -18,6 +18,7 @@ import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { DomainsModule } from './modules/domains/domains.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { AdminModule } from './modules/admin/admin.module';
     LifecycleSchedulerModule,
     DiscoveryModule,
     AdminModule,
+    DomainsModule,
   ],
 })
 export class AppModule { }

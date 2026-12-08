@@ -127,6 +127,15 @@ export function useSaasController() {
     [refreshAll],
   );
 
+  const createPlan = useCallback(
+    async (plan: Partial<PlanDefinition>) => {
+      await api.plans.create(plan);
+      toast.success('Plan Created', `${plan.name || plan.tier} added to subscription catalog.`);
+      await refreshAll();
+    },
+    [refreshAll],
+  );
+
   const generateInvoices = useCallback(async () => {
     const res = await api.admin.generateBillingInvoices();
     toast.success('Invoices Generated', `Persisted ${res.generatedCount} metered billing invoice(s).`);
@@ -147,6 +156,7 @@ export function useSaasController() {
     updateTenantTier,
     createOrganization,
     updatePlan,
+    createPlan,
     generateInvoices,
   };
 }

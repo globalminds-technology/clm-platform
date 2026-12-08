@@ -64,26 +64,54 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Set default CA if available
+  // Exclude Gateway EC2 IAM roles from Cloud DNS accounts
+  const dnsCloudAccounts = cloudAccounts.filter(
+    (acc) =>
+      !acc.name.toLowerCase().includes('gateway role') &&
+      !(acc.awsRoleArn || '').includes('CLM-SatelliteGateway-InstanceRole'),
+  );
+
+  // Set default CA if available (or CLM Internal Private CA for .internal domains)
   useEffect(() => {
+    const isInternal = /\.(internal|local|corp|lan)$/i.test(newDomain.trim());
+    if (isInternal && selectedCaId !== '__internal_private_ca__') {
+      setSelectedCaId('__internal_private_ca__');
+      setNewIssuer('CLM Internal Private CA');
+      return;
+    }
     if (caIntegrations.length > 0 && !selectedCaId) {
       const defaultCa = caIntegrations.find((ca) => ca.isDefault) || caIntegrations[0];
       if (defaultCa) {
         setSelectedCaId(defaultCa.id);
         setNewIssuer(defaultCa.name || defaultCa.provider);
       }
+    } else if (caIntegrations.length === 0 && !selectedCaId) {
+      setSelectedCaId('__internal_private_ca__');
+      setNewIssuer('CLM Internal Private CA');
     }
-  }, [caIntegrations, selectedCaId]);
+  }, [caIntegrations, selectedCaId, newDomain]);
 
-  // Pre-select default cloud account for DNS-01 if available
+  // Pre-select default DNS-01 cloud account (or fallback to MANUAL if none)
   useEffect(() => {
-    if (cloudAccounts.length > 0 && !selectedCloudAccountId) {
-      const firstAccount = cloudAccounts[0];
+    if (dnsCloudAccounts.length > 0 && !selectedCloudAccountId) {
+      const firstAccount = dnsCloudAccounts[0];
       if (firstAccount) {
         setSelectedCloudAccountId(firstAccount.id);
       }
+    } else if (dnsCloudAccounts.length === 0 && validationMethod === ValidationMethod.DNS_01) {
+      setValidationMethod(ValidationMethod.MANUAL);
     }
-  }, [cloudAccounts, selectedCloudAccountId]);
+  }, [dnsCloudAccounts, selectedCloudAccountId, validationMethod]);
+
+  // Default to first ONLINE Satellite Gateway when available
+  useEffect(() => {
+    if (!selectedGatewayId && gateways.length > 0) {
+      const onlineGw = gateways.find((g) => g.status === 'ONLINE') || gateways[0];
+      if (onlineGw) {
+        setSelectedGatewayId(onlineGw.id);
+      }
+    }
+  }, [gateways, selectedGatewayId]);
 
   // Pre-populate admin email when domain changes
   useEffect(() => {
@@ -100,7 +128,11 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
     }
   }, [certPurpose]);
 
+  const isInternalDomain = /\.(internal|local|corp|lan)$/i.test(newDomain.trim());
   const isPrivatePki =
+    selectedCaId === '__internal_private_ca__' ||
+    isInternalDomain ||
+    certPurpose === 'MTLS' ||
     selectedCaId.includes('vault') ||
     selectedCaId.includes('msca') ||
     selectedCaId.includes('aws-pca') ||
@@ -139,8 +171,9 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
         sans: sansArray.length > 0 ? sansArray : [finalDomain],
         keyAlgorithm: newAlgorithm,
         validationMethod: isPrivatePki ? ValidationMethod.MANUAL : validationMethod,
-        issuer: newIssuer,
-        caIntegrationId: selectedCaId || undefined,
+        issuer: newIssuer || 'CLM Internal Private CA',
+        caIntegrationId:
+          selectedCaId && selectedCaId !== '__internal_private_ca__' ? selectedCaId : undefined,
         cloudAccountId: validationMethod === ValidationMethod.DNS_01 ? (selectedCloudAccountId || undefined) : undefined,
         notBefore: notBefore.toISOString(),
         notAfter: notAfter.toISOString(),
@@ -186,347 +219,353 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
 
       {/* ================= ISSUE MANAGED CERTIFICATE ================= */}
       <form onSubmit={handleIssueCertificate} className="space-y-6">
-          {/* Card 1: Certificate Identity & Profile */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Shield className="h-4 w-4 text-blue-600" />
-                  <span>1. Certificate Identity &amp; Profile</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Define what this certificate secures and specify the Fully Qualified Domain Names (FQDN).
-                </p>
-              </div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                X.509 Standard
-              </span>
-            </div>
-
-            {/* Purpose Pills */}
+        {/* Card 1: Certificate Identity & Profile */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Certificate Purpose
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  {
-                    id: 'WEB_SERVER',
-                    label: 'TLS Web Server',
-                    desc: 'Public Web, API & Ingress TLS',
-                  },
-                  {
-                    id: 'MTLS',
-                    label: 'Client mTLS',
-                    desc: 'Zero-Trust Node / Agent Identity',
-                  },
-                  {
-                    id: 'WILDCARD',
-                    label: 'Wildcard (*.domain)',
-                    desc: 'Multi-subdomain SAN (*.acme.com)',
-                  },
-                ].map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setCertPurpose(p.id as any);
-                      if (p.id === 'WILDCARD' && !newDomain.startsWith('*.')) {
-                        setNewDomain((prev) => (prev ? `*.${prev.replace(/^\*\./, '')}` : '*.yourdomain.com'));
-                        setValidationMethod(ValidationMethod.DNS_01);
-                      }
-                    }}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${certPurpose === p.id
-                      ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
-                      : 'bg-white border-slate-200 hover:bg-slate-50'
-                      }`}
-                  >
-                    <div className={`text-xs font-bold ${certPurpose === p.id ? 'text-blue-700' : 'text-slate-800'}`}>
-                      {p.label}
-                    </div>
-                    <div className="text-[11px] text-slate-500 font-medium mt-0.5">{p.desc}</div>
-                  </button>
-                ))}
-              </div>
+              <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                <Shield className="h-4 w-4 text-blue-600" />
+                <span>1. Certificate Identity &amp; Profile</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Define what this certificate secures and specify the Fully Qualified Domain Names (FQDN).
+              </p>
             </div>
-
-            {/* Domain and SAN Inputs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Primary Domain (FQDN) <span className="text-rose-500">*</span></span>
-                  <span className="text-[10px] text-slate-400 font-normal">Common Name (CN)</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder={certPurpose === 'WILDCARD' ? '*.acme.com' : 'e.g. checkout.acme.com'}
-                  value={newDomain}
-                  onChange={(e) => setNewDomain(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Subject Alternative Names (SANs)</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Comma-separated</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. api.acme.com, auth.acme.com"
-                  value={newSans}
-                  onChange={(e) => setNewSans(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Visual SAN chips preview */}
-            {parsedSansList.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {parsedSansList.map((san, idx) => (
-                  <span
-                    key={idx}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200"
-                  >
-                    DNS: {san}
-                  </span>
-                ))}
-              </div>
-            )}
+            <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+              X.509 Standard
+            </span>
           </div>
 
-          {/* Card 2: CA Engine & Cryptographic Standard */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-blue-600" />
-                  <span>2. Issuing CA Engine &amp; Cryptographic Standard</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Select your Certificate Authority trust provider and key generation parameters.
-                </p>
-              </div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                PKI Engine
-              </span>
+          {/* Purpose Pills */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              Certificate Purpose
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  id: 'WEB_SERVER',
+                  label: 'TLS Web Server',
+                  desc: 'Public Web, API & Ingress TLS',
+                },
+                {
+                  id: 'MTLS',
+                  label: 'Client mTLS',
+                  desc: 'Zero-Trust Node / Agent Identity',
+                },
+                {
+                  id: 'WILDCARD',
+                  label: 'Wildcard (*.domain)',
+                  desc: 'Multi-subdomain SAN (*.acme.com)',
+                },
+              ].map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setCertPurpose(p.id as any);
+                    if (p.id === 'WILDCARD' && !newDomain.startsWith('*.')) {
+                      setNewDomain((prev) => (prev ? `*.${prev.replace(/^\*\./, '')}` : '*.yourdomain.com'));
+                      setValidationMethod(ValidationMethod.DNS_01);
+                    }
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${certPurpose === p.id
+                    ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
+                    : 'bg-white border-slate-200 hover:bg-slate-50'
+                    }`}
+                >
+                  <div className={`text-xs font-bold ${certPurpose === p.id ? 'text-blue-700' : 'text-slate-800'}`}>
+                    {p.label}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-medium mt-0.5">{p.desc}</div>
+                </button>
+              ))}
             </div>
+          </div>
 
-            {/* Issuing CA Selection */}
+          {/* Domain and SAN Inputs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                <span>Issuing Certificate Authority (CA)</span>
-                <span className="text-[10px] text-slate-400 font-semibold">
-                  {caIntegrations.length > 0 ? `${caIntegrations.length} Connected` : 'None Connected'}
-                </span>
+                <span>Primary Domain (FQDN) <span className="text-rose-500">*</span></span>
+                <span className="text-[10px] text-slate-400 font-normal">Common Name (CN)</span>
               </label>
-              {caIntegrations.length > 0 ? (
-                <select
-                  value={selectedCaId}
-                  onChange={(e) => {
-                    setSelectedCaId(e.target.value);
-                    const found = caIntegrations.find((ca) => ca.id === e.target.value);
-                    setNewIssuer(found ? (found.name || found.provider) : '');
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-                >
-                  {caIntegrations.map((ca) => (
-                    <option key={ca.id} value={ca.id}>
-                      {ca.name} ({ca.provider}) {ca.isDefault ? '— ★ Default Issuer' : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                    <span>
-                      No Certificate Authorities are integrated yet. Connect a CA (e.g. Let&apos;s Encrypt, DigiCert, Sectigo, Vault, or AWS PCA) in <strong>Integrations</strong> first.
-                    </span>
-                  </div>
-                  {onNavigateToIntegrations && (
-                    <button
-                      type="button"
-                      onClick={onNavigateToIntegrations}
-                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
-                    >
-                      Go to Integrations &rarr;
-                    </button>
-                  )}
-                </div>
-              )}
+              <input
+                type="text"
+                placeholder={certPurpose === 'WILDCARD' ? '*.acme.com' : 'e.g. checkout.acme.com'}
+                value={newDomain}
+                onChange={(e) => setNewDomain(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
+              />
             </div>
 
-            {/* Algorithm & Validity Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Key Algorithm &amp; Strength</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Asymmetric Pair</span>
-                </label>
-                <select
-                  value={newAlgorithm}
-                  onChange={(e) => setNewAlgorithm(e.target.value as KeyAlgorithm)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-                >
-                  <option value={KeyAlgorithm.RSA_2048}>RSA 2048 (Universal Web Standard)</option>
-                  <option value={KeyAlgorithm.RSA_4096}>RSA 4096 (High Assurance Enterprise)</option>
-                  <option value={KeyAlgorithm.ECDSA_P256}>ECDSA P-256 (NIST Prime / Fast Handshake)</option>
-                  <option value={KeyAlgorithm.ECDSA_P384}>ECDSA P-384 (CNSA 2.0 High Agility)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                  <span>Validity Window</span>
-                  <span className="text-[10px] text-slate-400 font-normal">Rotation Frequency</span>
-                </label>
-                <select
-                  value={newValidityDays}
-                  onChange={(e) => setNewValidityDays(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
-                >
-                  <option value={90}>90 Days (Public CA Standard &bull; Recommended)</option>
-                  <option value={45}>45 Days (Modern CAB/F Rotation Policy)</option>
-                  <option value={30}>30 Days (Monthly Automated Lifecycle)</option>
-                  <option value={7}>7 Days (Ephemeral Zero-Trust Mesh)</option>
-                </select>
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                <span>Subject Alternative Names (SANs)</span>
+                <span className="text-[10px] text-slate-400 font-normal">Comma-separated</span>
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. api.acme.com, auth.acme.com"
+                value={newSans}
+                onChange={(e) => setNewSans(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs font-mono"
+              />
             </div>
           </div>
 
-          {/* Card 3: Domain Control Validation (DCV) — Proof of Domain Ownership */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-blue-600" />
-                  <span>3. Domain Control Validation (DCV) — Proof of Ownership</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Prove to the Certificate Authority that you own or control the target domain.
-                </p>
-              </div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                CA/B Forum Rule
-              </span>
+          {/* Visual SAN chips preview */}
+          {parsedSansList.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {parsedSansList.map((san, idx) => (
+                <span
+                  key={idx}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                >
+                  DNS: {san}
+                </span>
+              ))}
             </div>
+          )}
+        </div>
 
-            {isPrivatePki ? (
-              <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center gap-3 text-xs text-emerald-800">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                <div>
-                  <div className="font-bold text-emerald-900">Internal Enterprise PKI (Zero DCV Required)</div>
-                  <div className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
-                    Domain Control Validation is automatically satisfied because your organization owns and controls this internal CA hierarchy.
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {/* 4 DCV Method Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  {[
-                    {
-                      id: ValidationMethod.DNS_01,
-                      label: 'Auto Cloud DNS',
-                      desc: 'Cloudflare, Route53, Azure API (Zero-touch)',
-                      icon: Cloud,
-                      recommended: true,
-                    },
-                    {
-                      id: ValidationMethod.MANUAL,
-                      label: 'Manual DNS Record',
-                      desc: 'Paste TXT record in your domain panel',
-                      icon: Terminal,
-                    },
-                    {
-                      id: ValidationMethod.HTTP_01,
-                      label: 'HTTP-01 Web Token',
-                      desc: 'Gateway drops token on port 80',
-                      icon: Server,
-                      disabled: certPurpose === 'WILDCARD',
-                    },
-                    {
-                      id: ValidationMethod.EMAIL,
-                      label: 'Admin Email',
-                      desc: 'Approval link to admin@domain.com',
-                      icon: Mail,
-                      disabled: certPurpose === 'WILDCARD',
-                    },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    const isSelected = validationMethod === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        disabled={m.disabled}
-                        onClick={() => setValidationMethod(m.id as ValidationMethod)}
-                        className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative ${m.disabled
-                          ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200'
-                          : isSelected
-                            ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
-                            : 'bg-white border-slate-200 hover:bg-slate-50'
-                          }`}
-                      >
-                        {m.recommended && (
-                          <span className="absolute -top-2 -right-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-blue-600 text-white shadow-xs">
-                            RECOMMENDED
-                          </span>
-                        )}
-                        <Icon className={`h-4 w-4 mb-2 ${isSelected ? 'text-blue-600' : 'text-slate-500'}`} />
-                        <div className={`text-xs font-bold ${isSelected ? 'text-blue-700' : 'text-slate-800'}`}>
-                          {m.label}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-medium mt-1 leading-snug">{m.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
+        {/* Card 2: CA Engine & Cryptographic Standard */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                <Lock className="h-4 w-4 text-blue-600" />
+                <span>2. Issuing CA Engine &amp; Cryptographic Standard</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Select your Certificate Authority trust provider and key generation parameters.
+              </p>
+            </div>
+            <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+              PKI Engine
+            </span>
+          </div>
 
-                {certPurpose === 'WILDCARD' && (
-                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-                    <span>Wildcard certificates (*.domain) strictly mandate DNS-01 validation per CA/Browser Forum rules.</span>
-                  </div>
-                )}
-
-                {/* Sub-panels for active validation method */}
-                {validationMethod === ValidationMethod.DNS_01 && (
-                  <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
-                      <span className="text-[11px] text-blue-600 font-semibold">AWS Route53 &bull; Cloud DNS</span>
-                    </div>
-                    {cloudAccounts.length > 0 ? (
-                      <select
-                        value={selectedCloudAccountId}
-                        onChange={(e) => setSelectedCloudAccountId(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600 shadow-2xs"
-                      >
-                        {cloudAccounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.name} ({acc.provider}) — {acc.maskedSecret}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
-                        <span>No Cloud DNS account connected yet. Use Manual DNS or HTTP-01 via your Satellite Gateway.</span>
-                        <span
-                          className="font-bold text-blue-700 underline cursor-pointer hover:text-blue-900"
-                          onClick={() => setValidationMethod(ValidationMethod.MANUAL)}
-                        >
-                          Switch to Manual DNS Verification
+          {/* Issuing CA Selection */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+              <span>Issuing Certificate Authority (CA)</span>
+              <span className="text-[10px] text-slate-400 font-semibold">
+                {caIntegrations.length > 0 ? `${caIntegrations.length} Connected` : 'None Connected'}
+              </span>
+            </label>
+                  <select
+                    value={selectedCaId || '__internal_private_ca__'}
+                    onChange={(e) => {
+                      setSelectedCaId(e.target.value);
+                      if (e.target.value === '__internal_private_ca__') {
+                        setNewIssuer('CLM Internal Private CA');
+                        return;
+                      }
+                      const found = caIntegrations.find((ca) => ca.id === e.target.value);
+                      setNewIssuer(found ? (found.name || found.provider) : '');
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
+                  >
+                    {caIntegrations.map((ca) => (
+                      <option key={ca.id} value={ca.id}>
+                        {ca.name} ({ca.provider}) {ca.isDefault ? '— ★ Default Issuer' : ''}
+                      </option>
+                ))}
+                    <option value="__internal_private_ca__">
+                      CLM Internal Private CA (Built-in for .internal / VPC / mTLS)
+                    </option>
+                  </select>
+                  {caIntegrations.length === 0 && (
+                    <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                        <span>
+                          Using built-in <strong>CLM Internal Private CA</strong>. To issue public TLS certificates, connect a CA (e.g. Let&apos;s Encrypt, DigiCert, Sectigo) in <strong>Integrations</strong>.
                         </span>
                       </div>
-                    )}
-                  </div>
-                )}
+                      {onNavigateToIntegrations && (
+                        <button
+                          type="button"
+                          onClick={onNavigateToIntegrations}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                        >
+                          Go to Integrations &rarr;
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
 
-                {validationMethod === ValidationMethod.MANUAL && (
+                {/* Algorithm & Validity Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>Key Algorithm &amp; Strength</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Asymmetric Pair</span>
+                    </label>
+                    <select
+                      value={newAlgorithm}
+                      onChange={(e) => setNewAlgorithm(e.target.value as KeyAlgorithm)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
+                    >
+                      <option value={KeyAlgorithm.RSA_2048}>RSA 2048 (Universal Web Standard)</option>
+                      <option value={KeyAlgorithm.RSA_4096}>RSA 4096 (High Assurance Enterprise)</option>
+                      <option value={KeyAlgorithm.ECDSA_P256}>ECDSA P-256 (NIST Prime / Fast Handshake)</option>
+                      <option value={KeyAlgorithm.ECDSA_P384}>ECDSA P-384 (CNSA 2.0 High Agility)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                      <span>Validity Window</span>
+                      <span className="text-[10px] text-slate-400 font-normal">Rotation Frequency</span>
+                    </label>
+                    <select
+                      value={newValidityDays}
+                      onChange={(e) => setNewValidityDays(Number(e.target.value))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 shadow-2xs bg-white font-medium text-slate-800"
+                    >
+                      <option value={90}>90 Days (Public CA Standard &bull; Recommended)</option>
+                      <option value={45}>45 Days (Modern CAB/F Rotation Policy)</option>
+                      <option value={30}>30 Days (Monthly Automated Lifecycle)</option>
+                      <option value={7}>7 Days (Ephemeral Zero-Trust Mesh)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+          {/* Card 3: Domain Control Validation (DCV) — Proof of Domain Ownership */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0F172A] flex items-center gap-2">
+                    <Globe className="h-4 w-4 text-blue-600" />
+                    <span>3. Domain Control Validation (DCV) — Proof of Ownership</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Prove to the Certificate Authority that you own or control the target domain.
+                  </p>
+                </div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                  CA/B Forum Rule
+                </span>
+              </div>
+
+              {isPrivatePki ? (
+                <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center gap-3 text-xs text-emerald-800">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="font-bold text-emerald-900">Internal Enterprise PKI (Zero DCV Required)</div>
+                    <div className="text-[11px] text-emerald-700 mt-0.5 leading-relaxed">
+                      Domain Control Validation is automatically satisfied because your organization owns and controls this internal CA hierarchy.
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* 4 DCV Method Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    {[
+                      {
+                        id: ValidationMethod.DNS_01,
+                        label: 'Auto Cloud DNS',
+                        desc: 'Cloudflare, Route53, Azure API (Zero-touch)',
+                        icon: Cloud,
+                        recommended: true,
+                      },
+                      {
+                        id: ValidationMethod.MANUAL,
+                        label: 'Manual DNS Record',
+                        desc: 'Paste TXT record in your domain panel',
+                        icon: Terminal,
+                      },
+                      {
+                        id: ValidationMethod.HTTP_01,
+                        label: 'HTTP-01 Web Token',
+                        desc: 'Gateway drops token on port 80',
+                        icon: Server,
+                        disabled: certPurpose === 'WILDCARD',
+                      },
+                      {
+                        id: ValidationMethod.EMAIL,
+                        label: 'Admin Email',
+                        desc: 'Approval link to admin@domain.com',
+                        icon: Mail,
+                        disabled: certPurpose === 'WILDCARD',
+                      },
+                    ].map((m) => {
+                      const Icon = m.icon;
+                      const isSelected = validationMethod === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={m.disabled}
+                          onClick={() => setValidationMethod(m.id as ValidationMethod)}
+                          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative ${m.disabled
+                            ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200'
+                            : isSelected
+                              ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20 shadow-xs'
+                              : 'bg-white border-slate-200 hover:bg-slate-50'
+                            }`}
+                        >
+                          {m.recommended && (
+                            <span className="absolute -top-2 -right-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-blue-600 text-white shadow-xs">
+                              RECOMMENDED
+                            </span>
+                          )}
+                          <Icon className={`h-4 w-4 mb-2 ${isSelected ? 'text-blue-600' : 'text-slate-500'}`} />
+                          <div className={`text-xs font-bold ${isSelected ? 'text-blue-700' : 'text-slate-800'}`}>
+                            {m.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-medium mt-1 leading-snug">{m.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {certPurpose === 'WILDCARD' && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                      <span>Wildcard certificates (*.domain) strictly mandate DNS-01 validation per CA/Browser Forum rules.</span>
+                    </div>
+                  )}
+
+                  {/* Sub-panels for active validation method */}
+                  {validationMethod === ValidationMethod.DNS_01 && (
+                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-700">Select Connected Cloud DNS Account:</span>
+                        <span className="text-[11px] text-blue-600 font-semibold">AWS Route53 &bull; Cloud DNS</span>
+                      </div>
+                      {dnsCloudAccounts.length > 0 ? (
+                        <select
+                          value={selectedCloudAccountId}
+                          onChange={(e) => setSelectedCloudAccountId(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-600 shadow-2xs"
+                        >
+                          {dnsCloudAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.name} ({acc.provider}) — {acc.maskedSecret}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                          <span>No Cloud DNS account connected yet. Use Manual DNS or HTTP-01 via your Satellite Gateway.</span>
+                          <span
+                            className="font-bold text-blue-700 underline cursor-pointer hover:text-blue-900"
+                            onClick={() => setValidationMethod(ValidationMethod.MANUAL)}
+                          >
+                            Switch to Manual DNS Verification
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {validationMethod === ValidationMethod.MANUAL && (
                     <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1.5 text-xs text-slate-700">
                       <div className="font-bold text-slate-800">Manual DNS TXT Verification Workflow</div>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -537,37 +576,37 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                         TXT record. You can then paste it into your DNS provider (e.g. GoDaddy, Namecheap, Route53) to complete validation.
                       </p>
                     </div>
-                      )}
+                  )}
 
-                    {validationMethod === ValidationMethod.HTTP_01 && (
-                      <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs text-slate-700">
-                        <div className="font-bold text-slate-800">HTTP-01 Challenge Workflow:</div>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          The CA will ping <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{cleanDomainForDns}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically expose this challenge token.
-                        </p>
-                      </div>
-                    )}
+                  {validationMethod === ValidationMethod.HTTP_01 && (
+                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs text-slate-700">
+                      <div className="font-bold text-slate-800">HTTP-01 Challenge Workflow:</div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        The CA will ping <code className="bg-slate-200 px-1 py-0.5 rounded text-slate-800">http://{cleanDomainForDns}/.well-known/acme-challenge/&lt;token&gt;</code> over public Port 80. Your Satellite Gateway daemon will automatically expose this challenge token.
+                      </p>
+                    </div>
+                  )}
 
-                    {validationMethod === ValidationMethod.EMAIL && (
-                      <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
-                        <label className="font-bold text-slate-700 block">Authorized Verification Mailbox:</label>
-                        <input
-                          type="email"
-                          value={adminEmail}
-                          onChange={(e) => setAdminEmail(e.target.value)}
-                          placeholder={`admin@${cleanDomainForDns}`}
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono shadow-2xs"
-                        />
-                        <p className="text-[11px] text-slate-400">
-                          The CA sends a cryptographic approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                  {validationMethod === ValidationMethod.EMAIL && (
+                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2 text-xs">
+                      <label className="font-bold text-slate-700 block">Authorized Verification Mailbox:</label>
+                      <input
+                        type="email"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        placeholder={`admin@${cleanDomainForDns}`}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-800 focus:outline-none focus:border-blue-600 font-mono shadow-2xs"
+                      />
+                      <p className="text-[11px] text-slate-400">
+                        The CA sends a cryptographic approval link to standard authorized mailboxes (admin@, administrator@, webmaster@).
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
-          {/* Card 4: Autonomous Renewal & Deployment Target */}
+            {/* Card 4: Autonomous Renewal & Deployment Target */}
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
@@ -682,7 +721,7 @@ export const AddCertificatePage: React.FC<AddCertificatePageProps> = ({
                 <span>{isSubmitting ? 'Issuing Certificate...' : `Issue & Track Certificate (${newValidityDays} Days)`}</span>
               </button>
             </div>
-        </form>
-    </div >
-  );
+          </form>
+        </div >
+        );
 };

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
@@ -84,6 +84,19 @@ export class AuthService {
     if (!isMatch) {
       this.logger.warn(`Failed login attempt for email: ${dto.email}`);
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Enforce tenant suspension / status check
+    const tenantStatus = await this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query('SELECT status FROM tenants WHERE id = $1;', [
+        userWithPassword.tenantId,
+      ]);
+      return res.rows[0]?.status as string | undefined;
+    });
+
+    if (tenantStatus === 'SUSPENDED') {
+      this.logger.warn(`Blocked login for suspended tenant ${userWithPassword.tenantId} (${dto.email})`);
+      throw new ForbiddenException('Your organization workspace is currently suspended. Contact support.');
     }
 
     // Update last login timestamp in tenant context

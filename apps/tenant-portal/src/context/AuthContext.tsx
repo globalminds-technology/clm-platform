@@ -13,8 +13,7 @@ export type TenantAction =
   | 'managePolicy'
   | 'viewAudit'
   | 'viewCompliance'
-  | 'viewGateways'
-  | 'viewDiscovery';
+  | 'viewGateways';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -128,8 +127,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.AUDITOR].includes(r);
         case 'viewGateways':
           return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER].includes(r);
-        case 'viewDiscovery':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER].includes(r);
         default:
           return false;
       }
@@ -162,16 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [currentTenant?.status]);
 
-  // Periodic polling for review status if organization is under verification
-  useEffect(() => {
-    if (currentTenant?.status === TenantStatus.PENDING_APPROVAL) {
-      const interval = setInterval(() => {
-        checkTenantVerificationStatus(false);
-      }, 15000);
-      return () => clearInterval(interval);
-    }
-    return undefined;
-  }, [currentTenant?.status, checkTenantVerificationStatus]);
+  // Tenant onboarding is immediate (ACTIVE); no PENDING_APPROVAL polling needed
 
   return (
     <AuthContext.Provider
