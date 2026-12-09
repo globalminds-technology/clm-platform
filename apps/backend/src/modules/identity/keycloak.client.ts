@@ -78,12 +78,19 @@ export class KeycloakClient {
   // ------------------------------------------------------------------ HTTP
   private async req<T = any>(method: string, path: string, body?: unknown, expect: number[] = [200, 201, 204]): Promise<{ status: number; body: T; headers: Headers }> {
     if (!this.configured) throw new ServiceUnavailableException('Keycloak is not configured (KEYCLOAK_ADMIN_CLIENT_ID / KEYCLOAK_ADMIN_CLIENT_SECRET)');
-    const res = await fetch(`${this.url}/admin/realms/${this.realm}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${await this.token()}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
+    const send = async () =>
+      fetch(`${this.url}/admin/realms/${this.realm}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${await this.token()}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+    let res = await send();
+    if (res.status === 401 && !expect.includes(401)) {
+      // Cached admin token no longer accepted (Keycloak restarted or keys rotated): get a new one once.
+      this.adminToken = null;
+      res = await send();
+    }
     const text = await res.text();
     let parsed: any = text;
     try {
@@ -114,8 +121,13 @@ export class KeycloakClient {
 
   // ------------------------------------------------------------------ organizations
   async ensureOrganization(alias: string, name: string, domains: string[]): Promise<string> {
-    const found = await this.req<any[]>('GET', `/organizations?search=${encodeURIComponent(alias)}&exact=true&briefRepresentation=false`);
-    const existing = (found.body || []).find(o => o.alias === alias);
+    // Keycloak's search matches the organization name (and domains), not the alias: look up by both.
+    let existing: any;
+    for (const term of [name, alias]) {
+      const found = await this.req<any[]>('GET', `/organizations?search=${encodeURIComponent(term)}&briefRepresentation=false&max=100`);
+      existing = (found.body || []).find(o => o.alias === alias);
+      if (existing) break;
+    }
     // Keycloak requires at least one domain per organization; a placeholder keeps the org valid before SSO domains exist.
     const doms = (domains.length ? domains : [`${alias}.org.invalid`]).map(d => ({ name: d, verified: true }));
     if (existing) {

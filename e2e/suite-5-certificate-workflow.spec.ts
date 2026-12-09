@@ -83,7 +83,7 @@ test.describe.serial('Suite 5: Certificate workflow (products, policy, approvals
     await page.getByText('Requests & Approvals').first().click({ timeout: 15_000 });
     await expect(page.getByTestId('approval-inbox')).toBeVisible();
     await page.getByRole('button', { name: 'Products & domains' }).click();
-    await expect(page.getByTestId('products-panel').getByText(`Payments ${ts}`)).toBeVisible();
+    await expect(page.getByTestId('products-panel').getByRole('cell', { name: `Payments ${ts}`, exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'New request' }).click();
     await expect(page.getByTestId('new-request-form')).toBeVisible();
     await expect(page.getByTestId('placement-row')).toHaveCount(2);

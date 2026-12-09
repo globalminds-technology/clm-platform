@@ -283,10 +283,11 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
       /Subscription Tiers/i,
       /AWS Metered Billing/i,
       /Gateway Releases/i,
-      /Global Audit/i,
     ]) {
       await page.getByRole('button', { name: tabName }).first().click();
       await page.waitForTimeout(300);
     }
+    // Global Audit & SOC (cross-tenant security data) needs PLATFORM_ADMIN, which operators lack.
+    await expect(page.getByRole('button', { name: /Global Audit/i })).toHaveCount(0);
   });
 });

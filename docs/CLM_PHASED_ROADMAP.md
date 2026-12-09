@@ -243,3 +243,17 @@ CloudWatch-style logs, metrics, alarms and dashboards on substations where Monit
 | Phase 6 | AWS Marketplace seller approval takes weeks | Start registration now |
 | Certificate lifetimes | Max 200 days now, 100 days from Mar 2027, 47 days from Mar 2029 | Automation and auto-approved renewals by default |
 | Open decisions | Key storage choice; Cert Creator vs Cert Manager boundary; ACM DC+DR approach; marketplace order after AWS | Close before Phase 3 |
+
+## 4. Testing phase status (2026-12-09)
+
+Verified locally:
+- Playwright suites 1–6 pass (suite 6 is new: billing, Marketplace, SOC security log and alerts).
+- Phase 7 on a real hub and Linux Go substation (17/17): Tomcat PKCS#12 keystore installed; HAProxy and nginx installs rolled back on failure, with the previous certificate still served; substation keys and KEK sealed at rest; INSTALL_ROLLED_BACK events in the SOC log.
+- Phase 5 company SSO on Keycloak 26: a customer OIDC IdP, home-IdP discovery by email domain, first login creates the user with the group-mapped role, SSO_LOGIN audited.
+  Fixes found by this test: the realm export used scopes Keycloak did not create (`invalid_scope`); the organization lookup searched by alias, so a second sync failed with 409; a stale admin token after a Keycloak restart gave 401.
+
+Still needs real accounts or hosts:
+- AWS: `aws-marketplace:BatchMeterUsage` / `ResolveCustomer` for the backend IAM user, a Marketplace listing and a test buyer (private offer, tenant auto-created, metering accepted).
+- Windows Server with IIS and SQL Server: binding renewal and rollback, SQL Server certificate swap.
+- A Kubernetes cluster: TLS secret install and rollback.
+- Live CA and cloud accounts: DigiCert/GlobalSign/Namecheap orders with automatic DNS CNAME, ACM in two AWS accounts, cert-manager through the ACME server.
