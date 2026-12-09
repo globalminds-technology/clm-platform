@@ -148,6 +148,10 @@ export class GatewaysService {
       name: dto.name,
       targetTypesSupported: dto.targetTypesSupported || [DeployTargetType.AWS_ACM],
       labels: dto.labels,
+      environment: dto.environment,
+      locationType: dto.locationType,
+      region: dto.region,
+      siteLabel: dto.siteLabel,
     });
     const gatewayId = createdGateway.id;
 
@@ -164,9 +168,28 @@ export class GatewaysService {
       tokenId: `tok_${this.cryptoService.generateSecureToken(8)}`,
       gatewayId,
       token: `clm_enroll_${encodedToken}`,
-      installCommand: `curl -sSL https://get.clm-platform.com/install.sh | bash -s -- --token clm_enroll_${encodedToken}`,
+      installCommand: this.substationInstallCommand(`clm_enroll_${encodedToken}`),
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  /** One-line installer for the Go substation; pins the hub CA by SHA-256 when it is configured. */
+  private substationInstallCommand(token: string): string {
+    const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+    const hub = process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
+    const caPin = this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}`;
+  }
+
+  /** The CA that signs the hub's server certificate (HUB_CA_CERT_FILE), if configured. */
+  hubCaPem(): string | null {
+    const file = process.env.HUB_CA_CERT_FILE;
+    if (!file) return null;
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
   }
 
   async enrollWithToken(

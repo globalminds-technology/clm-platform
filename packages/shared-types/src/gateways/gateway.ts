@@ -14,6 +14,16 @@ export interface Gateway {
   targetTypesSupported: DeployTargetType[];
   labels: Record<string, string>;
   managedCertsCount?: number;
+  agentKind?: 'LEGACY' | 'SUBSTATION';
+  environment?: string;
+  locationType?: string;
+  region?: string | null;
+  siteLabel?: string | null;
+  os?: string | null;
+  pollIntervalSec?: number;
+  healthState?: string;
+  lastPollAt?: string | null;
+  clientCertExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -1,221 +1,161 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# CLM Satellite Gateway Automated Bootstrap & Systemd Service Installer
-# ==============================================================================
+# =============================================================================
+# CLM substation installer (Go binary, systemd)
+#
+#   curl -fsSL <api>/ingress/gateway/install.sh | sudo bash -s -- \
+#     --hub https://hub.example.com:8443 --token clm_enroll_... \
+#     [--ca-url <api>/ingress/gateway/hub-ca.pem --hub-ca-sha256 <hex>] \
+#     [--download-base https://releases.example.com/substation/2.0.0 | --binary ./clm-substation] \
+#     [--allowed-paths /etc/nginx/ssl,/etc/ssl/clm]
+#
+# The substation only makes outbound HTTPS (mTLS) calls to the hub. It opens no
+# listening ports. Its private keys stay in /var/lib/clm-substation (0700).
+# =============================================================================
 set -euo pipefail
 
-TOKEN=""
-CONTROL_PLANE_URL=""
-INSTALL_DIR="/opt/clm-gateway"
-CONFIG_FILE="/etc/clm/gateway.env"
-SERVICE_FILE="/etc/systemd/system/clm-gateway.service"
+HUB=""; TOKEN=""; CA_URL=""; CA_SHA=""; DL_BASE=""; BINARY=""; ALLOWED=""
+BIN=/usr/local/bin/clm-substation
+CONF_DIR=/etc/clm-substation
+STATE_DIR=/var/lib/clm-substation
+UNIT=/etc/systemd/system/clm-substation.service
 
-# 1. Parse Arguments
+die() { echo "[ERROR] $*" >&2; exit 1; }
+info() { echo "[clm] $*"; }
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --token)
-      TOKEN="$2"
-      shift 2
-      ;;
-    --control-plane)
-      CONTROL_PLANE_URL="$2"
-      shift 2
-      ;;
-    *)
-      echo "[ERROR] Unknown option: $1"
-      exit 1
-      ;;
+    --hub) HUB="$2"; shift 2 ;;
+    --token) TOKEN="$2"; shift 2 ;;
+    --ca-url) CA_URL="$2"; shift 2 ;;
+    --hub-ca-sha256) CA_SHA="$2"; shift 2 ;;
+    --download-base) DL_BASE="$2"; shift 2 ;;
+    --binary) BINARY="$2"; shift 2 ;;
+    --allowed-paths) ALLOWED="$2"; shift 2 ;;
+    *) die "unknown option: $1" ;;
   esac
 done
 
-if [[ -z "$TOKEN" ]]; then
-  echo "[ERROR] --token is required. Example: $0 --token clm_enroll_xxxx"
-  exit 1
-fi
+[[ "$EUID" -eq 0 ]] || die "run as root (sudo)"
+[[ "$HUB" == https://* ]] || die "--hub https://... is required"
+[[ "$TOKEN" == clm_enroll_* ]] || die "--token clm_enroll_... is required"
+command -v systemctl >/dev/null || die "systemd is required"
+command -v sha256sum >/dev/null || die "sha256sum is required"
 
-if [[ -z "$CONTROL_PLANE_URL" ]]; then
-  CONTROL_PLANE_URL="http://10.0.0.1:4000/api/v1"
-fi
-
-echo "================================================================"
-echo "🚀 Installing CLM Satellite Gateway Daemon (Zero-Trust Agent)"
-echo "================================================================"
-echo "Control Plane URL: $CONTROL_PLANE_URL"
-echo "Enrollment Token:  ${TOKEN:0:16}..."
-echo "Install Directory: $INSTALL_DIR"
-
-# 2. Check Root Permissions
-if [[ "$EUID" -ne 0 ]]; then
-  echo "[ERROR] This installer must be run as root (or via sudo)."
-  exit 1
-fi
-
-# 3. Detect Architecture
-ARCH="$(uname -m)"
-case "$ARCH" in
-  x86_64|amd64)
-    ARCH_BIN="amd64"
-    ;;
-  aarch64|arm64)
-    ARCH_BIN="arm64"
-    ;;
-  *)
-    echo "[ERROR] Unsupported system architecture: $ARCH"
-    exit 1
-    ;;
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) die "unsupported architecture $(uname -m)" ;;
 esac
 
-echo "[✓] Architecture identified: $ARCH_BIN"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# 4. Create Directories
-mkdir -p "$INSTALL_DIR"
-mkdir -p "/etc/clm"
-
-# 5. Write Environment Configuration File
-echo "[✓] Writing configuration to $CONFIG_FILE"
-LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || echo '10.0.1.15')"
-[ -z "$LOCAL_IP" ] && LOCAL_IP="10.0.1.15"
-
-cat << EOF > "$CONFIG_FILE"
-CLM_CONTROL_PLANE_URL="$CONTROL_PLANE_URL"
-CLM_ENROLLMENT_TOKEN="$TOKEN"
-CLM_GATEWAY_WEB_PORT=8080
-HOSTNAME="$(hostname)"
-IP_ADDRESS="$LOCAL_IP"
-EOF
-chmod 600 "$CONFIG_FILE"
-
-# 6. Deploy or Generate Gateway Executable
-echo "[✓] Setting up gateway binary in $INSTALL_DIR"
-
-# Ensure Node.js runtime is installed
-if ! command -v node >/dev/null 2>&1; then
-  echo "[NOTICE] Node.js not found, installing..."
-  if command -v dnf >/dev/null 2>&1; then
-    dnf install -y nodejs
-  elif command -v yum >/dev/null 2>&1; then
-    yum install -y nodejs
-  elif command -v apt-get >/dev/null 2>&1; then
-    apt-get update -y && apt-get install -y nodejs
-  fi
-fi
-
-# Download full Satellite Gateway runner.js from Control Plane
-echo "[✓] Downloading Satellite Gateway runner.js from $CONTROL_PLANE_URL/ingress/gateway/runner.js"
-if ! curl -fsSL "${CONTROL_PLANE_URL}/ingress/gateway/runner.js" -o "$INSTALL_DIR/gateway.js"; then
-  echo "[ERROR] Failed to download runner.js from control plane."
-  exit 1
-fi
-chmod 750 "$INSTALL_DIR/gateway.js"
-
-cat << 'EOF' > "$INSTALL_DIR/run.sh"
-#!/usr/bin/env bash
-set -a
-[ -f /etc/clm/gateway.env ] && . /etc/clm/gateway.env
-set +a
-exec node /opt/clm-gateway/gateway.js
-EOF
-chmod +x "$INSTALL_DIR/run.sh"
-
-# 6b. Provision a local test TLS certificate on port 443 (for easy VPC scan testing)
-if command -v openssl >/dev/null 2>&1; then
-  mkdir -p /etc/nginx/ssl
-  if [[ ! -f /etc/nginx/ssl/vpc-app.crt || ! -f /etc/nginx/ssl/vpc-app.key ]]; then
-    echo "[✓] Generating test TLS certificate (CN=app.vpc.internal) in /etc/nginx/ssl..."
-    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-      -keyout /etc/nginx/ssl/vpc-app.key \
-      -out /etc/nginx/ssl/vpc-app.crt \
-      -subj "/CN=app.vpc.internal" \
-      -addext "subjectAltName=DNS:app.vpc.internal" >/dev/null 2>&1 || true
-  fi
-  if command -v systemctl >/dev/null 2>&1 && ! ss -tln 2>/dev/null | grep -q ':443 '; then
-    cat << 'EOF' > /etc/systemd/system/clm-test-tls.service
-[Unit]
-Description=CLM Test HTTPS Endpoint (Port 443)
-After=network.target
-
-[Service]
-Type=simple
-ExecStart=/usr/bin/openssl s_server -accept 443 -cert /etc/nginx/ssl/vpc-app.crt -key /etc/nginx/ssl/vpc-app.key -WWW
-Restart=always
-RestartSec=5s
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    systemctl daemon-reload
-    systemctl enable clm-test-tls.service >/dev/null 2>&1 || true
-    systemctl restart clm-test-tls.service >/dev/null 2>&1 || true
-    echo "[✓] Test HTTPS listener started on port 443 (app.vpc.internal)"
-  fi
-fi
-
-# 6b. Provision a local test TLS certificate on port 443 (for easy VPC scan testing)
-if command -v openssl >/dev/null 2>&1; then
-  mkdir -p /etc/nginx/ssl
-  if [[ ! -f /etc/nginx/ssl/vpc-app.crt || ! -f /etc/nginx/ssl/vpc-app.key ]]; then
-    echo "[✓] Generating test TLS certificate (CN=app.vpc.internal) in /etc/nginx/ssl..."
-    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-      -keyout /etc/nginx/ssl/vpc-app.key \
-      -out /etc/nginx/ssl/vpc-app.crt \
-      -subj "/CN=app.vpc.internal" \
-      -addext "subjectAltName=DNS:app.vpc.internal" >/dev/null 2>&1 || true
-  fi
-  if command -v systemctl >/dev/null 2>&1 && ! ss -tln 2>/dev/null | grep -q ':443 '; then
-    cat << 'EOF' > /etc/systemd/system/clm-test-tls.service
-[Unit]
-Description=CLM Test HTTPS Endpoint (Port 443)
-After=network.target
-
-[Service]
-Type=simple
-ExecStart=/usr/bin/openssl s_server -accept 443 -cert /etc/nginx/ssl/vpc-app.crt -key /etc/nginx/ssl/vpc-app.key -WWW
-Restart=always
-RestartSec=5s
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    systemctl daemon-reload
-    systemctl enable clm-test-tls.service >/dev/null 2>&1 || true
-    systemctl restart clm-test-tls.service >/dev/null 2>&1 || true
-    echo "[✓] Test HTTPS listener started on port 443 (app.vpc.internal)"
-  fi
-fi
-
-# 7. Create Systemd Service for Auto-Restart & Background Execution
-echo "[✓] Configuring systemd service at $SERVICE_FILE"
-cat << EOF > "$SERVICE_FILE"
-[Unit]
-Description=CLM Satellite Gateway Daemon
-After=network.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-EnvironmentFile=/etc/clm/gateway.env
-ExecStart=/opt/clm-gateway/run.sh
-Restart=always
-RestartSec=5s
-LimitNOFILE=65535
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# 8. Reload Systemd and Enable Service
-if command -v systemctl >/dev/null 2>&1; then
-  echo "[✓] Reloading systemd daemon..."
-  systemctl daemon-reload
-  systemctl enable clm-gateway.service
-  systemctl restart clm-gateway.service
-  echo "[✓] Service clm-gateway.service enabled and started!"
-  systemctl status clm-gateway.service --no-pager || true
+# 1. binary (checksum verified)
+if [[ -n "$BINARY" ]]; then
+  cp "$BINARY" "$TMP/clm-substation"
+elif [[ -n "$DL_BASE" ]]; then
+  [[ "$DL_BASE" == https://* ]] || die "--download-base must be https"
+  NAME="clm-substation-linux-$ARCH"
+  info "downloading $NAME"
+  curl -fsSL "$DL_BASE/$NAME" -o "$TMP/clm-substation"
+  curl -fsSL "$DL_BASE/$NAME.sha256" -o "$TMP/sum"
+  WANT="$(awk '{print $1}' "$TMP/sum")"
+  GOT="$(sha256sum "$TMP/clm-substation" | awk '{print $1}')"
+  [[ -n "$WANT" && "$WANT" == "$GOT" ]] || die "binary checksum mismatch"
 else
-  echo "[NOTICE] Systemd not detected, launching background process directly..."
-  nohup "$INSTALL_DIR/run.sh" > /var/log/clm-gateway.log 2>&1 &
+  die "give --download-base <https url> or --binary <file>"
+fi
+chmod 0755 "$TMP/clm-substation"
+"$TMP/clm-substation" version >/dev/null || die "binary does not run on this host"
+
+# 2. hub CA (pinned by sha256 when given)
+CA_FILE=""
+if [[ -n "$CA_URL" ]]; then
+  curl -fsSL "$CA_URL" -o "$TMP/hub-ca.pem" || die "could not fetch hub CA"
+  if [[ -n "$CA_SHA" ]]; then
+    GOT="$(sha256sum "$TMP/hub-ca.pem" | awk '{print $1}')"
+    [[ "$GOT" == "$CA_SHA" ]] || die "hub CA does not match the pinned sha256"
+  else
+    echo "[WARN] hub CA not pinned (no --hub-ca-sha256)"
+  fi
+  CA_FILE="$CONF_DIR/hub-ca.pem"
 fi
 
-echo "================================================================"
-echo "🎉 CLM Satellite Gateway Installation Completed Successfully!"
-echo "================================================================"
+# 3. install
+systemctl stop clm-substation 2>/dev/null || true
+install -m 0755 "$TMP/clm-substation" "$BIN"
+install -d -m 0755 "$CONF_DIR"
+install -d -m 0700 "$STATE_DIR"
+[[ -n "$CA_FILE" ]] && install -m 0644 "$TMP/hub-ca.pem" "$CA_FILE"
+
+ALLOWED_JSON="null"
+if [[ -n "$ALLOWED" ]]; then
+  ALLOWED_JSON="[$(echo "$ALLOWED" | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"", (i>1?",":""), $i}}')]"
+fi
+if [[ ! -f "$CONF_DIR/config.json" ]]; then
+  {
+    echo "{"
+    echo "  \"hubUrl\": \"$HUB\","
+    [[ -n "$CA_FILE" ]] && echo "  \"hubCaFile\": \"$CA_FILE\","
+    [[ "$ALLOWED_JSON" != "null" ]] && echo "  \"allowedPaths\": $ALLOWED_JSON,"
+    echo "  \"stateDir\": \"$STATE_DIR\""
+    echo "}"
+  } > "$CONF_DIR/config.json"
+  chmod 0644 "$CONF_DIR/config.json"
+fi
+
+# One-time token: removed again once the substation has enrolled.
+umask 077
+echo "CLM_ENROLL_TOKEN=$TOKEN" > "$CONF_DIR/enroll.env"
+
+# Writable paths for the sandbox: state dir + allowed install paths (the '-' prefix
+# ignores paths that do not exist on this host).
+RW="$STATE_DIR"
+PATHS="${ALLOWED:-/etc/ssl/clm,/etc/pki/clm,/etc/nginx/ssl,/etc/apache2/ssl,/etc/httpd/ssl,/etc/postgresql,/var/lib/postgresql,/etc/mongod,/var/www}"
+for p in ${PATHS//,/ }; do RW="$RW -$p"; done
+
+cat > "$UNIT" <<UNITEOF
+[Unit]
+Description=CLM substation (certificate lifecycle agent)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$BIN
+Environment=CLM_CONFIG_FILE=$CONF_DIR/config.json
+EnvironmentFile=-$CONF_DIR/enroll.env
+Restart=always
+RestartSec=10
+# Hardening: read-only OS except the paths it manages; no new privileges.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$RW
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+
+systemctl daemon-reload
+systemctl enable --now clm-substation
+
+# 4. wait for enrollment, then drop the token
+info "waiting for enrollment..."
+for _ in $(seq 1 60); do
+  if [[ -s "$STATE_DIR/client.crt" ]]; then
+    rm -f "$CONF_DIR/enroll.env"
+    info "enrolled. Status: systemctl status clm-substation   Logs: journalctl -u clm-substation -f"
+    exit 0
+  fi
+  sleep 2
+done
+die "not enrolled after 120s; check: journalctl -u clm-substation -n 50"

@@ -163,8 +163,12 @@ export class CertificatesController {
     @Body('gatewayId') gatewayId?: string,
     @Body('targetType') targetType?: string,
     @CurrentUser() user?: any,
+    @Body('installPaths') installPaths?: Record<string, string>,
+    @Body('notBefore') notBefore?: string,
+    @Body('verifyHost') verifyHost?: string,
+    @Body('verifyPort') verifyPort?: number,
   ) {
-    return this.certificatesService.deploy(tenantId, id, gatewayId, targetType, user);
+    return this.certificatesService.deploy(tenantId, id, gatewayId, targetType, user, { installPaths, notBefore, verifyHost, verifyPort });
   }
 
   @Patch(':id/binding')

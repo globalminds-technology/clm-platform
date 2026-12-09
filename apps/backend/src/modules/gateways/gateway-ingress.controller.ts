@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus, NotFoundException, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -7,6 +7,7 @@ import { Public } from '../../shared/auth/public.decorator';
 import { GatewayHeartbeatDto } from './dto/gateway-heartbeat.dto';
 import { GatewayCommandAckDto } from './dto/gateway-command-ack.dto';
 import { GatewayCredentialGuard } from './gateway-credential.guard';
+import { LegacyIngressGuard } from './legacy-ingress.guard';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -38,6 +39,7 @@ export class GatewayIngressController {
   constructor(private readonly gatewaysService: GatewaysService) {}
 
   @Public()
+  @UseGuards(LegacyIngressGuard)
   @Post('enroll')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Satellite gateway enrollment handshake via bootstrap token' })
@@ -52,7 +54,7 @@ export class GatewayIngressController {
   }
 
   @Public()
-  @UseGuards(GatewayCredentialGuard)
+  @UseGuards(LegacyIngressGuard, GatewayCredentialGuard)
   @ApiBearerAuth()
   @ApiHeader({ name: 'X-Gateway-Id', required: true })
   @Post('heartbeat')
@@ -64,7 +66,7 @@ export class GatewayIngressController {
   }
 
   @Public()
-  @UseGuards(GatewayCredentialGuard)
+  @UseGuards(LegacyIngressGuard, GatewayCredentialGuard)
   @ApiBearerAuth()
   @ApiHeader({ name: 'X-Gateway-Id', required: true })
   @Post('command-ack')
@@ -95,6 +97,16 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @Get('hub-ca.pem')
+  @Header('Content-Type', 'application/x-pem-file')
+  @ApiOperation({ summary: 'CA certificate the substation uses to verify the hub (public data)' })
+  getHubCa(): string {
+    const pem = this.gatewaysService.hubCaPem();
+    if (!pem) throw new NotFoundException('Hub CA is not configured on this control plane (HUB_CA_CERT_FILE)');
+    return pem;
+  }
+
+  @Public()
   @Get('cloudformation.yaml')
   @Header('Content-Type', 'text/yaml')
   @Header('Content-Disposition', 'attachment; filename="clm-satellite-gateway.yaml"')
@@ -114,6 +126,7 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @UseGuards(LegacyIngressGuard)
   @Get('runner.js')
   @Header('Content-Type', 'application/javascript')
   @ApiOperation({ summary: 'Download standalone satellite gateway runner script' })

@@ -46,3 +46,4 @@ keys/
 # Satellite gateway saved credential (local dev)
 apps/gateway/.gateway-state.json
 apps/gateway/.gateway-id
+infra/docker/hub-pki/

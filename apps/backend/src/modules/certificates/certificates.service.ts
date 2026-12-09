@@ -1,5 +1,5 @@
 import { parseCertificatePem } from './certificate-pem';
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, Logger, forwardRef } from '@nestjs/common';
 import * as tls from 'tls';
 import * as dns from 'dns';
 import * as crypto from 'crypto';
@@ -26,10 +26,13 @@ import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { CaDriverService, CaPendingVerificationError } from './ca-driver.service';
 import { GatewaysService } from '../gateways/gateways.service';
+import { GatewayJobsService } from '../gateways/gateway-jobs.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
 
 @Injectable()
 export class CertificatesService {
+  private readonly logger = new Logger(CertificatesService.name);
+
   constructor(
     private readonly certificatesRepository: CertificatesRepository,
     private readonly auditLogsService: AuditLogsService,
@@ -39,6 +42,8 @@ export class CertificatesService {
     private readonly tenantsService: TenantsService,
     private readonly caDriverService: CaDriverService,
     private readonly gatewaysService: GatewaysService,
+    @Inject(forwardRef(() => GatewayJobsService))
+    private readonly gatewayJobsService: GatewayJobsService,
     private readonly caIntegrationsService: CaIntegrationsService,
   ) { }
 
@@ -287,7 +292,13 @@ export class CertificatesService {
 
     // 5. If certificate has an enrolled Gateway assigned AND a real PEM was issued, dispatch automated deployment
     const deployablePem = issuedCert?.certificatePem || updated.certificatePem;
-    if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
+    const toSubstation =
+      !!updated.gatewayId && (await this.gatewayJobsService.agentKind(tenantId, updated.gatewayId)) === 'SUBSTATION';
+    if (toSubstation) {
+      // Substations hold their own keys; a centrally generated key is never pushed to them.
+      // Renewal for substation-held keys runs as GENERATE_CSR -> issue -> INSTALL_CERT (Phase 3).
+      this.logger.warn(`Auto-deploy of renewed ${updated.domain} skipped: target is a substation (key must be generated on the host)`);
+    } else if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
       try {
         await this.gatewaysService.dispatchDeployCommand(tenantId, updated.gatewayId, {
           certificateId: updated.id,
@@ -409,6 +420,7 @@ export class CertificatesService {
     targetGatewayId?: string,
     targetType?: string,
     actor?: { id: string; email?: string },
+    options: { installPaths?: Record<string, string>; notBefore?: string; verifyHost?: string; verifyPort?: number } = {},
   ): Promise<{ success: boolean; commandId: string; message: string }> {
     const cert = await this.findById(tenantId, id);
     if (!cert.certificatePem) {
@@ -426,6 +438,31 @@ export class CertificatesService {
 
     const effectiveTargetType = (targetType || cert.deploymentTargetType || 'NGINX').toUpperCase();
 
+    // Go substation: signed INSTALL_CERT job; the key never leaves the substation.
+    if ((await this.gatewayJobsService.agentKind(tenantId, effectiveGatewayId)) === 'SUBSTATION') {
+      const job = await this.gatewayJobsService.deployCertificate(
+        tenantId,
+        cert.id,
+        effectiveGatewayId,
+        { profile: effectiveTargetType === 'GATEWAY' ? 'NGINX' : effectiveTargetType, ...options },
+        actor,
+      );
+      await this.auditLogsService.log(tenantId, {
+        actorType: AuditActorType.USER,
+        actorId: actor?.id || 'system',
+        actorEmail: actor?.email || undefined,
+        action: AuditAction.CERT_DEPLOYED,
+        resourceType: 'CERTIFICATE',
+        resourceId: cert.id,
+        metadata: { domain: cert.domain, gatewayId: effectiveGatewayId, jobId: job.id, notBefore: job.notBefore, expiresAt: job.expiresAt },
+      });
+      return {
+        success: true,
+        commandId: job.id,
+        message: `Install job scheduled for ${cert.domain}. The substation picks it up on its next poll (runs at or after ${job.notBefore}, no later than ${job.expiresAt}).`,
+      };
+    }
+
     const certBundle = cert.certificatePem;
 
     const isNginx = effectiveTargetType === 'NGINX';
@@ -439,15 +476,15 @@ export class CertificatesService {
       targetConfig: {
         sslDir: '/etc/ssl/certs',
         certPath: isNginx
-          ? `/ etc / ssl / certs / ${cert.domain}.crt`
+          ? `/etc/ssl/certs/${cert.domain}.crt`
           : isApache
-            ? `/ etc / ssl / certs / ${cert.domain}.crt`
-            : `C: \\inetpub\\ssl\\${cert.domain}.crt`,
+            ? `/etc/ssl/certs/${cert.domain}.crt`
+            : `C:\\inetpub\\ssl\\${cert.domain}.crt`,
         keyPath: isNginx
-          ? `/ etc / ssl / private / ${cert.domain}.key`
+          ? `/etc/ssl/private/${cert.domain}.key`
           : isApache
-            ? `/ etc / ssl / private / ${cert.domain}.key`
-            : `C: \\inetpub\\ssl\\${cert.domain}.key`,
+            ? `/etc/ssl/private/${cert.domain}.key`
+            : `C:\\inetpub\\ssl\\${cert.domain}.key`,
         testCommand: isNginx ? 'nginx -t' : isApache ? 'apachectl configtest' : null,
         reloadCommand: isNginx ? 'nginx -s reload' : isApache ? 'systemctl reload apache2' : 'iisreset /restart',
         enforcePreFlight: true,

@@ -5,6 +5,7 @@ import { TenantContextService } from '../../shared/tenancy/tenant-context.servic
 import { MailService } from '../../shared/mail/mail.service';
 import { JobsService } from '../../shared/jobs/jobs.service';
 import { CertificatesService } from '../certificates/certificates.service';
+import { GatewayJobsService } from '../gateways/gateway-jobs.service';
 
 export const QUEUE_LIFECYCLE_SCAN = 'lifecycle-scan';
 export const QUEUE_GATEWAY_WATCHDOG = 'gateway-watchdog';
@@ -66,6 +67,8 @@ export class LifecycleSchedulerService implements OnModuleInit {
     config: ConfigService,
     @Inject(forwardRef(() => CertificatesService))
     private readonly certificatesService: CertificatesService,
+    @Inject(forwardRef(() => GatewayJobsService))
+    private readonly gatewayJobs: GatewayJobsService,
   ) {
     this.scanCron = config.get<string>('LIFECYCLE_SCAN_CRON') || '*/5 * * * *';
   }
@@ -227,12 +230,16 @@ export class LifecycleSchedulerService implements OnModuleInit {
     });
   }
 
-  /** Marks ONLINE gateways without a recent heartbeat as OFFLINE (audited). Returns the count. */
+  /**
+   * Legacy agents: OFFLINE after 90 s without a heartbeat. Substations: health from
+   * their own poll interval (LATE / MISSED / OFFLINE). OFFLINE transitions are audited.
+   */
   async markSilentGatewaysOffline(): Promise<number> {
+    const substationsOffline = await this.gatewayJobs.evaluateSubstationHealth();
     const rows = await this.tenantContextService.withSystemContext(async client => {
       const res = await client.query(
         `UPDATE gateways SET status = 'OFFLINE', updated_at = NOW()
-          WHERE status = 'ONLINE'
+          WHERE status = 'ONLINE' AND agent_kind = 'LEGACY'
             AND (last_heartbeat_at IS NULL OR last_heartbeat_at < NOW() - make_interval(secs => $1))
           RETURNING id, tenant_id, name, hostname, last_heartbeat_at`,
         [GATEWAY_OFFLINE_AFTER_SECONDS],
@@ -253,9 +260,16 @@ export class LifecycleSchedulerService implements OnModuleInit {
           ],
         );
       }
-      return res.rows;
+      for (const gw of substationsOffline) {
+        await client.query(
+          `INSERT INTO audit_logs (tenant_id, actor_type, actor_id, actor_email, action, resource_type, resource_id, metadata, created_at)
+           VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'GATEWAY_OFFLINE', 'GATEWAY', $2, $3, NOW())`,
+          [gw.tenant_id, gw.id, JSON.stringify({ gatewayName: gw.name, reason: 'No poll for more than 4x the poll interval' })],
+        );
+      }
+      return [...res.rows, ...substationsOffline];
     });
-    for (const gw of rows) this.logger.warn(`Gateway ${gw.name} (${gw.hostname}) marked OFFLINE`);
+    for (const gw of rows) this.logger.warn(`Gateway ${gw.name} marked OFFLINE`);
     this.lastStats = { ...this.lastStats, offlineGateways: rows.length };
     return rows.length;
   }

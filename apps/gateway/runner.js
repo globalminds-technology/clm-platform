@@ -1,4 +1,10 @@
 /**
+ * DEVELOPMENT SIMULATOR ONLY. Not for production.
+ * The production agent is the Go substation (apps/gateway, cmd/substation), which
+ * talks to the Go hub over mTLS with signed jobs. This script speaks the legacy
+ * protocol, which the backend serves only when LEGACY_INGRESS is enabled
+ * (default: on outside production).
+ *
  * CLM Platform Satellite Gateway Daemon & Local Web UI
  * Connects outward to the Control Plane (mTLS / HTTP), emits periodic heartbeats,
  * polls for signed deployment commands, and serves the Local Gateway Web UI.
@@ -11,6 +17,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const child_process = require('child_process');
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('[runner.js] This is a development simulator. Install the Go substation for production.');
+  process.exit(1);
+}
 
 let CONTROL_PLANE_URL = process.env.CLM_CONTROL_PLANE_URL || 'http://localhost:4000/api/v1';
 // Gateway identity (ID + secret issued at enrollment), saved with mode 0600.

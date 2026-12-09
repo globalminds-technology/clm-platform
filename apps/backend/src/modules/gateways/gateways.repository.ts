@@ -129,7 +129,18 @@ export class GatewaysRepository {
     });
   }
 
-  async create(tenantId: string, data: { name: string; targetTypesSupported: DeployTargetType[]; labels?: Record<string, any> }): Promise<Gateway> {
+  async create(
+    tenantId: string,
+    data: {
+      name: string;
+      targetTypesSupported: DeployTargetType[];
+      labels?: Record<string, any>;
+      environment?: string;
+      locationType?: string;
+      region?: string;
+      siteLabel?: string;
+    },
+  ): Promise<Gateway> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
         const tenantCheck = await client.query(
           `SELECT t.status, t.tier, COALESCE(t.max_gateways, p.max_gateways, 2) AS effective_max_gateways
@@ -157,8 +168,9 @@ export class GatewaysRepository {
 
         const res = await client.query(
           `INSERT INTO gateways (
-          tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels,
+          environment, location_type, region, site_label
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12)
         RETURNING *;`,
           [
             tenantId,
@@ -169,6 +181,10 @@ export class GatewaysRepository {
             GatewayStatus.OFFLINE,
             data.targetTypesSupported,
             JSON.stringify(data.labels || {}),
+            data.environment ?? null,
+            data.locationType ?? null,
+            data.region ?? null,
+            data.siteLabel ?? null,
           ],
         );
         return this.mapRowToGateway(res.rows[0]);
@@ -437,6 +453,16 @@ export class GatewaysRepository {
       labels: typeof row.labels === 'string' ? JSON.parse(row.labels) : row.labels || {},
       managedCertsCount: row.managed_certs_count !== undefined ? parseInt(row.managed_certs_count, 10) : 0,
       lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at).toISOString() : null,
+      agentKind: row.agent_kind,
+      environment: row.environment,
+      locationType: row.location_type,
+      region: row.region ?? null,
+      siteLabel: row.site_label ?? null,
+      os: row.os ?? null,
+      pollIntervalSec: row.poll_interval_sec,
+      healthState: row.health_state,
+      lastPollAt: row.last_poll_at ? new Date(row.last_poll_at).toISOString() : null,
+      clientCertExpiresAt: row.client_cert_expires_at ? new Date(row.client_cert_expires_at).toISOString() : null,
       enrolledAt: row.enrolled_at ? new Date(row.enrolled_at).toISOString() : new Date().toISOString(),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
       updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),

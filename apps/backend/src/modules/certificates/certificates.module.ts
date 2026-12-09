@@ -18,7 +18,7 @@ import { CaIntegrationsModule } from '../ca-integrations/ca-integrations.module'
     CryptoModule,
     forwardRef(() => CloudAccountsModule),
     TenantsModule,
-    GatewaysModule,
+    forwardRef(() => GatewaysModule),
     CaIntegrationsModule,
   ],
   controllers: [CertificatesController],
