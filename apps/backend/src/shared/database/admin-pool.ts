@@ -8,11 +8,12 @@ type Get = (key: string) => string | undefined;
  *
  * Uses MIGRATION_DATABASE_URL, else DATABASE_URL, else POSTGRES_USER/POSTGRES_PASSWORD.
  */
-export function createAdminPool(get: Get = key => process.env[key]): Pool {
+export function createAdminPool(get: Get = key => process.env[key], opts: { max?: number } = {}): Pool {
+  const max = opts.max ?? 2;
   const url = get('MIGRATION_DATABASE_URL') || get('DATABASE_URL');
   if (url) {
     const local = url.includes('127.0.0.1') || url.includes('localhost');
-    return new Pool({ connectionString: url, max: 2, ...(local ? {} : { ssl: { rejectUnauthorized: false } }) });
+    return new Pool({ connectionString: url, max, ...(local ? {} : { ssl: { rejectUnauthorized: false } }) });
   }
   const user = get('POSTGRES_USER');
   const password = get('POSTGRES_PASSWORD');
@@ -25,7 +26,7 @@ export function createAdminPool(get: Get = key => process.env[key]): Pool {
     database: get('POSTGRES_DB') || 'clm_db',
     user,
     password,
-    max: 2,
+    max,
   });
 }
 

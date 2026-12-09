@@ -16,7 +16,7 @@ export class LifecycleSchedulerController {
   @Get('status')
   @ApiOperation({ summary: 'Get current health and statistics of the automated lifecycle watchdog engine' })
   @ApiResponse({ status: 200, description: 'Scheduler engine status and telemetry' })
-  getStatus(): SchedulerExecutionStats {
+  getStatus(): Promise<SchedulerExecutionStats> {
     return this.schedulerService.getStatus();
   }
 
@@ -25,10 +25,14 @@ export class LifecycleSchedulerController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD)
-  @ApiOperation({ summary: 'Trigger an immediate background evaluation across all tenants (Auto-Renewals & Watchdog)' })
-  @ApiResponse({ status: 200, description: 'Evaluation executed and stats returned' })
-  async evaluateNow(): Promise<SchedulerExecutionStats> {
-    return this.schedulerService.evaluateLifecycle();
+  @ApiOperation({ summary: 'Scan now and queue due renewals/alerts (own tenant; platform admins: all tenants)' })
+  @ApiResponse({ status: 200, description: 'Scan executed; renewals and alerts queued as background jobs' })
+  async evaluateNow(
+    @CurrentTenant() tenantId: string,
+    @CurrentUser('role') role: string,
+  ): Promise<SchedulerExecutionStats> {
+    // Tenant users may only trigger work for their own tenant.
+    return this.schedulerService.evaluateLifecycle(role === Role.SUPER_ADMIN ? undefined : tenantId);
   }
 
   @Post('send-test-alert')

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './shared/health/health.module';
 import { DatabaseModule } from './shared/database/database.module';
+import { JobsModule } from './shared/jobs/jobs.module';
 import { TenancyModule } from './shared/tenancy/tenancy.module';
 import { CryptoModule } from './shared/crypto/crypto.module';
 import { MailModule } from './shared/mail/mail.module';
@@ -29,6 +30,7 @@ import { DomainsModule } from './modules/domains/domains.module';
       validate: validateSecrets,
     }),
     DatabaseModule,
+    JobsModule,
     TenancyModule,
     CryptoModule,
     MailModule,
