@@ -9,7 +9,10 @@
     "start": "node dist/main.js",
     "lint": "eslint \"src/**/*.ts\"",
     "check:rls": "node --env-file=.env scripts/check-rls.js",
-    "rotate:encryption-key": "node --env-file=.env scripts/rotate-encryption-key.js"
+    "rotate:encryption-key": "node --env-file=.env scripts/rotate-encryption-key.js",
+    "db:migrate": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/migrate.ts",
+    "db:seed:dev": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/seed-dev.ts",
+    "admin:create": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/create-super-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-acm": "^3.1166.0",

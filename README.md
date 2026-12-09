@@ -73,7 +73,7 @@ pnpm dev
 > ```bash
 > pnpm docker:reset
 > ```
-> This wipes the stale volume and automatically executes `infra/docker/init-db/01-init-rls.sql` to configure the unprivileged `clm_app` role with Row-Level Security (RLS).
+> This wipes the stale volume and creates the unprivileged `clm_app` role (`infra/docker/init-db/01-create-app-role.sh`). The backend applies schema migrations (`apps/backend/migrations`, including Row-Level Security) on startup; load demo data with `pnpm db:seed:dev`.
 
 ---
 

@@ -61,7 +61,11 @@ This guide outlines the end-to-end architecture to deploy the enterprise Certifi
 1. Provision a PostgreSQL 16 instance on **Neon.tech** or **Render**.
 2. Run database migration script:
    ```bash
-   psql -h <POSTGRES_HOST> -U postgres -d <DB_NAME> -f infra/docker/init-db/01-init-rls.sql
+   # 1. Create the unprivileged app role once (see infra/docker/init-db/01-create-app-role.sh)
+   # 2. Apply schema migrations with the schema-owner connection:
+   MIGRATION_DATABASE_URL=postgresql://... node apps/backend/dist/cli/migrate.js
+   # 3. Create the first platform super admin (prints a one-time password):
+   node apps/backend/dist/cli/create-super-admin.js --email you@company.com
    ```
 3. Copy the secure connection string (`postgresql://postgres:...@host:5432/db`).
 
