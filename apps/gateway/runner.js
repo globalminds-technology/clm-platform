@@ -13,28 +13,34 @@ const crypto = require('crypto');
 const child_process = require('child_process');
 
 let CONTROL_PLANE_URL = process.env.CLM_CONTROL_PLANE_URL || 'http://localhost:4000/api/v1';
-const GATEWAY_ID_FILES = ['/etc/clm/gateway.id', path.join(__dirname, '.gateway-id')];
-function loadSavedGatewayId() {
-  for (const file of GATEWAY_ID_FILES) {
+// Gateway identity (ID + secret issued at enrollment), saved with mode 0600.
+const GATEWAY_STATE_FILES = process.env.CLM_STATE_FILE
+  ? [process.env.CLM_STATE_FILE]
+  : ['/etc/clm/gateway-state.json', path.join(__dirname, '.gateway-state.json')];
+function loadSavedState() {
+  for (const file of GATEWAY_STATE_FILES) {
     try {
       if (fs.existsSync(file)) {
-        const val = fs.readFileSync(file, 'utf8').trim();
-        if (val) return val;
+        const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (st && st.gatewayId && st.gatewaySecret) return st;
       }
     } catch { }
   }
-  return '';
+  return null;
 }
-function saveGatewayId(id) {
-  for (const file of GATEWAY_ID_FILES) {
+function saveState(gatewayId, gatewaySecret) {
+  for (const file of GATEWAY_STATE_FILES) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, id + '\n', { mode: 0o600 });
-      return;
+      fs.writeFileSync(file, JSON.stringify({ gatewayId, gatewaySecret }) + String.fromCharCode(10), { mode: 0o600 });
+      return true;
     } catch { }
   }
+  return false;
 }
-let GATEWAY_ID = process.env.CLM_GATEWAY_ID || loadSavedGatewayId() || '89c3aa16-2ca8-49f7-8090-7cc054c2b17b';
+const savedState = loadSavedState();
+let GATEWAY_ID = process.env.CLM_GATEWAY_ID || savedState?.gatewayId || '';
+let GATEWAY_SECRET = process.env.CLM_GATEWAY_SECRET || savedState?.gatewaySecret || '';
 const ENROLLMENT_TOKEN = process.env.CLM_ENROLLMENT_TOKEN || '';
 const WEB_PORT = parseInt(process.env.CLM_GATEWAY_WEB_PORT || '8080', 10);
 let VERSION = '1.1.0';
@@ -478,21 +484,31 @@ async function executeSafeDeployment(cmd) {
   }
 }
 
-function postJson(path, payload) {
+function postJson(path, payload, { authenticated = true } = {}) {
   return new Promise((resolve, reject) => {
     try {
       const url = new URL(`${CONTROL_PLANE_URL}${path}`);
       const data = JSON.stringify(payload);
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(data),
+      };
+      if (authenticated) {
+        if (!GATEWAY_ID || !GATEWAY_SECRET) {
+          reject(new Error('Gateway credentials not set; enroll first'));
+          return;
+        }
+        headers['X-Gateway-Id'] = GATEWAY_ID;
+        headers['Authorization'] = `Bearer ${GATEWAY_SECRET}`;
+      }
 
       const options = {
         hostname: url.hostname,
         port: url.port || (url.protocol === 'https:' ? 443 : 80),
         path: url.pathname + (url.search || ''),
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(data),
-        },
+        headers,
       };
 
       const client = url.protocol === 'https:' ? require('https') : http;
@@ -521,29 +537,35 @@ function postJson(path, payload) {
   });
 }
 
-// 1. Auto-Enrollment Handshake (if token provided and not already persisted)
+// 1. Auto-Enrollment Handshake (if token provided and no saved credential)
 async function bootstrapEnrollment() {
-  if (process.env.CLM_GATEWAY_ID || loadSavedGatewayId()) {
-    console.log(`[Enrollment] Using persisted Gateway ID: ${GATEWAY_ID}`);
+  if (GATEWAY_ID && GATEWAY_SECRET) {
+    console.log(`[Enrollment] Using saved gateway credential for ${GATEWAY_ID}`);
     return;
   }
-  if (ENROLLMENT_TOKEN) {
-    console.log(`[Enrollment] Performing bootstrap handshake using token: ${ENROLLMENT_TOKEN.slice(0, 10)}...`);
-    try {
-      const resp = await postJson('/ingress/gateway/enroll', {
-        token: ENROLLMENT_TOKEN,
-        hostname: HOSTNAME,
-        ipAddress: IP_ADDRESS,
-        version: VERSION,
-      });
-      if (resp && resp.gatewayId) {
-        GATEWAY_ID = resp.gatewayId;
-        saveGatewayId(GATEWAY_ID);
-        console.log(`[Enrollment] Handshake complete! Assigned Gateway ID: ${GATEWAY_ID}`);
-      }
-    } catch (err) {
-      console.warn(`[Enrollment] Handshake note: ${err.message}. Proceeding with gateway ID: ${GATEWAY_ID}`);
+  if (!ENROLLMENT_TOKEN) {
+    console.error('[Enrollment] No saved credential and no CLM_ENROLLMENT_TOKEN. Cannot connect to the control plane.');
+    return;
+  }
+  console.log('[Enrollment] Performing bootstrap handshake with enrollment token...');
+  try {
+    const resp = await postJson('/ingress/gateway/enroll', {
+      token: ENROLLMENT_TOKEN,
+      hostname: HOSTNAME,
+      ipAddress: IP_ADDRESS,
+      version: VERSION,
+    }, { authenticated: false });
+    if (!resp || !resp.gatewayId || !resp.gatewaySecret) {
+      throw new Error('control plane did not return a gateway credential');
     }
+    GATEWAY_ID = resp.gatewayId;
+    GATEWAY_SECRET = resp.gatewaySecret;
+    if (!saveState(GATEWAY_ID, GATEWAY_SECRET)) {
+      console.warn('[Enrollment] Could not save credential to disk; it will be lost on restart.');
+    }
+    console.log(`[Enrollment] Handshake complete! Assigned Gateway ID: ${GATEWAY_ID}`);
+  } catch (err) {
+    console.error(`[Enrollment] Handshake failed: ${err.message}`);
   }
 }
 

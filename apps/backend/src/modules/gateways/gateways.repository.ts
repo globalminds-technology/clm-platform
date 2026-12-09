@@ -221,15 +221,27 @@ export class GatewaysRepository {
     });
   }
 
-  async activateGateway(gatewayId: string, hostname: string, ipAddress: string, version: string): Promise<void> {
+  async activateGateway(gatewayId: string, hostname: string, ipAddress: string, version: string, credentialHash: string): Promise<void> {
     await this.tenantContextService.withSystemContext(async client => {
       await client.query(
         `UPDATE gateways
          SET hostname = $1, ip_address = $2, version = $3, status = $4,
+             credential_hash = $5, credential_issued_at = NOW(),
              last_heartbeat_at = NOW(), updated_at = NOW()
-         WHERE id = $5;`,
-        [hostname, ipAddress, version, GatewayStatus.ONLINE, gatewayId],
+         WHERE id = $6;`,
+        [hostname, ipAddress, version, GatewayStatus.ONLINE, credentialHash, gatewayId],
       );
+    });
+  }
+
+  async findCredential(gatewayId: string): Promise<{ tenantId: string; credentialHash: string | null } | null> {
+    return this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
+        'SELECT tenant_id, credential_hash FROM gateways WHERE id = $1;',
+        [gatewayId],
+      );
+      if (res.rows.length === 0) return null;
+      return { tenantId: res.rows[0].tenant_id, credentialHash: res.rows[0].credential_hash };
     });
   }
 
@@ -324,14 +336,15 @@ export class GatewaysRepository {
     });
   }
 
-  async updateCommandStatus(commandId: string, status: 'COMPLETED' | 'FAILED', errorMessage?: string): Promise<void> {
-    await this.tenantContextService.withSystemContext(async client => {
-      await client.query(
+  async updateCommandStatus(gatewayId: string, commandId: string, status: 'COMPLETED' | 'FAILED', errorMessage?: string): Promise<boolean> {
+    return this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
         `UPDATE gateway_commands
          SET status = $1, error_message = $2, completed_at = NOW()
-         WHERE id = $3; `,
-        [status, errorMessage || null, commandId],
+         WHERE id = $3 AND gateway_id = $4; `,
+        [status, errorMessage || null, commandId, gatewayId],
       );
+      return (res.rowCount ?? 0) > 0;
     });
   }
 

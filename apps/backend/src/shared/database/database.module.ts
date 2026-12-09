@@ -404,6 +404,10 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
             UNIQUE (tenant_id, domain)
           );
           CREATE INDEX IF NOT EXISTS idx_verified_domains_tenant ON verified_domains (tenant_id, status);
+
+          -- Per-gateway ingress credential (sha256 of the secret issued at enrollment)
+          ALTER TABLE gateways ADD COLUMN IF NOT EXISTS credential_hash VARCHAR(128);
+          ALTER TABLE gateways ADD COLUMN IF NOT EXISTS credential_issued_at TIMESTAMPTZ;
         `);
 
         const plansCountRes = await client.query('SELECT COUNT(*)::int AS cnt FROM plans;');

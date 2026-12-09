@@ -173,7 +173,7 @@ export class GatewaysService {
     hostname: string,
     ipAddress: string,
     version = '1.0.0',
-  ): Promise<{ gatewayId: string; tenantId: string; status: GatewayStatus }> {
+  ): Promise<{ gatewayId: string; tenantId: string; status: GatewayStatus; gatewaySecret: string }> {
     const stripped = tokenString.replace(/^clm_enroll_/, '');
     const decoded = Buffer.from(stripped, 'base64url').toString('utf8');
     const [tenantId, gatewayId, rawToken] = decoded.split(':');
@@ -189,14 +189,41 @@ export class GatewaysService {
       throw new UnauthorizedException('Token is either expired or already consumed');
     }
 
-    await this.gatewaysRepository.activateGateway(tokenRecord.gatewayId, hostname, ipAddress, version);
+    // Per-gateway credential: returned once, only its hash is stored.
+    const gatewaySecret = `gws_${crypto.randomBytes(32).toString('base64url')}`;
+    const credentialHash = this.hashGatewaySecret(gatewaySecret);
+
+    await this.gatewaysRepository.activateGateway(tokenRecord.gatewayId, hostname, ipAddress, version, credentialHash);
     this.logger.log(`Gateway activated: ${tokenRecord.gatewayId} (${hostname}) for tenant ${tokenRecord.tenantId}`);
 
     return {
       gatewayId: tokenRecord.gatewayId,
       tenantId: tokenRecord.tenantId,
       status: GatewayStatus.ONLINE,
+      gatewaySecret,
     };
+  }
+
+  private hashGatewaySecret(secret: string): string {
+    return crypto.createHash('sha256').update(secret, 'utf8').digest('hex');
+  }
+
+  /**
+   * Verifies a gateway's ingress credential. Used by GatewayCredentialGuard.
+   * Gateways enrolled before credentials existed have no hash and must re-enroll.
+   */
+  async authenticateGateway(gatewayId: string, secret: string): Promise<{ id: string; tenantId: string }> {
+    const record = await this.gatewaysRepository.findCredential(gatewayId);
+    if (!record || !record.credentialHash) {
+      throw new UnauthorizedException('Gateway is not enrolled with a credential; re-enroll this gateway');
+    }
+    const expected = Buffer.from(record.credentialHash, 'hex');
+    const actual = Buffer.from(this.hashGatewaySecret(secret), 'hex');
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+      this.logger.warn(`Rejected ingress call for gateway ${gatewayId}: invalid credential`);
+      throw new UnauthorizedException('Invalid gateway credential');
+    }
+    return { id: gatewayId, tenantId: record.tenantId };
   }
 
   async processHeartbeat(dto: GatewayHeartbeatDto): Promise<{ acknowledged: boolean; commands: GatewayCommand[] }> {
@@ -226,7 +253,10 @@ export class GatewaysService {
   }
 
   async acknowledgeCommand(dto: GatewayCommandAckDto): Promise<{ success: boolean }> {
-    await this.gatewaysRepository.updateCommandStatus(dto.commandId, dto.status, dto.errorMessage);
+    const updated = await this.gatewaysRepository.updateCommandStatus(dto.gatewayId, dto.commandId, dto.status, dto.errorMessage);
+    if (!updated) {
+      throw new NotFoundException(`Command ${dto.commandId} not found for this gateway`);
+    }
     if (dto.status === 'COMPLETED' && Array.isArray((dto as any).result?.discovered) && (dto as any).result.discovered.length > 0) {
       try {
         const gw = await this.gatewaysRepository.findByIdGlobal(dto.gatewayId);

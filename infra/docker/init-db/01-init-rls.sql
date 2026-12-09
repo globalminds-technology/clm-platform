@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS gateways (
     status VARCHAR(50) NOT NULL DEFAULT 'OFFLINE',
     target_types_supported TEXT [] NOT NULL DEFAULT ARRAY[]::TEXT [],
     labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+    credential_hash VARCHAR(128),
+    credential_issued_at TIMESTAMPTZ,
     last_heartbeat_at TIMESTAMPTZ,
     enrolled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

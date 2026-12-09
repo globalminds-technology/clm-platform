@@ -12,6 +12,8 @@ import (
 type IngressClient struct {
 	baseURL    string
 	httpClient *http.Client
+	gatewayID  string
+	secret     string
 }
 
 type EnrollRequest struct {
@@ -22,9 +24,10 @@ type EnrollRequest struct {
 }
 
 type EnrollResponse struct {
-	GatewayID string `json:"gatewayId"`
-	TenantID  string `json:"tenantId"`
-	Status    string `json:"status"`
+	GatewayID     string `json:"gatewayId"`
+	TenantID      string `json:"tenantId"`
+	Status        string `json:"status"`
+	GatewaySecret string `json:"gatewaySecret"`
 }
 
 type HeartbeatRequest struct {
@@ -62,6 +65,27 @@ func NewIngressClient(baseURL string) *IngressClient {
 			Timeout: 15 * time.Second,
 		},
 	}
+}
+
+// SetCredentials sets the gateway identity used to authenticate heartbeat and ack calls.
+func (c *IngressClient) SetCredentials(gatewayID, secret string) {
+	c.gatewayID = gatewayID
+	c.secret = secret
+}
+
+// postAuthenticated sends a JSON POST with the gateway credential headers.
+func (c *IngressClient) postAuthenticated(path string, data []byte) (*http.Response, error) {
+	if c.gatewayID == "" || c.secret == "" {
+		return nil, fmt.Errorf("gateway credentials not set; enroll first")
+	}
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s%s", c.baseURL, path), bytes.NewBuffer(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Gateway-Id", c.gatewayID)
+	req.Header.Set("Authorization", "Bearer "+c.secret)
+	return c.httpClient.Do(req)
 }
 
 func (c *IngressClient) Enroll(token, hostname, ip, version string) (*EnrollResponse, error) {
@@ -113,7 +137,7 @@ func (c *IngressClient) SendHeartbeat(gatewayID, ip, version string, activeCerts
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Post(fmt.Sprintf("%s/ingress/gateway/heartbeat", c.baseURL), "application/json", bytes.NewBuffer(data))
+	resp, err := c.postAuthenticated("/ingress/gateway/heartbeat", data)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +169,7 @@ func (c *IngressClient) AcknowledgeCommand(commandID, gatewayID, status string, 
 		return err
 	}
 
-	resp, err := c.httpClient.Post(fmt.Sprintf("%s/ingress/gateway/command-ack", c.baseURL), "application/json", bytes.NewBuffer(data))
+	resp, err := c.postAuthenticated("/ingress/gateway/command-ack", data)
 	if err != nil {
 		return err
 	}

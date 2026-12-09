@@ -19,7 +19,7 @@
 | Purchase → approval → apply flow (16 steps, swimlanes) | Done |
 | Meeting notes + manual notes consolidated, questions answered | Done |
 | Market comparison vs Keyfactor, Venafi/Palo Alto, DigiCert, Sectigo, AppViewX | Done (desk research; trials pending) |
-| Decisions taken | Hub/substation model, pull-only over mTLS, Edge Console removed, Keycloak SSO, products enabled per substation, Monitoring as a later product, **ACME support added**, **renewals auto-approve by default (humans approve new certificates and exceptions)**, job hold rules (below) |
+| Decisions taken | Hub/substation model, pull-only over mTLS, Edge Console removed, Keycloak SSO, products enabled per substation, Monitoring as a later product, **ACME support added**, **main gateway and substation written in Go (main gateway as a separate service)**, **renewals auto-approve by default (humans approve new certificates and exceptions)**, job hold rules (below) |
 
 **Job hold rules (agreed):**
 1. A job can only wait as long as its certificate is still valid. It must run before the certificate expires, with a safety margin.
@@ -75,6 +75,11 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 
 ### Phase 2: Main Gateway & Substations (weeks 3–5)
 **Goal:** the new pull-only model working end to end on Linux.
+
+**Technology (decided 2026-12-09):** both the main gateway and the substation are **Go**.
+- **Main gateway:** a separate Go service. It terminates mTLS from substations, signs jobs, hands out queued jobs and receives results. NestJS stays the brain (approvals, policy, CAs, billing, portals) and writes jobs to the shared PostgreSQL job table. The `/ingress/gateway/*` endpoints move out of NestJS.
+- **Substation:** a single Go binary for Linux, with Windows in Phase 7. It replaces `runner.js`. Port its real features: file-path deploy with backup and rollback, network scan, HTTP-01, self-upgrade. Drop the local web UI.
+- Estimate impact: likely +2 weeks on this phase; later phases shift accordingly.
 
 **Scope:**
 - One main gateway per tenant.

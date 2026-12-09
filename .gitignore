@@ -42,3 +42,7 @@ keys/
 *.crt
 
 .neon
+
+# Satellite gateway saved credential (local dev)
+apps/gateway/.gateway-state.json
+apps/gateway/.gateway-id

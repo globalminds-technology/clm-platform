@@ -22,21 +22,28 @@ func main() {
 	tlsScanner := scanner.NewTLSScanner()
 	acmDeployer := deployer.NewACMDeployer()
 
-	// 1. Check if enrollment is required
-	if cfg.GatewayID == "" && cfg.EnrollmentToken != "" {
-		log.Printf("Enrolling gateway daemon with token: %s", cfg.EnrollmentToken)
+	// 1. Enroll if we have no saved credential yet
+	if (cfg.GatewayID == "" || cfg.GatewaySecret == "") && cfg.EnrollmentToken != "" {
+		log.Println("Enrolling gateway daemon with bootstrap token...")
 		resp, err := ingressClient.Enroll(cfg.EnrollmentToken, cfg.Hostname, "10.0.1.15", cfg.Version)
 		if err != nil {
 			log.Fatalf("Fatal: Enrollment failed: %v", err)
 		}
+		if resp.GatewaySecret == "" {
+			log.Fatalf("Fatal: control plane did not issue a gateway credential")
+		}
 		cfg.GatewayID = resp.GatewayID
+		cfg.GatewaySecret = resp.GatewaySecret
+		if err := cfg.SaveCredentials(); err != nil {
+			log.Fatalf("Fatal: could not save gateway credential to %s: %v", cfg.StateFile, err)
+		}
 		log.Printf("Gateway successfully enrolled with ID: %s for Tenant: %s", resp.GatewayID, resp.TenantID)
 	}
 
-	if cfg.GatewayID == "" {
-		cfg.GatewayID = "20000000-0000-0000-0000-000000000001"
-		log.Printf("Using existing gateway ID: %s", cfg.GatewayID)
+	if cfg.GatewayID == "" || cfg.GatewaySecret == "" {
+		log.Fatalf("Fatal: no gateway credential. Set CLM_ENROLLMENT_TOKEN to enroll, or CLM_GATEWAY_ID and CLM_GATEWAY_SECRET.")
 	}
+	ingressClient.SetCredentials(cfg.GatewayID, cfg.GatewaySecret)
 
 	ticker := time.NewTicker(cfg.HeartbeatInterval)
 	defer ticker.Stop()
@@ -110,11 +117,6 @@ func sendHeartbeat(c *client.IngressClient, s *scanner.TLSScanner, d *deployer.A
 					"resourceArn": res.ResourceARN,
 					"message":     res.Message,
 					"deployedAt":  res.DeployedAt.Format(time.RFC3339),
-				}, "")
-			}
-				c.AcknowledgeCommand(cmd.ID, cfg.GatewayID, "COMPLETED", map[string]interface{}{
-					"status":      res.Status,
-					"resourceArn": res.ResourceARN,
 				}, "")
 			}
 		}
