@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2240 1070" width="2240" height="1070" font-family="Segoe UI, Inter, Arial, sans-serif">
+<defs>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+  <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+  <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+  <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker>
+</defs>
+<rect width="2240" height="1070" fill="#f8fafc"/>
+<text x="20" y="42" font-size="26" font-weight="700" fill="#0f172a">CertFlow CLM — Certificate Purchase &amp; Apply Flow</text>
+<text x="20" y="68" font-size="14" fill="#475569">Who does each step, from request to deployment. Solid = main path · dashed = optional / manual path · red = rejection or failure · green = renewal loop</text>
+<text x="2220" y="42" font-size="13" fill="#64748b" text-anchor="end">Updated 2026-12-08</text>
+<rect x="190" y="110" width="2030" height="130" rx="8" fill="#f5f3ff"/>
+<rect x="20" y="110" width="162" height="130" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+<rect x="20" y="110" width="6" height="130" rx="3" fill="#7c3aed"/>
+<text x="38" y="163" font-size="15" font-weight="700" fill="#0f172a">Requester</text>
+<text x="38" y="182" font-size="11.5" fill="#475569">Cert Creator /</text>
+<text x="38" y="198" font-size="11.5" fill="#475569">Cert Manager</text>
+<rect x="190" y="250" width="2030" height="150" rx="8" fill="#eff6ff"/>
+<rect x="20" y="250" width="162" height="150" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<rect x="20" y="250" width="6" height="150" rx="3" fill="#1d4ed8"/>
+<text x="38" y="313" font-size="15" font-weight="700" fill="#0f172a">CLM Hub</text>
+<text x="38" y="332" font-size="11.5" fill="#475569">(main station)</text>
+<text x="38" y="348" font-size="11.5" fill="#475569">Tenant Portal + API</text>
+<rect x="190" y="410" width="2030" height="110" rx="8" fill="#fefce8"/>
+<rect x="20" y="410" width="162" height="110" rx="8" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5"/>
+<rect x="20" y="410" width="6" height="110" rx="3" fill="#ca8a04"/>
+<text x="38" y="453" font-size="15" font-weight="700" fill="#0f172a">Approvers</text>
+<text x="38" y="472" font-size="11.5" fill="#475569">Product / domain</text>
+<text x="38" y="488" font-size="11.5" fill="#475569">owners (1 or many)</text>
+<rect x="190" y="530" width="2030" height="130" rx="8" fill="#ecfeff"/>
+<rect x="20" y="530" width="162" height="130" rx="8" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+<rect x="20" y="530" width="6" height="130" rx="3" fill="#0891b2"/>
+<text x="38" y="583" font-size="15" font-weight="700" fill="#0f172a">CA · Cloud · DNS</text>
+<text x="38" y="602" font-size="11.5" fill="#475569">ACM · GCP · Azure · OCI</text>
+<text x="38" y="618" font-size="11.5" fill="#475569">DigiCert · GoDaddy · …</text>
+<rect x="190" y="670" width="2030" height="130" rx="8" fill="#f0fdf4"/>
+<rect x="20" y="670" width="162" height="130" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<rect x="20" y="670" width="6" height="130" rx="3" fill="#16a34a"/>
+<text x="38" y="723" font-size="15" font-weight="700" fill="#0f172a">Substations</text>
+<text x="38" y="742" font-size="11.5" fill="#475569">DC · DR · cloud</text>
+<text x="38" y="758" font-size="11.5" fill="#475569">(outbound only, mTLS)</text>
+<rect x="206" y="140" width="124" height="70" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="214" y="158" font-size="12" font-weight="700" fill="#0f172a">① Start</text>
+<text x="214" y="175" font-size="11" fill="#334155">New purchase</text>
+<text x="214" y="189" font-size="11" fill="#334155">Renewal</text>
+<text x="214" y="203" font-size="11" fill="#334155">Manual import</text>
+<rect x="351" y="140" width="124" height="70" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="359" y="158" font-size="12" font-weight="700" fill="#0f172a">② Request form</text>
+<text x="359" y="175" font-size="11" fill="#334155">Type · CA · DNS</text>
+<text x="359" y="189" font-size="11" fill="#334155">Placements DC + DR</text>
+<text x="359" y="203" font-size="11" fill="#334155">Mode · product</text>
+<rect x="496" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="504" y="308" font-size="12" font-weight="700" fill="#0f172a">③ Policy check</text>
+<text x="504" y="325" font-size="11" fill="#334155">Validity · key algo</text>
+<text x="504" y="339" font-size="11" fill="#334155">Wildcard / SAN</text>
+<text x="504" y="353" font-size="11" fill="#334155">CAA record check</text>
+<rect x="641" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="649" y="308" font-size="12" font-weight="700" fill="#0f172a">④ Owner lookup</text>
+<text x="649" y="325" font-size="11" fill="#334155">Domain → product</text>
+<text x="649" y="339" font-size="11" fill="#334155">Unknown name →</text>
+<text x="649" y="353" font-size="11" fill="#334155">auto-create entry</text>
+<rect x="786" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="794" y="308" font-size="12" font-weight="700" fill="#0f172a">⑤ Cost &amp; budget</text>
+<text x="794" y="325" font-size="11" fill="#334155">Price estimate</text>
+<text x="794" y="339" font-size="11" fill="#334155">Product budget</text>
+<text x="794" y="353" font-size="11" fill="#334155">remaining</text>
+<rect x="931" y="430" width="124" height="70" rx="8" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5"/>
+<text x="939" y="448" font-size="12" font-weight="700" fill="#0f172a">⑥ Approve</text>
+<text x="939" y="465" font-size="11" fill="#334155">Product owner(s)</text>
+<text x="939" y="479" font-size="11" fill="#334155">1 or many approvers</text>
+<text x="939" y="493" font-size="11" fill="#334155">Not own request</text>
+<rect x="931" y="140" width="124" height="70" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="939" y="158" font-size="12" font-weight="700" fill="#991b1b">✕ Rejected</text>
+<text x="939" y="175" font-size="11" fill="#334155">Requester notified</text>
+<text x="939" y="189" font-size="11" fill="#334155">Request closed</text>
+<rect x="1076" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1084" y="308" font-size="12" font-weight="700" fill="#0f172a">⑦ Funds check</text>
+<text x="1084" y="325" font-size="11" fill="#334155">Reseller wallet or</text>
+<text x="1084" y="339" font-size="11" fill="#334155">cloud billing</text>
+<text x="1084" y="353" font-size="11" fill="#334155">Low → alert admin</text>
+<path d="M1283,285 L1347,325 L1283,365 L1219,325 z" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1283" y="322" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Cloud-native</text>
+<text x="1283" y="338" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">issuer?</text>
+<rect x="1221" y="700" width="124" height="70" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<text x="1229" y="718" font-size="12" font-weight="700" fill="#0f172a">⑧ Key + CSR</text>
+<text x="1229" y="735" font-size="11" fill="#334155">Made on substation</text>
+<text x="1229" y="749" font-size="11" fill="#334155">Private key never</text>
+<text x="1229" y="763" font-size="11" fill="#334155">leaves the site</text>
+<rect x="1366" y="560" width="124" height="70" rx="8" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="1374" y="578" font-size="12" font-weight="700" fill="#0f172a">⑨ Place order</text>
+<text x="1374" y="595" font-size="11" fill="#334155">Cloud: ACM · CM ·</text>
+<text x="1374" y="609" font-size="11" fill="#334155">Key Vault · OCI</text>
+<text x="1374" y="623" font-size="11" fill="#334155">CA: send the CSR</text>
+<rect x="1511" y="560" width="124" height="70" rx="8" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="1519" y="578" font-size="12" font-weight="700" fill="#0f172a">⑩ DNS CNAME</text>
+<text x="1519" y="595" font-size="11" fill="#334155">Auto: Route 53,</text>
+<text x="1519" y="609" font-size="11" fill="#334155">GoDaddy, Cloudflare</text>
+<text x="1519" y="623" font-size="11" fill="#334155">Else shown to user</text>
+<rect x="1511" y="140" width="124" height="70" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1519" y="158" font-size="12" font-weight="700" fill="#0f172a">Add CNAME</text>
+<text x="1519" y="175" font-size="11" fill="#334155">in 3rd-party DNS</text>
+<text x="1519" y="189" font-size="11" fill="#334155">(manual DNS only)</text>
+<rect x="1656" y="560" width="124" height="70" rx="8" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="1664" y="578" font-size="12" font-weight="700" fill="#0f172a">⑪ Issued</text>
+<text x="1664" y="595" font-size="11" fill="#334155">CA checks DNS</text>
+<text x="1664" y="609" font-size="11" fill="#334155">Ready in 5–10 min</text>
+<text x="1664" y="623" font-size="11" fill="#334155">Issuer recorded</text>
+<rect x="1801" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1809" y="308" font-size="12" font-weight="700" fill="#0f172a">⑫ Store</text>
+<text x="1809" y="325" font-size="11" fill="#334155">Cloud: “Activated”</text>
+<text x="1809" y="339" font-size="11" fill="#334155">Other: public cert</text>
+<text x="1809" y="353" font-size="11" fill="#334155">Key stays on site</text>
+<rect x="1946" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="1954" y="308" font-size="12" font-weight="700" fill="#0f172a">⑬ Apply mode</text>
+<text x="1954" y="325" font-size="11" fill="#334155">Auto → job now</text>
+<text x="1954" y="339" font-size="11" fill="#334155">Scheduled → at time</text>
+<text x="1954" y="353" font-size="11" fill="#334155">Manual → Apply btn</text>
+<rect x="1946" y="140" width="124" height="70" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1954" y="158" font-size="12" font-weight="700" fill="#0f172a">Apply button</text>
+<text x="1954" y="175" font-size="11" fill="#334155">Manual mode: Cert</text>
+<text x="1954" y="189" font-size="11" fill="#334155">Manager clicks</text>
+<rect x="1946" y="700" width="124" height="70" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<text x="1954" y="718" font-size="12" font-weight="700" fill="#0f172a">⑭ Poll &amp; pull</text>
+<text x="1954" y="735" font-size="11" fill="#334155">Every 5–10 min</text>
+<text x="1954" y="749" font-size="11" fill="#334155">mTLS · signed job</text>
+<text x="1954" y="763" font-size="11" fill="#334155">path · cmd · time</text>
+<rect x="2091" y="700" width="124" height="70" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<text x="2099" y="718" font-size="12" font-weight="700" fill="#0f172a">⑮ Execute</text>
+<text x="2099" y="735" font-size="11" fill="#334155">At scheduled time</text>
+<text x="2099" y="749" font-size="11" fill="#334155">Backup → install →</text>
+<text x="2099" y="763" font-size="11" fill="#334155">reload → verify</text>
+<rect x="2091" y="290" width="124" height="70" rx="8" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<text x="2099" y="308" font-size="12" font-weight="700" fill="#0f172a">⑯ Result</text>
+<text x="2099" y="325" font-size="11" fill="#334155">Deployed / Failed</text>
+<text x="2099" y="339" font-size="11" fill="#334155">Rollback if failed</text>
+<text x="2099" y="353" font-size="11" fill="#334155">Alerts · audit log</text>
+<path d="M330,175 H349" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M413,210 V325 H494" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M558,290 V175 H477" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#r)"/>
+<text x="566" y="240" font-size="11" font-weight="600" fill="#dc2626" text-anchor="start">fails → fix</text>
+<path d="M620,325 H639" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M765,325 H784" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M848,360 V465 H929" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M993,430 V212" fill="none" stroke="#dc2626" stroke-width="1.6" marker-end="url(#r)"/>
+<text x="1001" y="395" font-size="11" font-weight="600" fill="#dc2626" text-anchor="start">✕ reject</text>
+<path d="M1055,465 H1138 V362" fill="none" stroke="#16a34a" stroke-width="1.6" marker-end="url(#g)"/>
+<text x="1061" y="457" font-size="11" font-weight="600" fill="#16a34a" text-anchor="start">✓ approved</text>
+<path d="M1200,325 H1217" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1347,325 H1428 V558" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1353" y="317" font-size="11" font-weight="600" fill="#475569" text-anchor="start">Yes</text>
+<path d="M1283,365 V698" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1291" y="400" font-size="11" font-weight="600" fill="#475569" text-anchor="start">No (file-based CA)</text>
+<path d="M1345,735 H1428 V632" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1351" y="727" font-size="11" font-weight="600" fill="#475569" text-anchor="start">CSR only</text>
+<path d="M1490,595 H1509" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1573,560 V212" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1581" y="395" font-size="11" font-weight="600" fill="#475569" text-anchor="start">manual DNS</text>
+<path d="M1635,595 H1654" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1780,595 H1863 V362" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1925,325 H1944" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M2008,210 V288" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M2008,360 V698" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#b)"/>
+<text x="2016" y="520" font-size="11" font-weight="600" fill="#475569" text-anchor="start">job queued</text>
+<text x="2016" y="534" font-size="11" font-weight="600" fill="#475569" text-anchor="start">(prefetch ≤ 90 d)</text>
+<path d="M2070,735 H2089" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M2153,700 V362" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#b)"/>
+<text x="2145" y="520" font-size="11" font-weight="600" fill="#1d4ed8" text-anchor="end">report</text>
+<text x="2145" y="534" font-size="11" font-weight="600" fill="#1d4ed8" text-anchor="end">(mTLS)</text>
+<path d="M2153,290 V100 H268 V138" fill="none" stroke="#16a34a" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#g)"/>
+<rect x="953" y="88" width="660" height="22" rx="11" fill="#f0fdf4" stroke="#16a34a"/>
+<text x="1283" y="103" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">Renewal: request auto-created N days before expiry → reuses the same placements → back to ①</text>
+<rect x="20" y="825" width="720" height="215" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="36" y="853" font-size="15" font-weight="700" fill="#0f172a">Manual import path (“Import manual”)</text>
+<text x="36" y="881" font-size="12.5" fill="#334155">① Import → upload domain / subdomain, certificate, chain and private key.</text>
+<text x="36" y="903" font-size="12.5" fill="#334155">The private key is encrypted in the browser for the chosen substations</text>
+<text x="36" y="925" font-size="12.5" fill="#334155">(or referenced from the customer’s own secret manager).</text>
+<text x="36" y="947" font-size="12.5" fill="#334155">Then: ③ policy → ④ owner lookup → ⑥ approval → ⑬ apply mode → ⑭–⑯ deploy.</text>
+<text x="36" y="969" font-size="12.5" fill="#334155">Skips cost, funds, ordering and DNS validation (⑤, ⑦–⑪).</text>
+<text x="36" y="991" font-size="12.5" fill="#334155">Typical use: enterprise buys the certificate itself and won’t share CA API keys.</text>
+<rect x="760" y="825" width="720" height="215" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="776" y="853" font-size="15" font-weight="700" fill="#0f172a">Apply modes (chosen in ② Request form)</text>
+<text x="776" y="881" font-size="12.5" fill="#334155">Auto — deploy jobs are created as soon as the certificate is issued.</text>
+<text x="776" y="903" font-size="12.5" fill="#334155">Scheduled — jobs carry a start time (maintenance window). Substations</text>
+<text x="776" y="925" font-size="12.5" fill="#334155">prefetch them up to 90 days ahead, so they run even if the hub is down.</text>
+<text x="776" y="947" font-size="12.5" fill="#334155">Manual — an “Apply” button appears; jobs are created when clicked.</text>
+<text x="776" y="969" font-size="12.5" fill="#334155">Every job carries: target path, service, command, time — signed by the hub.</text>
+<text x="776" y="991" font-size="12.5" fill="#334155">Failure on any target → automatic rollback on that target + alert.</text>
+<rect x="1500" y="825" width="720" height="215" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+<text x="1516" y="853" font-size="15" font-weight="700" fill="#0f172a">One request, many placements (DC + DR)</text>
+<text x="1516" y="881" font-size="12.5" fill="#334155">Each placement = substation, or cloud account + region (e.g. DC, DR, CDN).</text>
+<text x="1516" y="903" font-size="12.5" fill="#334155">Every placement gets its own job; all run in parallel.</text>
+<text x="1516" y="925" font-size="12.5" fill="#334155">AWS ACM / GCP: one managed cert per account + region, shown as one cert.</text>
+<text x="1516" y="947" font-size="12.5" fill="#334155">GoDaddy / Namecheap / DigiCert: duplicate cert per site, each key made</text>
+<text x="1516" y="969" font-size="12.5" fill="#334155">on that site’s substation (or key sent encrypted between substations).</text>
+<text x="1516" y="991" font-size="12.5" fill="#334155">Status is tracked per placement: DC ✓  DR ✓  CDN ✓</text>
+</svg>

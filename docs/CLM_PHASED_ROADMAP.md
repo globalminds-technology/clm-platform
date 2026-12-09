@@ -1,0 +1,201 @@
+# CertFlow Platform: Phase-by-Phase Roadmap
+
+**Date:** 2026-12-09 · **Branch:** `Ashok` (commit `2f190f5`)
+**Builds on:**
+- [Architecture v3](../CLM_ARCHITECTURE_V3.png)
+- [Purchase & apply flow](../CLM_PURCHASE_APPLY_FLOW.png)
+- [Requirements](CLM_V2_REQUIREMENTS_CONSOLIDATED.md)
+- [Implementation plan](IMPLEMENTATION_PLAN_2026_12_08_ARCHITECTURE_V2.md)
+- [Market comparison](CLM_MARKET_COMPARISON_2026_12.md)
+
+---
+
+## 1. Where we are today
+
+### 1.1 Design work: done ✅
+| Item | Status |
+|---|---|
+| Architecture v3 (platform owner → tenant → products → main gateway → substations) | Done |
+| Purchase → approval → apply flow (16 steps, swimlanes) | Done |
+| Meeting notes + manual notes consolidated, questions answered | Done |
+| Market comparison vs Keyfactor, Venafi/Palo Alto, DigiCert, Sectigo, AppViewX | Done (desk research; trials pending) |
+| Decisions taken | Hub/substation model, pull-only over mTLS, Edge Console removed, Keycloak SSO, products enabled per substation, Monitoring as a later product, **ACME support added**, **renewals auto-approve by default (humans approve new certificates and exceptions)**, job hold rules (below) |
+
+**Job hold rules (agreed):**
+1. A job can only wait as long as its certificate is still valid. It must run before the certificate expires, with a safety margin.
+2. For longer plans, schedule the renewal, not the certificate. The hub sends a fresh certificate just before each deploy.
+
+### 1.2 Code: what exists vs. what is demo-only
+| Area | In code today | Real or demo? |
+|---|---|---|
+| 3 portals (Tenant :3000, SaaS Controller :3001, Super Admin :3002) + Gateway Portal :8080 | Yes | Real UI, PostgreSQL-backed |
+| Tenant isolation (RLS) | Yes | Real, but **some newer tables are not isolated** |
+| Gateway enrollment + heartbeat + commands | Yes (30 s heartbeat) | Works, but **gateway endpoints are not authenticated** and there is no mTLS |
+| Gateway agent | Go daemon + Node runner | Linux only; Node runner has a local web UI (to be removed) |
+| Certificate inventory, renew, revoke, deploy | Yes | Partly real; **creating a cert without a PEM makes a fake one** |
+| CA drivers | DigiCert, Sectigo, Let's Encrypt, Vault, AWS PCA, internal | Real code paths |
+| DNS automation | Route 53, Azure DNS, GCP DNS, Cloudflare (TXT) | Real |
+| Discovery (network scan, heartbeat ingest) | Yes | Real |
+| Approval queue | UI only | **Mock data, no backend** |
+| Billing / metering | Invoice table | **Synthetic AWS IDs, no marketplace integration** |
+| Keycloak | Container + gateway jump token | Not used for portal login yet |
+| AWS gateway provisioning (CloudFormation) | Yes | Real |
+
+**In one line:** the portals and the basic gateway loop are working. The security model, the approval workflow, real billing and the new hub/substation design are **not built yet**.
+
+---
+
+## 2. Phase plan
+
+Estimates assume **2 developers** (Dev 1 = backend/agent, Dev 2 = frontend). Each phase ends with something that can be demoed.
+
+```
+Phase:   1        2            3            4             5          6           7          8
+Weeks:   1-2      3-5          6-8          9-12          13-15      16-18       19-21      later
+         Found.   Main GW &    Cert         Issuers,      Identity & Marketplace Windows &  Monitoring
+         & sec.   substations  workflow     DNS & ACME    accounts   billing     hardening  product
+```
+
+### Phase 1: Foundations & security fixes (weeks 1–2)
+**Goal:** a safe base to build on.
+
+**Scope:**
+- Versioned database migrations.
+- Tenant isolation on every table.
+- Remove hard-coded keys and fake data paths.
+- Background job runner (pg-boss).
+- **Lock down gateway endpoints** so nobody can pull jobs with just a gateway ID.
+
+**Done when:**
+- A fresh database builds from migrations only.
+- The tenant-isolation check passes for every table.
+- Unauthenticated calls to gateway endpoints are rejected.
+
+**Demo:** none to customers (internal milestone).
+
+### Phase 2: Main Gateway & Substations (weeks 3–5)
+**Goal:** the new pull-only model working end to end on Linux.
+
+**Scope:**
+- One main gateway per tenant.
+- Substation enrollment with its own certificate (mTLS).
+- Poll every 5–10 minutes.
+- Signed jobs, with local job cache and **job hold rules**.
+- Execution profiles (NGINX, Apache, PostgreSQL, MongoDB, file paths).
+- Discovery jobs.
+- Gateway details page: allocated, done, in progress, failed; version; location; health.
+- **Remove the Edge Console.**
+
+**Done when:**
+- A substation with no inbound ports gets a job, installs a certificate, reloads NGINX and reports back.
+- A held job still runs while the hub is stopped.
+- An expired certificate job is refused.
+
+**Demo:** "Install a substation in a private network and watch it work."
+
+### Phase 3: Certificate workflow (weeks 6–8)
+**Goal:** the full Request → Approve → Procure → Deploy flow.
+
+**Scope:**
+- Products and owners.
+- Auto-created entries for unknown subdomains.
+- Policy check.
+- Approvals by product owners (1 or many), with **renewals auto-approved by default**.
+- Placements (DC + DR).
+- Apply modes: auto, manual (Apply button), scheduled.
+- Manual import (certificate, chain, private key encrypted for the substation).
+- Real approval inbox, replacing the mock.
+
+**Done when:** a wildcard request with DC + DR placements goes through approval, is issued, and is deployed by both substations on schedule.
+
+**Demo:** the full purchase-and-apply story.
+
+### Phase 4: Issuers, DNS & ACME (weeks 9–12)
+**Goal:** buy or issue from any supported source and validate automatically.
+
+**Scope:**
+- **Issuers:**
+  - AWS ACM (with/without export, multi-account/region)
+  - GCP Certificate Manager
+  - Azure Key Vault
+  - Oracle OCI
+  - DigiCert, GlobalSign, Sectigo, GoDaddy, Namecheap
+- Record "purchased from" vs "issued by".
+- **CAA check** before ordering.
+- Wallet balance check.
+- **DNS:** CNAME/TXT automation for Route 53, GoDaddy, Cloudflare and others, or show the record for manual entry.
+- **ACME server**, so cert-manager, certbot and load balancers can request certificates under our policies.
+
+**Done when:**
+- An ACM certificate in two accounts shows as one certificate.
+- A Namecheap order completes with an automatic CNAME.
+- Kubernetes cert-manager gets a certificate from our ACME endpoint.
+
+**Demo:** "Pick any CA; DNS validation happens by itself; Kubernetes teams self-serve via ACME."
+
+### Phase 5: Identity & platform accounts (weeks 13–15)
+**Goal:** proper login and the AWS-style account model.
+
+**Scope:**
+- Keycloak 26 with one organization per tenant: Entra ID, AD, Google, AWS IAM Identity Center.
+- **Tenant roles:** Tenant Admin, Cert Manager, Cert Creator, Approver, Auditor (per product).
+- **Owner roles:** Super Admin, Operator, Billing.
+- **SaaS Controller split** into an owner area and a tenant area (account console).
+- **Products enabled per tenant and per substation.**
+
+**Done when:**
+- A tenant user logs in with their company SSO and sees only their permitted product screens.
+- Owner screens are unreachable for tenants.
+
+**Demo:** "Log in with your company account; enable products per substation."
+
+### Phase 6: Marketplace billing, AWS first (weeks 16–18)
+**Goal:** no invoices; AWS bills and pays us.
+
+**Scope:**
+- AWS Marketplace public listing and private offers (one-time, monthly, quarterly, yearly, multi-year).
+- Customer onboarding from the marketplace.
+- Subscriptions and change/cancel requests.
+- Hourly usage metering.
+- Billing views in both SaaS Controller areas.
+
+**Done when:** a test buyer accepts a private offer, the tenant is created automatically, and metering records are accepted by AWS.
+
+**Demo:** "Sell through AWS in minutes."
+
+*Business prerequisite (start now): AWS Marketplace seller registration.*
+
+### Phase 7: Windows & hardening (weeks 19–21)
+**Goal:** enterprise readiness.
+
+**Scope:**
+- Windows substation: IIS, Windows certificate store, MS SQL.
+- More adapters (Tomcat/Java keystore, HAProxy, Kubernetes secrets).
+- Security event logging and anomaly alerts for the SOC.
+- Key protection hardening.
+
+**Done when:** an IIS binding is renewed and rolled back automatically on failure.
+
+### Phase 8: Monitoring product (later)
+CloudWatch-style logs, metrics, alarms and dashboards on substations where Monitoring is enabled, sharing the same agent, SSO and billing.
+
+### Backlog (from the market comparison, not scheduled)
+- ServiceNow integration
+- Bulk "switch CA"
+- Backup substations (high availability)
+- HSM/TPM key protection
+- Microsoft ADCS connector
+- EST/SCEP
+- ACME ARI
+
+---
+
+## 3. Dependencies and risks
+| Item | Depends on / risk | Mitigation |
+|---|---|---|
+| Phase 2 | Phase 1 security fixes | Do not skip Phase 1 |
+| Phase 3 approvals | Basic roles exist today; full SSO roles come in Phase 5 | Use current role system first, migrate in Phase 5 |
+| Phase 4 CA sandboxes | DigiCert / GlobalSign / Namecheap sandbox accounts | Request accounts in Phase 1 |
+| Phase 6 | AWS Marketplace seller approval takes weeks | Start registration now |
+| Certificate lifetimes | Max 200 days now, 100 days from Mar 2027, 47 days from Mar 2029 | Automation and auto-approved renewals by default |
+| Open decisions | Key storage choice; Cert Creator vs Cert Manager boundary; ACM DC+DR approach; marketplace order after AWS | Close before Phase 3 |
