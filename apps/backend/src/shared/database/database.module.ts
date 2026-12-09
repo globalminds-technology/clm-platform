@@ -16,13 +16,18 @@ export const DATABASE_POOL = 'DATABASE_POOL';
         const host = configService.get('POSTGRES_HOST', '127.0.0.1');
         const port = configService.get<number>('POSTGRES_PORT', 5432);
         const database = configService.get('POSTGRES_DB', 'clm_db');
-        const appUser = configService.get('POSTGRES_APP_USER') || configService.get('POSTGRES_USER', 'clm_app');
-        const appPass = configService.get('POSTGRES_APP_PASSWORD') || configService.get('POSTGRES_PASSWORD', 'clm_app_secret');
+        // Runtime queries use an unprivileged role so Row-Level Security applies.
+        // (Superusers bypass RLS, so the app must never run as POSTGRES_USER.)
+        const appUser = configService.get('POSTGRES_APP_USER') || 'clm_app';
+        const appPass = configService.get<string>('POSTGRES_APP_PASSWORD');
 
         const databaseUrl = configService.get<string>('DATABASE_URL');
+        if (!databaseUrl && !appPass) {
+          throw new Error('POSTGRES_APP_PASSWORD is required (password of the unprivileged app role) when DATABASE_URL is not set');
+        }
         const primaryConn =
           databaseUrl ||
-          `postgresql://${appUser}:${appPass}@${host}:${port}/${database}`;
+          `postgresql://${encodeURIComponent(appUser)}:${encodeURIComponent(appPass as string)}@${host}:${port}/${database}`;
 
         const useSsl =
           !!databaseUrl &&
@@ -59,55 +64,12 @@ export const DATABASE_POOL = 'DATABASE_POOL';
             );
             client.release();
           })
-          .catch(async err => {
-            if (databaseUrl) {
-              logger.error(`Failed to connect to PostgreSQL via DATABASE_URL: ${err.message}`);
-              return;
-            }
-            logger.warn(`Connection with '${appUser}' failed (${err.message}). Attempting automated self-healing fallback...`);
-
-            try {
-              const maintConn = `postgresql://postgres:postgres@127.0.0.1:${port}/postgres`;
-              const maintPool = new Pool({
-                connectionString: maintConn,
-                connectionTimeoutMillis: 3000,
-              });
-              const mClient = await maintPool.connect();
-
-              const checkDb = await mClient.query('SELECT 1 FROM pg_database WHERE datname = $1', [database]);
-              if (checkDb.rowCount === 0) {
-                await mClient.query(`CREATE DATABASE "${database}";`);
-                logger.log(`Auto-created missing database '${database}'.`);
-              }
-
-              await mClient.query(`
-                DO $$
-                BEGIN
-                  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'clm_app') THEN
-                    CREATE ROLE clm_app WITH LOGIN PASSWORD 'clm_app_secret' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-                  ELSE
-                    ALTER ROLE clm_app WITH PASSWORD 'clm_app_secret';
-                  END IF;
-                END
-                $$;
-              `);
-              await mClient.query(`GRANT ALL PRIVILEGES ON DATABASE "${database}" TO clm_app;`);
-              mClient.release();
-              await maintPool.end();
-
-              const dbConn = `postgresql://postgres:postgres@127.0.0.1:${port}/${database}`;
-              const dbPool = new Pool({ connectionString: dbConn, connectionTimeoutMillis: 3000 });
-              const dbClient = await dbPool.connect();
-              await dbClient.query('GRANT USAGE, CREATE ON SCHEMA public TO clm_app;');
-              await dbClient.query('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO clm_app;');
-              await dbClient.query('GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO clm_app;');
-              dbClient.release();
-              await dbPool.end();
-
-              logger.log(`Successfully provisioned database '${database}' and role 'clm_app'.`);
-            } catch (fbErr: any) {
-              logger.warn(`PostgreSQL self-healing note: ${fbErr.message}`);
-            }
+          .catch(err => {
+            logger.error(
+              databaseUrl
+                ? `Failed to connect to PostgreSQL via DATABASE_URL: ${err.message}`
+                : `Failed to connect as '${appUser}': ${err.message}. Create the role and grants with infra/docker/init-db/01-init-rls.sql.`,
+            );
           });
 
         return pool;
@@ -125,15 +87,46 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
   ) { }
 
   async onModuleInit() {
-    await this.ensureBaseSeeds();
-    if (!this.configService.get<string>('DATABASE_URL')) {
-      await this.syncRlsPolicies();
+    const admin = this.createAdminPool();
+    try {
+      await this.ensureBaseSeeds(admin);
+      await this.syncRlsPolicies(admin);
+    } finally {
+      await admin.end().catch(() => {});
     }
   }
 
-  private async ensureBaseSeeds() {
+  /**
+   * Schema changes and RLS policies need the table owner / a superuser, not the
+   * unprivileged app role. Uses MIGRATION_DATABASE_URL, else DATABASE_URL, else
+   * POSTGRES_USER / POSTGRES_PASSWORD.
+   */
+  private createAdminPool(): Pool {
+    const url =
+      this.configService.get<string>('MIGRATION_DATABASE_URL') ||
+      this.configService.get<string>('DATABASE_URL');
+    if (url) {
+      const local = url.includes('127.0.0.1') || url.includes('localhost');
+      return new Pool({ connectionString: url, max: 2, ...(local ? {} : { ssl: { rejectUnauthorized: false } }) });
+    }
+    const user = this.configService.get<string>('POSTGRES_USER');
+    const password = this.configService.get<string>('POSTGRES_PASSWORD');
+    if (!user || !password) {
+      throw new Error('POSTGRES_USER and POSTGRES_PASSWORD (schema owner) are required when DATABASE_URL is not set');
+    }
+    return new Pool({
+      host: this.configService.get('POSTGRES_HOST', '127.0.0.1'),
+      port: Number(this.configService.get('POSTGRES_PORT', 5432)),
+      database: this.configService.get('POSTGRES_DB', 'clm_db'),
+      user,
+      password,
+      max: 2,
+    });
+  }
+
+  private async ensureBaseSeeds(admin: Pool) {
     try {
-      const client = await this.pool.connect();
+      const client = await admin.connect();
       try {
         await client.query('BEGIN;');
         await client.query("SELECT set_config('app.is_system', 'true', true);");
@@ -445,62 +438,62 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private async syncRlsPolicies() {
-    const host = this.configService.get('POSTGRES_HOST', '127.0.0.1');
-    const port = this.configService.get<number>('POSTGRES_PORT', 5432);
-    const database = this.configService.get('POSTGRES_DB', 'clm_db');
-    const superUser = this.configService.get('POSTGRES_USER', 'postgres');
-    const superPass = this.configService.get('POSTGRES_PASSWORD', 'postgres');
+  /** Every table with a tenant_id column. Kept in sync by the RLS check script. */
+  static readonly TENANT_TABLES = [
+    'users',
+    'gateways',
+    'gateway_enrollment_tokens',
+    'certificates',
+    'deploy_targets',
+    'deployment_records',
+    'gateway_commands',
+    'cloud_accounts',
+    'ca_integrations',
+    'audit_logs',
+    'billing_invoices',
+    'ssl_vendor_orders',
+    'tenant_settings',
+    'verified_domains',
+  ];
 
-    const maintConn = `postgresql://${superUser}:${superPass}@${host}:${port}/${database}`;
-    let maintPool: Pool | null = null;
+  /**
+   * Enables and forces RLS with a tenant isolation policy on every tenant table.
+   * The policy applies to all non-superuser roles (the app role, or a managed
+   * database owner such as on Neon); FORCE makes it apply to the table owner too.
+   */
+  private async syncRlsPolicies(admin: Pool) {
+    const client = await admin.connect();
     try {
-      maintPool = new Pool({ connectionString: maintConn, connectionTimeoutMillis: 2000 });
-      const client = await maintPool.connect();
-      try {
+      await client.query('BEGIN;');
+      for (const table of DatabaseModule.TENANT_TABLES) {
+        const exists = await client.query('SELECT to_regclass($1) AS t;', [`public.${table}`]);
+        if (!exists.rows[0].t) continue;
+        await client.query(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
+        await client.query(`ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;`);
+        await client.query(`DROP POLICY IF EXISTS tenant_isolation_policy ON ${table};`);
         await client.query(`
-          DO $$
-          DECLARE
-            t TEXT;
-            tenant_tables TEXT[] := ARRAY[
-              'users',
-              'gateways',
-              'gateway_enrollment_tokens',
-              'certificates',
-              'deploy_targets',
-              'deployment_records',
-              'gateway_commands',
-              'cloud_accounts',
-              'audit_logs'
-            ];
-          BEGIN
-            FOREACH t IN ARRAY tenant_tables LOOP
-              EXECUTE format('DROP POLICY IF EXISTS tenant_isolation_policy ON %I;', t);
-              EXECUTE format(
-                'CREATE POLICY tenant_isolation_policy ON %I ' ||
-                'FOR ALL TO clm_app ' ||
-                'USING (current_setting(''app.is_system'', true) = ''true'' OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid) ' ||
-                'WITH CHECK (current_setting(''app.is_system'', true) = ''true'' OR tenant_id = NULLIF(current_setting(''app.tenant_id'', true), '''')::uuid);',
-                t
-              );
-            END LOOP;
-          END
-          $$;
+          CREATE POLICY tenant_isolation_policy ON ${table} FOR ALL
+          USING (current_setting('app.is_system', true) = 'true'
+                 OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+          WITH CHECK (current_setting('app.is_system', true) = 'true'
+                 OR tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
         `);
-
-        await client.query('GRANT ALL PRIVILEGES ON password_reset_tokens TO clm_app;');
-        await client.query('GRANT ALL PRIVILEGES ON cloud_accounts TO clm_app;');
-
-        this.logger.log('PostgreSQL Row-Level Security (RLS) system bypass policies successfully synchronized.');
-      } finally {
-        client.release();
       }
+
+      const appRole = this.configService.get<string>('POSTGRES_APP_USER') || 'clm_app';
+      const role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1;', [appRole]);
+      if (role.rowCount) {
+        await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${appRole}";`);
+        await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${appRole}";`);
+      }
+      await client.query('COMMIT;');
+      this.logger.log(`Row-Level Security enforced on ${DatabaseModule.TENANT_TABLES.length} tenant tables.`);
     } catch (err: any) {
-      this.logger.debug?.(`RLS sync note: ${err.message}`);
+      await client.query('ROLLBACK;').catch(() => {});
+      // Fail closed: running without isolation is not acceptable.
+      throw new Error(`Failed to apply Row-Level Security policies: ${err.message}`);
     } finally {
-      if (maintPool) {
-        await maintPool.end().catch(() => { });
-      }
+      client.release();
     }
   }
 

@@ -7,7 +7,9 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "ts-node -r tsconfig-paths/register src/main.ts",
     "start": "node dist/main.js",
-    "lint": "eslint \"src/**/*.ts\""
+    "lint": "eslint \"src/**/*.ts\"",
+    "check:rls": "node --env-file=.env scripts/check-rls.js",
+    "rotate:encryption-key": "node --env-file=.env scripts/rotate-encryption-key.js"
   },
   "dependencies": {
     "@aws-sdk/client-acm": "^3.1166.0",
