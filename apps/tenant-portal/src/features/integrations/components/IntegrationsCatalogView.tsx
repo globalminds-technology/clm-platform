@@ -213,7 +213,7 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
               </div>
               <h4 className="text-sm font-bold text-slate-800">No Integrations Matched "{searchQuery}"</h4>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Try adjusting your search query or reset the filter pills above to view all 16 supported providers.
+                Try adjusting your search query or reset the filter pills above to view all supported providers.
               </p>
               <button
                 type="button"

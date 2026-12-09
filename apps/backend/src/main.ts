@@ -17,6 +17,10 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // ACME clients post JWS bodies as application/jose+json (RFC 8555 6.2).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  app.use('/api/v1/acme', require('express').json({ type: ['application/jose+json', 'application/json'], limit: '256kb' }));
+
   // Global Route Prefix
   app.setGlobalPrefix('api/v1');
 

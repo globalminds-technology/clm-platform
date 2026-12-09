@@ -140,6 +140,16 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 
 **Demo:** "Pick any CA; DNS validation happens by itself; Kubernetes teams self-serve via ACME."
 
+**Status (2026-12-09): built, not yet tested against live accounts (testing phase).**
+- Issuers: Namecheap (create/activate with DNS CNAME validation, balance), GoDaddy, GlobalSign Atlas (mTLS, quota), AWS ACM (exportable or not), Google Certificate Manager (DNS authorizations, key stays in Google), Azure Key Vault (exportable), OCI Certificates (private CA). DigiCert and Sectigo still issue through the existing CA driver; DigiCert also gets a balance check.
+- Every external order is tracked in `issuer_orders`. CAA and wallet balance are checked right before ordering. Validation records are published automatically or shown for manual entry. A poller finishes pending orders. Each certificate records "purchased from" and "issued by".
+- Cloud-exported keys are encrypted for the substation at once (IMPORT_KEY). Cloud-only issuers need no placements; the certificate's cloud location is recorded.
+- DNS automation: Route 53, Cloudflare, GoDaddy, Namecheap, Azure DNS, Cloud DNS, OCI DNS (zones discovered automatically). ACME dns-01 uses these first.
+- Cloud inventory: AWS ACM (all configured regions), Google Certificate Manager, Azure Key Vault, OCI. Runs daily and on demand. Certificates are matched by fingerprint, so one certificate in two accounts shows as one certificate with two locations.
+- ACME server (RFC 8555) at `/api/v1/acme/directory`. EAB is required. Each key is bound to a product or an allow-list, an issuer (internal CA by default) and a maximum validity. Supports http-01 and dns-01, finalize and revoke. The portal shows ready-to-use cert-manager and certbot snippets.
+- To verify in the testing phase (needs sandbox accounts and a cluster): ACM certificate in two accounts shows once; a Namecheap order completes with an automatic CNAME; cert-manager gets a certificate from the ACME endpoint.
+
+
 ### Phase 5: Identity & platform accounts (weeks 13–15)
 **Goal:** proper login and the AWS-style account model.
 

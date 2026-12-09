@@ -9,3 +9,4 @@ export * from './cloud-accounts';
 export * from './ca-integrations';
 
 export * from './workflow';
+export * from './issuance';

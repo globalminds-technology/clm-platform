@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as acme from 'acme-client';
 import * as crypto from 'crypto';
+import { DnsService } from '../issuance/dns/dns.service';
 import { Route53Client, ChangeResourceRecordSetsCommand, ListHostedZonesByNameCommand } from '@aws-sdk/client-route-53';
 import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { CloudAccountsRepository } from '../cloud-accounts/cloud-accounts.repository';
@@ -51,6 +52,7 @@ export class CaDriverService {
     private readonly cryptoService: CryptoService,
     private readonly caIntegrationsService: CaIntegrationsService,
     private readonly internalCa: InternalCaService,
+    private readonly dns: DnsService,
   ) { }
 
   /**
@@ -371,7 +373,10 @@ export class CaDriverService {
     const challengeCreateFn = async (authz: any, challenge: any, keyAuthorization: string) => {
       if (challenge.type !== 'dns-01') return;
       const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
-      this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}' => '${keyAuthorization}'`);
+      this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}'`);
+      // Tenant DNS providers (Route 53, Cloudflare, GoDaddy, Namecheap, Azure, GCP, OCI) come first.
+      const viaDns = await this.dns.publish(options.tenantId, { name: dnsRecordName, type: 'TXT', value: keyAuthorization, purpose: 'ACME_DNS01', referenceId: `acme:${dnsRecordName}` }).catch(() => null);
+      if (viaDns?.mode === 'AUTO' && viaDns.status !== 'FAILED') return;
 
       if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
         await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
@@ -392,6 +397,7 @@ export class CaDriverService {
       if (challenge.type !== 'dns-01') return;
       const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
       this.logger.log(`DNS-01 Challenge: Cleaning up TXT record '${dnsRecordName}'`);
+      await this.dns.cleanup(options.tenantId, `acme:${dnsRecordName}`).catch(() => undefined);
 
       if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
         try {

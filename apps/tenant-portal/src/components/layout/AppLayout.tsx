@@ -12,7 +12,7 @@ import {
   AlertCircle,
   LayoutDashboard,
   Boxes,
-  ArrowLeft, ClipboardCheck } from 'lucide-react';
+  ArrowLeft, ClipboardCheck, Globe2 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +23,7 @@ export type AppTab =
   | 'add-certificate'
   | 'gateways'
   | 'requests'
+  | 'issuance'
   | 'compliance'
   | 'integrations'
   | 'audit'
@@ -83,6 +84,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <ClipboardCheck className="h-5 w-5" />,
       active: activeTab === 'requests',
       onClick: () => setActiveTab('requests'),
+    },
+    {
+      id: 'issuance',
+      label: 'Issuance & ACME',
+      icon: <Globe2 className="h-5 w-5" />,
+      active: activeTab === 'issuance',
+      onClick: () => setActiveTab('issuance'),
     },
     {
       id: 'integrations',
@@ -152,6 +160,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       gateways: {
         title: 'Local Gateways',
         content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+      },
+      issuance: {
+        title: 'Issuance & ACME',
+        content: 'DNS validation automation, orders with public CAs and clouds (cost, purchased from / issued by), cloud locations, and ACME keys for cert-manager and certbot.',
       },
       requests: {
         title: 'Certificate Requests',

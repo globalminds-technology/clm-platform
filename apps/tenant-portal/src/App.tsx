@@ -8,6 +8,7 @@ import { CertificatesView, AddCertificatePage, useCertificates } from './feature
 import { GatewaysView, useGateways } from './features/gateways';
 import { ComplianceView } from './features/compliance';
 import { RequestsView } from './features/requests';
+import { IssuanceView } from './features/issuance';
 import { IntegrationsCatalogView } from './features/integrations';
 import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
@@ -195,6 +196,8 @@ function AuthenticatedApp() {
       )}
 
       {activeTab === 'requests' && <RequestsView />}
+
+      {activeTab === 'issuance' && <IssuanceView />}
 
       {activeTab === 'compliance' && <ComplianceView certs={certsHook.certs} />}
 

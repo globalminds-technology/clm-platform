@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { promises as dns } from 'dns';
 import {
   AuditActorType,
   AuditAction,
@@ -18,6 +17,8 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { baseName, isInternalName, isValidDnsName, isWildcard, normalizeName } from './names';
 import { periodStart } from './products.service';
 import { wrapKeyForSubstation } from './key-wrap';
+import { caaAllows } from '../issuance/caa';
+import { IssuerOrdersService, type IssuerInfo } from '../issuance/issuer-orders.service';
 
 export const QUEUE_CERT_PROCURE = 'certificate-procure';
 type Actor = { id: string; email?: string; role?: Role | string };
@@ -25,19 +26,6 @@ type Actor = { id: string; email?: string; role?: Role | string };
 const KEY_ALGORITHMS = ['ECDSA_P256', 'ECDSA_P384', 'RSA_2048', 'RSA_4096'];
 const PROFILES = ['FILE', 'NGINX', 'APACHE', 'POSTGRESQL', 'MONGODB'];
 const ABS_PATH = /^(\/|[A-Za-z]:\\)/;
-/** CAA "issue" values per CA provider (RFC 8659). */
-const CAA_DOMAINS: Record<string, string[]> = {
-  LETS_ENCRYPT: ['letsencrypt.org'],
-  ZEROSSL: ['sectigo.com', 'zerossl.com'],
-  DIGICERT: ['digicert.com', 'www.digicert.com'],
-  SECTIGO: ['sectigo.com', 'comodoca.com'],
-  GLOBALSIGN: ['globalsign.com'],
-  GODADDY: ['godaddy.com', 'starfieldtech.com'],
-  BUYPASS: ['buypass.com'],
-  GOOGLE: ['pki.goog'],
-  AWS_ACM: ['amazon.com', 'amazontrust.com', 'awstrust.com'],
-};
-
 interface PolicyContext {
   tenantId: string;
   names: string[];
@@ -45,6 +33,7 @@ interface PolicyContext {
   keyAlgorithm: string;
   issuer: string;
   issuerProvider: string | null;
+  issuerInfo?: IssuerInfo;
   placements: PlacementInput[];
   applyMode: string;
   applyAt?: string;
@@ -67,6 +56,7 @@ export class CertificateRequestsService implements OnModuleInit {
     private readonly tenantContext: TenantContextService,
     private readonly jobs: JobsService,
     private readonly auditLogs: AuditLogsService,
+    private readonly issuerOrders: IssuerOrdersService,
   ) {}
 
   onModuleInit() {
@@ -92,9 +82,11 @@ export class CertificateRequestsService implements OnModuleInit {
     const names = unique([cn, ...(dto.sans || []).map(normalizeName)]);
     const keyAlgorithm = dto.keyAlgorithm || 'ECDSA_P256';
     const issuerProvider = await this.issuerProvider(tenantId, dto.issuer);
+    const issuerInfo = await this.issuerOrders.describe(tenantId, dto.issuer);
+    dto.placements = dto.placements || [];
     const checks = await this.enforcePolicy({
-      tenantId, names, certType: dto.certType, keyAlgorithm, issuer: dto.issuer, issuerProvider,
-      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: false,
+      tenantId, names, certType: dto.certType, keyAlgorithm, issuer: dto.issuer, issuerProvider, issuerInfo,
+      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: issuerInfo.custody === 'CLOUD_EXPORTABLE',
     }, true);
 
     const id = await this.tenantContext.withTenantContext(tenantId, async client => {
@@ -108,7 +100,7 @@ export class CertificateRequestsService implements OnModuleInit {
       await this.insertPlacements(client, tenantId, certificateId, dto.placements);
       return this.insertRequest(client, tenantId, {
         certificateId, requestType: 'NEW', certType: dto.certType, cn, names, keyAlgorithm, issuer: dto.issuer,
-        routing, estimatedCostCents: issuerProvider === null || ['LETS_ENCRYPT', 'ZEROSSL', 'BUYPASS', 'AWS_ACM'].includes(issuerProvider) ? 0 : null,
+        routing, estimatedCostCents: issuerInfo.estimateCostCents(names),
         applyMode: dto.applyMode, applyAt: dto.applyAt, justification: dto.justification, actor, checks,
       });
     });
@@ -206,7 +198,7 @@ export class CertificateRequestsService implements OnModuleInit {
       ).rows[0];
       if (!last) throw new BadRequestException('Only certificates issued through a request can be renewed this way');
       const placements = (await client.query(`SELECT 1 FROM certificate_placements WHERE certificate_id = $1`, [certificateId])).rows;
-      if (!placements.length) throw new BadRequestException('Certificate has no placements');
+      if (!placements.length && (await this.issuerOrders.describe(tenantId, last.issuer)).custody !== 'CLOUD_ONLY') throw new BadRequestException('Certificate has no placements');
       const names = unique([cert.domain, ...(cert.sans || [])]);
       const routing = await this.resolveProduct(client, tenantId, names, cert.product_id ?? undefined, null);
       const id = await this.insertRequest(client, tenantId, {
@@ -416,7 +408,10 @@ export class CertificateRequestsService implements OnModuleInit {
     // placements
     const labels = c.placements?.map(p => (p.label || '').trim().toUpperCase()) ?? [];
     let placementMsg = '';
-    if (!c.placements?.length) placementMsg = 'At least one placement is required';
+    const cloudOnly = c.issuerInfo?.custody === 'CLOUD_ONLY';
+    if (cloudOnly && c.placements?.length) placementMsg = 'This issuer keeps the private key in the cloud; it cannot be placed on a substation (remove the placements)';
+    else if (cloudOnly) placementMsg = '';
+    else if (!c.placements?.length) placementMsg = 'At least one placement is required';
     else if (new Set(labels).size !== labels.length || labels.some(l => !/^[A-Z0-9_-]{1,32}$/.test(l))) placementMsg = 'Placement labels must be unique (A-Z, 0-9, _ -)';
     else {
       for (const p of c.placements) {
@@ -437,7 +432,7 @@ export class CertificateRequestsService implements OnModuleInit {
         }
       }
     }
-    add('Placements', !placementMsg, placementMsg || labels.join(' + '));
+    add('Placements', !placementMsg, placementMsg || (cloudOnly ? 'Key stays in the cloud (no placements)' : labels.join(' + ')));
     // apply schedule
     if (c.applyMode === 'SCHEDULED') {
       const at = c.applyAt ? new Date(c.applyAt) : null;
@@ -455,9 +450,10 @@ export class CertificateRequestsService implements OnModuleInit {
     );
     add('No open request for the same name', !dup.rows[0], dup.rows[0] ? `Request ${dup.rows[0].id} is still open` : 'OK');
     // CAA (public CAs only)
-    if (newIssue && c.issuerProvider && CAA_DOMAINS[c.issuerProvider]) {
+    const caaDomains = c.issuerInfo?.caaDomains;
+    if (newIssue && caaDomains?.length) {
       for (const n of c.names.filter(x => !isInternalName(x))) {
-        const r = await caaAllows(baseName(n), CAA_DOMAINS[c.issuerProvider]!, isWildcard(n));
+        const r = await caaAllows(baseName(n), caaDomains, isWildcard(n));
         add(`CAA ${n}`, r.allowed, r.detail, r.allowed || r.definitive ? 'BLOCK' : 'WARN');
       }
     }
@@ -654,29 +650,4 @@ function keyAlgorithmOf(k: crypto.KeyObject): string {
   if (k.asymmetricKeyType === 'rsa') return d.modulusLength && d.modulusLength >= 4096 ? 'RSA_4096' : 'RSA_2048';
   if (k.asymmetricKeyType === 'ec') return d.namedCurve === 'secp384r1' ? 'ECDSA_P384' : 'ECDSA_P256';
   throw new BadRequestException('Only RSA and ECDSA keys are supported');
-}
-
-/** RFC 8659: find the closest CAA RRset walking up the tree; check "issue"/"issuewild". */
-async function caaAllows(name: string, caDomains: string[], wildcard: boolean): Promise<{ allowed: boolean; definitive: boolean; detail: string }> {
-  const labels = name.split('.');
-  for (let i = 0; i < labels.length - 1; i++) {
-    const n = labels.slice(i).join('.');
-    let records: any[];
-    try {
-      records = await Promise.race([
-        dns.resolveCaa(n),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
-      ]);
-    } catch (e: any) {
-      if (e.code === 'ENODATA' || e.code === 'ENOTFOUND') continue;
-      return { allowed: false, definitive: false, detail: `CAA lookup for ${n} failed (${e.code || e.message}); checked again at issuance` };
-    }
-    if (!records.length) continue;
-    const tag = wildcard && records.some(r => r.issuewild !== undefined) ? 'issuewild' : 'issue';
-    const values = records.filter(r => r[tag] !== undefined).map(r => (String(r[tag]).split(';')[0] ?? '').trim().toLowerCase());
-    if (!values.length) continue;
-    const ok = values.some(v => caDomains.includes(v));
-    return { allowed: ok, definitive: true, detail: ok ? `CAA at ${n} allows ${values.join(', ')}` : `CAA at ${n} only allows ${values.join(', ') || 'no CA'}` };
-  }
-  return { allowed: true, definitive: true, detail: 'No CAA records (any CA may issue)' };
 }

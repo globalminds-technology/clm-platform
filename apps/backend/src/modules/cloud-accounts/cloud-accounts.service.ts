@@ -1,24 +1,18 @@
 import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { CloudAccountsRepository } from './cloud-accounts.repository';
+import { CloudInventoryService } from '../issuance/cloud/cloud-inventory.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CertificatesRepository } from '../certificates/certificates.repository';
-import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import {
   CloudProvider,
   CloudAccountAuthType,
   CloudAccountStatus,
-  CertStatus,
-  KeyAlgorithm,
-  AuditActorType,
-  AuditAction,
   type CloudAccount,
   type TestCloudAccountResponse,
   type SyncAcmResponse,
 } from '@clm/shared-types';
 import { type CreateCloudAccountDto } from './dto/create-cloud-account.dto';
-import { ACMClient, ListCertificatesCommand, DescribeCertificateCommand, GetCertificateCommand } from '@aws-sdk/client-acm';
-import { parseCertificatePem, daysUntil } from '../certificates/certificate-pem';
-import { STSClient, AssumeRoleCommand, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
+import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 
 @Injectable()
 export class CloudAccountsService {
@@ -28,7 +22,7 @@ export class CloudAccountsService {
     private readonly repository: CloudAccountsRepository,
     private readonly cryptoService: CryptoService,
     private readonly certificatesRepository: CertificatesRepository,
-    private readonly auditLogsService: AuditLogsService,
+    private readonly inventory: CloudInventoryService,
   ) {}
 
   async create(tenantId: string, dto: CreateCloudAccountDto): Promise<CloudAccount> {
@@ -81,7 +75,19 @@ export class CloudAccountsService {
         projectId: dto.gcpProjectId,
         serviceAccountJson: dto.gcpServiceAccountJson,
       };
+    } else if (dto.provider === CloudProvider.OCI) {
+      if (!dto.ociTenancyOcid || !dto.ociUserOcid || !dto.ociFingerprint || !dto.ociPrivateKey || !dto.region) {
+        throw new BadRequestException('OCI accounts need tenancy OCID, user OCID, API key fingerprint, private key and region.');
+      }
+      authType = CloudAccountAuthType.ACCESS_KEY;
+      maskedSecret = `OCI: ••••${dto.ociFingerprint.slice(-5)}`;
+      credentialsPayload = {
+        tenancyOcid: dto.ociTenancyOcid, userOcid: dto.ociUserOcid, fingerprint: dto.ociFingerprint, privateKey: dto.ociPrivateKey,
+        region: dto.region, compartmentOcid: dto.ociCompartmentOcid || dto.ociTenancyOcid,
+      };
     }
+    if (dto.regions?.length) credentialsPayload.regions = dto.regions;
+    if (dto.vaultUris?.length) credentialsPayload.vaultUris = dto.vaultUris;
 
     // Encrypt credentials JSON using AES-256-GCM authenticated envelope encryption
     const { ciphertext, iv, tag } = this.cryptoService.encryptAes256Gcm(
@@ -169,198 +175,25 @@ export class CloudAccountsService {
     }
   }
 
-  async syncAcmCertificates(
-    tenantId: string,
-    id: string,
-    actorEmail = 'admin@alphacorp.com',
-  ): Promise<SyncAcmResponse> {
+  /** Cloud certificate inventory (all providers); one certificate per fingerprint, one location per resource. */
+  async syncAcmCertificates(tenantId: string, id: string, actorEmail = 'system'): Promise<SyncAcmResponse> {
     const record = await this.repository.findById(tenantId, id);
-    if (!record) {
-      throw new NotFoundException(`Cloud account with ID '${id}' not found`);
-    }
-
-    if (record.provider !== CloudProvider.AWS) {
-      throw new BadRequestException(`Cloud account is ${record.provider}, but ACM sync requires an AWS cloud provider account.`);
-    }
-
-    let credentialsPayload: any = {};
-    try {
-      const rawJson = this.cryptoService.decryptAes256Gcm(
-        record.encryptedCredentials,
-        record.encryptionIv,
-        record.encryptionTag,
-      );
-      credentialsPayload = JSON.parse(rawJson);
-    } catch (err: any) {
-      throw new BadRequestException(`Failed to decrypt credentials for account ${record.name}: ${err.message}`);
-    }
-
-    const region = credentialsPayload.region || record.region || 'us-east-1';
-    let isLiveAcm = false;
-    let discoveredList: Array<{
-      domain: string;
-      sans: string[];
-      issuer: string;
-      serialNumber?: string;
-      fingerprintSha256?: string;
-      keyAlgorithm: KeyAlgorithm;
-      notBefore: Date;
-      notAfter: Date;
-      status: CertStatus;
-      inUseBy: string[];
-    }> = [];
-
-    // Resolve AWS credentials (either STS AssumeRole or static Access Keys)
-    let acmCredentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string } | undefined;
-    const roleArn = credentialsPayload.roleArn || record.awsRoleArn;
-
-    if (roleArn) {
-      try {
-        const sts = new STSClient({ region });
-        const assumeRes = await sts.send(
-          new AssumeRoleCommand({
-            RoleArn: roleArn,
-            RoleSessionName: `clm-acm-sync-${Date.now()}`,
-            DurationSeconds: 900,
-          }),
-        );
-        if (
-          assumeRes.Credentials?.AccessKeyId &&
-          assumeRes.Credentials?.SecretAccessKey &&
-          assumeRes.Credentials?.SessionToken
-        ) {
-          acmCredentials = {
-            accessKeyId: assumeRes.Credentials.AccessKeyId,
-            secretAccessKey: assumeRes.Credentials.SecretAccessKey,
-            sessionToken: assumeRes.Credentials.SessionToken,
-          };
-        }
-      } catch (stsErr: any) {
-        await this.repository.updateStatus(tenantId, id, CloudAccountStatus.ERROR);
-        throw new BadRequestException(`Could not assume role ${roleArn}: ${stsErr.message}`);
-      }
-    } else if (credentialsPayload.accessKeyId && credentialsPayload.secretAccessKey) {
-      acmCredentials = {
-        accessKeyId: credentialsPayload.accessKeyId,
-        secretAccessKey: credentialsPayload.secretAccessKey,
-      };
-    }
-
-    if (!acmCredentials) {
-      await this.repository.updateStatus(tenantId, id, CloudAccountStatus.ERROR);
-      throw new BadRequestException(`Cloud account ${record.name} has no usable AWS credentials (role ARN or access key).`);
-    }
-
-    // Live AWS ACM query. No simulated fallback: on failure the sync fails and says why.
-    try {
-      const client = new ACMClient({ region, credentials: acmCredentials });
-      let nextToken: string | undefined;
-      do {
-        const listResp = await client.send(new ListCertificatesCommand({ MaxItems: 100, NextToken: nextToken }));
-        nextToken = listResp.NextToken;
-        for (const item of listResp.CertificateSummaryList || []) {
-          if (!item.CertificateArn) continue;
-          try {
-            const desc = await client.send(new DescribeCertificateCommand({ CertificateArn: item.CertificateArn }));
-            const cert = desc.Certificate;
-            // Only issued/imported certificates have a validity window worth tracking.
-            if (!cert || !cert.DomainName || !cert.NotAfter || !cert.NotBefore) continue;
-
-            // The fingerprint is computed from the real certificate body.
-            let fingerprintSha256: string | undefined;
-            try {
-              const body = await client.send(new GetCertificateCommand({ CertificateArn: item.CertificateArn }));
-              if (body.Certificate) fingerprintSha256 = parseCertificatePem(body.Certificate).fingerprintSha256;
-            } catch (e: any) {
-              this.logger.warn(`Could not read certificate body for ${item.CertificateArn}: ${e.message}`);
-            }
-
-            const notAfter = new Date(cert.NotAfter);
-            const daysRemaining = daysUntil(notAfter) ?? 0;
-            const status =
-              daysRemaining <= 0 ? CertStatus.EXPIRED : daysRemaining <= 30 ? CertStatus.EXPIRING_SOON : CertStatus.ACTIVE;
-
-            discoveredList.push({
-              domain: cert.DomainName,
-              sans: cert.SubjectAlternativeNames || [cert.DomainName],
-              issuer: cert.Issuer || 'Amazon',
-              serialNumber: cert.Serial || undefined,
-              fingerprintSha256,
-              keyAlgorithm: cert.KeyAlgorithm?.includes('EC_secp384') ? KeyAlgorithm.ECDSA_P384
-                : cert.KeyAlgorithm?.includes('EC') ? KeyAlgorithm.ECDSA_P256
-                : cert.KeyAlgorithm === 'RSA_4096' ? KeyAlgorithm.RSA_4096
-                : KeyAlgorithm.RSA_2048,
-              notBefore: new Date(cert.NotBefore),
-              notAfter,
-              status,
-              inUseBy: cert.InUseBy || [],
-            });
-          } catch (e: any) {
-            this.logger.warn(`Could not describe ACM cert ${item.CertificateArn}: ${e.message}`);
-          }
-        }
-      } while (nextToken);
-      isLiveAcm = true;
-      this.logger.log(`AWS ACM query succeeded: ${discoveredList.length} certificates in ${region}`);
-    } catch (awsError: any) {
-      await this.repository.updateStatus(tenantId, id, CloudAccountStatus.ERROR);
-      throw new BadRequestException(`AWS ACM sync failed for ${record.name} (${region}): ${awsError.name || ''} ${awsError.message}`.trim());
-    }
-
-    let newlyDiscovered = 0;
-    let updatedCount = 0;
-    const syncedCerts: any[] = [];
-
-    for (const certData of discoveredList) {
-      const result = await this.certificatesRepository.upsertDiscovered(tenantId, certData);
-      if (result.isNew) {
-        newlyDiscovered++;
-      } else {
-        updatedCount++;
-      }
-      syncedCerts.push({
-        domain: result.cert.domain,
-        sans: result.cert.sans,
-        issuer: result.cert.issuer,
-        status: result.cert.status,
-        daysRemaining: result.cert.daysRemaining,
-        inUseBy: certData.inUseBy,
-      });
-    }
-
-    // Update cloud account status and last sync
-    await this.repository.updateStatus(tenantId, id, CloudAccountStatus.CONNECTED);
-
-    // Audit log event
-    await this.auditLogsService.log(tenantId, {
-      actorType: AuditActorType.USER,
-      actorId: 'usr_admin',
-      actorEmail,
-      action: AuditAction.CERT_DISCOVERED,
-      resourceType: 'CLOUD_ACCOUNT',
-      resourceId: id,
-      metadata: {
-        provider: CloudProvider.AWS,
-        cloudAccountName: record.name,
-        region,
-        isLiveAcm,
-        discoveredCount: newlyDiscovered,
-        updatedCount,
-        totalImported: discoveredList.length,
-      },
-    });
-
-    this.logger.log(
-      `ACM discovery complete for tenant ${tenantId} (${record.name}): ${newlyDiscovered} new, ${updatedCount} updated.`,
+    if (!record) throw new NotFoundException(`Cloud account with ID '${id}' not found`);
+    const r = await this.inventory.syncAccount(tenantId, id, actorEmail);
+    const locs = (await this.inventory.locations(tenantId)).filter(l => l.cloudAccountId === id);
+    const certs = await Promise.all(
+      [...new Set(locs.map(l => l.certificateId))].map(cid => this.certificatesRepository.findById(tenantId, cid).catch(() => null)),
     );
-
     return {
-      success: true,
-      message: `Synchronized ${discoveredList.length} certificates from AWS ACM (${region}).`,
-      isLiveAcm,
-      discovered: newlyDiscovered,
-      updated: updatedCount,
-      certificates: syncedCerts,
+      success: r.errors.length === 0,
+      message: `Synchronized ${r.scanned} certificate location(s) from ${record.provider}${r.errors.length ? ` with ${r.errors.length} error(s): ${r.errors.slice(0, 3).join('; ')}` : ''}.`,
+      isLiveAcm: true,
+      discovered: r.newCertificates,
+      updated: r.scanned - r.newCertificates,
+      certificates: certs.filter(Boolean).map((c: any) => ({
+        domain: c.domain, sans: c.sans, issuer: c.issuer, status: c.status, daysRemaining: c.daysRemaining,
+        inUseBy: locs.filter(l => l.certificateId === c.id).map(l => `${l.provider}:${l.accountRef ?? ''}/${l.region ?? ''}`),
+      })),
     };
   }
 

@@ -7,6 +7,8 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { CaDriverService, CaPendingVerificationError } from '../certificates/ca-driver.service';
 import { GatewayJobsService, defaultInstallPaths, type FinishedPlacementJob } from '../gateways/gateway-jobs.service';
 import { CertificateRequestsService } from './requests.service';
+import { IssuerOrdersService, type IssuedCertificate } from '../issuance/issuer-orders.service';
+import { wrapKeyForSubstation } from './key-wrap';
 
 export const QUEUE_PLACEMENT_ISSUE = 'placement-issue';
 type Actor = { id?: string; email?: string };
@@ -31,11 +33,32 @@ export class PlacementsService implements OnModuleInit {
     private readonly gatewayJobs: GatewayJobsService,
     private readonly caDriver: CaDriverService,
     private readonly requests: CertificateRequestsService,
+    private readonly issuerOrders: IssuerOrdersService,
   ) {}
 
   onModuleInit() {
     this.requests.setProcureHandler((t, r) => this.procure(t, r));
     this.gatewayJobs.onPlacementJobFinished(job => this.onJobFinished(job));
+    this.issuerOrders.onIssued(async e => {
+      if (e.placementId) {
+        const p = await this.loadPlacement(e.tenantId, e.placementId);
+        if (p?.status === 'ISSUING') await this.completeIssue(e.tenantId, e.placementId, e.cert);
+      } else if (await this.hasIssuingRequest(e.tenantId, e.certificateId)) {
+        await this.completeCertificateOnly(e.tenantId, e.certificateId, e.cert);
+      }
+    });
+    this.issuerOrders.onFailed(async e => {
+      if (!(await this.hasIssuingRequest(e.tenantId, e.certificateId))) return; // e.g. an ACME order
+      const reqId = (await this.tenantContext.withTenantContext(e.tenantId, c =>
+        c.query(`SELECT id FROM certificate_requests WHERE certificate_id = $1 AND status = 'ISSUING' ORDER BY created_at DESC LIMIT 1`, [e.certificateId]),
+      )).rows[0]?.id ?? null;
+      if (e.placementId) await this.failPlacement(e.tenantId, e.placementId, `Issuer order failed: ${e.error}`, reqId);
+      else if (reqId) {
+        await this.tenantContext.withTenantContext(e.tenantId, c =>
+          c.query(`UPDATE certificate_requests SET status = 'FAILED', error_message = $2, updated_at = NOW() WHERE id = $1`, [reqId, e.error.slice(0, 1000)]),
+        );
+      }
+    });
     this.jobs.register<{ tenantId: string; placementId: string }>({
       name: QUEUE_PLACEMENT_ISSUE,
       retryLimit: 5,
@@ -60,7 +83,19 @@ export class PlacementsService implements OnModuleInit {
     if (!ctx) return;
     const { req, placements } = ctx;
     const names = [req.common_name, ...(req.sans || [])];
+    if (!placements.length && req.request_type !== 'IMPORT') {
+      // Cloud-only issuer (key never leaves the cloud): one order for the certificate itself.
+      await this.issueCertificateOnly(tenantId, req, names);
+      return;
+    }
+    const custody = req.request_type === 'IMPORT' ? 'CSR' : (await this.issuerOrders.describe(tenantId, req.issuer)).custody;
     for (const p of placements) {
+      if (custody === 'CLOUD_EXPORTABLE' && p.gateway_id) {
+        // The key is created by the cloud issuer and encrypted for this substation on export.
+        await this.setPlacement(tenantId, p.id, { status: 'ISSUING', error_message: null });
+        await this.jobs.send(QUEUE_PLACEMENT_ISSUE, { tenantId, placementId: p.id }, { singletonKey: `${p.id}:cloud:${requestId}` });
+        continue;
+      }
       try {
         await this.procurePlacement(tenantId, requestId, req, p, names);
       } catch (err) {
@@ -149,53 +184,139 @@ export class PlacementsService implements OnModuleInit {
   // ------------------------------------------------------------------ issue
   async issue(tenantId: string, placementId: string, finalAttempt = false) {
     const p = await this.loadPlacement(tenantId, placementId);
-    if (!p || p.status !== 'ISSUING' || !p.csr_pem) return;
+    if (!p || p.status !== 'ISSUING') return;
     const req = await this.tenantContext.withTenantContext(tenantId, async c =>
       (await c.query(`SELECT * FROM certificate_requests WHERE certificate_id = $1 AND status = 'ISSUING' ORDER BY created_at DESC LIMIT 1`, [p.certificate_id])).rows[0],
     );
     if (!req) return;
+    const custody = (await this.issuerOrders.describe(tenantId, req.issuer)).custody;
+    if (custody === 'CSR' && !p.csr_pem) return;
     const names = [req.common_name, ...(req.sans || [])];
-    let out: { certificatePem: string; chainPem?: string; fingerprintSha256: string; serialNumber: string; notBefore: string; notAfter: string; issuer: string };
+    let out: IssuedCertificate | null;
     try {
       if (req.issuer === 'INTERNAL') {
         const s = await this.caDriver.issueInternal(tenantId, p.csr_pem, names);
-        out = { ...s, issuer: 'CertFlow Internal CA' };
+        out = { ...s, issuedBy: 'CertFlow Internal CA', purchasedFrom: 'INTERNAL', provider: 'INTERNAL' };
       } else {
-        const s = await this.caDriver.issueOrRenewCertificate({ tenantId, domain: req.common_name, sans: names, csrPem: p.csr_pem, caIntegrationId: req.issuer });
-        const certs = s.certificatePem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
-        out = { ...s, certificatePem: certs[0] || s.certificatePem, chainPem: certs.slice(1).join('\n') || undefined };
+        out = await this.issuerOrders.order(tenantId, {
+          placementId, certificateId: p.certificate_id, issuer: req.issuer, names, csrPem: custody === 'CSR' ? p.csr_pem : undefined, keyAlgorithm: req.key_algorithm,
+        });
+        if (!out) {
+          await this.setPlacement(tenantId, placementId, { error_message: 'Waiting for domain validation / the CA (see DNS records)' });
+          return;
+        }
       }
     } catch (err: any) {
       if (err instanceof CaPendingVerificationError) {
         await this.setPlacement(tenantId, placementId, { error_message: `Waiting for CA: ${err.message}` });
         throw err; // retried with backoff
       }
-      if (finalAttempt) await this.failPlacement(tenantId, placementId, `Issuance failed: ${err.message}`, req.id);
+      if (finalAttempt || err?.status === 400) await this.failPlacement(tenantId, placementId, `Issuance failed: ${err.message}`, req.id);
       else await this.setPlacement(tenantId, placementId, { error_message: `Issuance attempt failed: ${err.message}` });
+      if (err?.status === 400) return; // policy/balance/CAA: retrying will not help
       throw err;
     }
-    const fingerprint = new crypto.X509Certificate(out.certificatePem).fingerprint256.replace(/:/g, '').toLowerCase();
+    await this.completeIssue(tenantId, placementId, out, req);
+  }
+
+  /** Stores an issued certificate on a placement (from issue() or the issuer-order poller). */
+  async completeIssue(tenantId: string, placementId: string, out: IssuedCertificate, reqRow?: any) {
+    const p = await this.loadPlacement(tenantId, placementId);
+    if (!p) return;
+    const req = reqRow ?? (await this.tenantContext.withTenantContext(tenantId, async c =>
+      (await c.query(`SELECT * FROM certificate_requests WHERE certificate_id = $1 AND status = 'ISSUING' ORDER BY created_at DESC LIMIT 1`, [p.certificate_id])).rows[0],
+    ));
+    if (!req) return;
+    const fingerprint = out.fingerprintSha256;
+    let keyId: string = p.pending_key_id;
+    let wrapped: string | null = null;
+    if (out.privateKeyPem) {
+      // Cloud-exported key: encrypt it for this substation at once; the plaintext is dropped here.
+      const kek = (await this.tenantContext.withTenantContext(tenantId, c => c.query(`SELECT kek_public_key FROM gateways WHERE id = $1`, [p.gateway_id]))).rows[0]?.kek_public_key;
+      if (!kek) {
+        await this.failPlacement(tenantId, placementId, 'Substation has not reported its key-encryption key; cannot deliver the cloud-issued key', req.id);
+        return;
+      }
+      keyId = `cl-${p.id.slice(0, 8)}-${crypto.randomBytes(6).toString('hex')}`;
+      wrapped = JSON.stringify(wrapKeyForSubstation(out.privateKeyPem, kek, p.gateway_id, keyId));
+      out.privateKeyPem = undefined;
+    }
     await this.tenantContext.withTenantContext(tenantId, async c => {
       await c.query(
         `UPDATE certificate_placements SET certificate_pem = $2, chain_pem = $3, fingerprint_sha256 = $4, not_after = $5,
-                key_id = pending_key_id, pending_key_id = NULL, status = 'ISSUED', error_message = NULL, updated_at = NOW()
+                key_id = $6, pending_key_id = NULL, wrapped_key = $7::jsonb, status = $8, error_message = NULL, updated_at = NOW()
           WHERE id = $1`,
-        [placementId, out.certificatePem, out.chainPem ?? null, fingerprint, new Date(out.notAfter)],
+        [placementId, out.certificatePem, out.chainPem ?? null, fingerprint, new Date(out.notAfter), keyId, wrapped, wrapped ? 'KEY_PENDING' : 'ISSUED'],
       );
       // The certificate record mirrors the first placement; each placement has its own key/cert.
       await c.query(
         `UPDATE certificates SET certificate_pem = $2, chain_pem = $3, fingerprint_sha256 = $4, serial_number = $5, not_before = $6,
-                not_after = $7, issuer = $8, status = 'PENDING_DEPLOYMENT', key_gateway_id = $9, key_id = $10, updated_at = NOW()
+                not_after = $7, issuer = $8, issued_by = $8, purchased_from = $11, status = 'PENDING_DEPLOYMENT', key_gateway_id = $9, key_id = $10, updated_at = NOW()
           WHERE id = $1 AND (not_after IS NULL OR not_after <= $7)`,
         [p.certificate_id, out.certificatePem, out.chainPem ?? null, fingerprint, out.serialNumber, new Date(out.notBefore),
-         new Date(out.notAfter), out.issuer, p.gateway_id, p.pending_key_id],
+         new Date(out.notAfter), out.issuedBy, p.gateway_id, keyId, out.purchasedFrom],
       );
+      if (out.resourceId) await this.recordLocation(c, tenantId, p.certificate_id, out);
     });
     await this.auditLogs.log(tenantId, {
       actorType: AuditActorType.SYSTEM, actorId: 'workflow', action: req.request_type === 'RENEWAL' ? AuditAction.CERT_RENEWED : AuditAction.CERT_ISSUED,
-      resourceType: 'CERTIFICATE', resourceId: p.certificate_id, metadata: { placement: p.label, requestId: req.id, fingerprint, issuer: out.issuer, notAfter: out.notAfter },
+      resourceType: 'CERTIFICATE', resourceId: p.certificate_id,
+      metadata: { placement: p.label, requestId: req.id, fingerprint, issuedBy: out.issuedBy, purchasedFrom: out.purchasedFrom, notAfter: out.notAfter },
     });
+    if (wrapped) {
+      const job = await this.gatewayJobs.createJob(tenantId, {
+        gatewayId: p.gateway_id, type: GatewayJobType.IMPORT_KEY, payload: JSON.parse(wrapped), idempotencyKey: `cloudkey-${p.id}-${fingerprint}`,
+        certificateId: p.certificate_id, placementId: p.id, requestId: req.id, actor: { email: 'workflow' },
+      });
+      await this.setPlacement(tenantId, placementId, { last_job_id: job.id });
+      return; // IMPORT_KEY result continues with afterIssued()
+    }
     await this.afterIssued(tenantId, placementId);
+  }
+
+  private async hasIssuingRequest(tenantId: string, certificateId: string) {
+    const r = await this.tenantContext.withTenantContext(tenantId, c =>
+      c.query(`SELECT 1 FROM certificate_requests WHERE certificate_id = $1 AND status = 'ISSUING' LIMIT 1`, [certificateId]),
+    );
+    return r.rows.length > 0;
+  }
+
+  /** Cloud-only issuers (e.g. Google-managed, non-exportable ACM): no placements, one order. */
+  private async issueCertificateOnly(tenantId: string, req: any, names: string[]) {
+    try {
+      const out = await this.issuerOrders.order(tenantId, { placementId: null, certificateId: req.certificate_id, issuer: req.issuer, names, keyAlgorithm: req.key_algorithm });
+      if (out) await this.completeCertificateOnly(tenantId, req.certificate_id, out);
+    } catch (err: any) {
+      await this.tenantContext.withTenantContext(tenantId, c =>
+        c.query(`UPDATE certificate_requests SET status = 'FAILED', error_message = $2, updated_at = NOW() WHERE id = $1`, [req.id, String(err.message).slice(0, 1000)]),
+      );
+    }
+  }
+
+  async completeCertificateOnly(tenantId: string, certificateId: string, out: IssuedCertificate) {
+    await this.tenantContext.withTenantContext(tenantId, async c => {
+      await c.query(
+        `UPDATE certificates SET certificate_pem = $2, chain_pem = $3, fingerprint_sha256 = $4, serial_number = $5, not_before = $6, not_after = $7,
+                issuer = $8, issued_by = $8, purchased_from = $9, status = 'ACTIVE', updated_at = NOW() WHERE id = $1`,
+        [certificateId, out.certificatePem, out.chainPem ?? null, out.fingerprintSha256, out.serialNumber, new Date(out.notBefore), new Date(out.notAfter), out.issuedBy, out.purchasedFrom],
+      );
+      if (out.resourceId) await this.recordLocation(c, tenantId, certificateId, out);
+      await c.query(`UPDATE certificate_requests SET status = 'ISSUED', updated_at = NOW() WHERE certificate_id = $1 AND status = 'ISSUING'`, [certificateId]);
+    });
+    await this.auditLogs.log(tenantId, {
+      actorType: AuditActorType.SYSTEM, actorId: 'workflow', action: AuditAction.CERT_ISSUED, resourceType: 'CERTIFICATE', resourceId: certificateId,
+      metadata: { issuedBy: out.issuedBy, purchasedFrom: out.purchasedFrom, resourceId: out.resourceId, notAfter: out.notAfter },
+    });
+  }
+
+  private async recordLocation(c: any, tenantId: string, certificateId: string, out: IssuedCertificate) {
+    const region = /^arn:aws:acm:([^:]+):(\d+):/.exec(out.resourceId || '');
+    await c.query(
+      `INSERT INTO certificate_locations (tenant_id, certificate_id, cloud_account_id, provider, account_ref, region, resource_id, exportable)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (tenant_id, resource_id) DO UPDATE SET certificate_id = EXCLUDED.certificate_id, last_seen_at = NOW()`,
+      [tenantId, certificateId, out.cloudAccountId ?? null, out.provider, region?.[2] ?? null, region?.[1] ?? null, out.resourceId, null],
+    );
   }
 
   /** Placement has key + certificate: apply per the request's mode; close the request when all are issued. */

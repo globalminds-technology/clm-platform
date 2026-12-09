@@ -11,10 +11,12 @@ import { CloudAccountsModule } from '../cloud-accounts/cloud-accounts.module';
 import { TenantsModule } from '../tenants/tenants.module';
 import { GatewaysModule } from '../gateways/gateways.module';
 import { CaIntegrationsModule } from '../ca-integrations/ca-integrations.module';
+import { DnsModule } from '../issuance/dns/dns.module';
 
 @Module({
   imports: [
     TenancyModule,
+    DnsModule,
     AuditLogsModule,
     CryptoModule,
     forwardRef(() => CloudAccountsModule),

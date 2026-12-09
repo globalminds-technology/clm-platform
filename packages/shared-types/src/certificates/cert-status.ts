@@ -31,6 +31,7 @@ export enum CertificateTrackingMode {
   MANAGED_CLOUD = 'MANAGED_CLOUD', // AWS ACM, CloudFront, Route53 zero-touch
   MANAGED_GATEWAY = 'MANAGED_GATEWAY', // Satellite Gateway on-prem / VM webserver
   PRIVATE_PKI = 'PRIVATE_PKI', // Internal service mesh / mTLS
+  ACME_CLIENT = 'ACME_CLIENT', // Issued to an ACME client (cert-manager, certbot) by the CertFlow ACME server
 }
 
 

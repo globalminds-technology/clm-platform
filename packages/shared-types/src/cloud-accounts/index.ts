@@ -3,6 +3,7 @@ export enum CloudProvider {
   AZURE = 'AZURE',
   GCP = 'GCP',
   CLOUDFLARE = 'CLOUDFLARE',
+  OCI = 'OCI',
 }
 
 export enum CloudAccountAuthType {
@@ -53,6 +54,15 @@ export interface CreateCloudAccountRequest {
   azureClientSecret?: string;
   gcpProjectId?: string;
   gcpServiceAccountJson?: string;
+  /** OCI API key auth */
+  ociTenancyOcid?: string;
+  ociUserOcid?: string;
+  ociFingerprint?: string;
+  ociPrivateKey?: string;
+  ociCompartmentOcid?: string;
+  /** Extra inventory scope: AWS regions, Azure Key Vault URIs. */
+  regions?: string[];
+  vaultUris?: string[];
   cloudflareApiToken?: string;
   cloudflareZoneId?: string;
 }
