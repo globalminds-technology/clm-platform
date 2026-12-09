@@ -41,6 +41,7 @@ export enum GatewayJobType {
   HTTP01_PUBLISH = 'HTTP01_PUBLISH',
   HTTP01_CLEANUP = 'HTTP01_CLEANUP',
   UPGRADE_AGENT = 'UPGRADE_AGENT',
+  IMPORT_KEY = 'IMPORT_KEY',
 }
 
 export enum GatewayJobStatus {

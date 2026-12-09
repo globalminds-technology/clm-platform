@@ -4,6 +4,7 @@ import type PgBoss = require('pg-boss');
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { MailService } from '../../shared/mail/mail.service';
 import { JobsService } from '../../shared/jobs/jobs.service';
+import { CertificateRequestsService } from '../workflow/requests.service';
 import { CertificatesService } from '../certificates/certificates.service';
 import { GatewayJobsService } from '../gateways/gateway-jobs.service';
 
@@ -69,6 +70,8 @@ export class LifecycleSchedulerService implements OnModuleInit {
     private readonly certificatesService: CertificatesService,
     @Inject(forwardRef(() => GatewayJobsService))
     private readonly gatewayJobs: GatewayJobsService,
+    @Inject(forwardRef(() => CertificateRequestsService))
+    private readonly certificateRequests: CertificateRequestsService,
   ) {
     this.scanCron = config.get<string>('LIFECYCLE_SCAN_CRON') || '*/5 * * * *';
   }
@@ -181,6 +184,16 @@ export class LifecycleSchedulerService implements OnModuleInit {
   private async renewCertificate(job: PgBoss.JobWithMetadata<CertJob>): Promise<void> {
     const { tenantId, certificateId } = job.data;
     try {
+      // Certificates installed through placements renew through the request workflow:
+      // a new key on every substation, auto-approved when the product allows it.
+      const placed = await this.tenantContextService.withTenantContext(tenantId, c =>
+        c.query(`SELECT 1 FROM certificate_placements WHERE certificate_id = $1 LIMIT 1`, [certificateId]),
+      );
+      if (placed.rows[0]) {
+        const r = await this.certificateRequests.createRenewalRequest(tenantId, certificateId, 'expiry window');
+        this.logger.log(`Renewal request ${r.id} (${r.status}) for placed certificate ${certificateId}`);
+        return;
+      }
       const cert = await this.certificatesService.renew(tenantId, certificateId);
       this.logger.log(`Auto-renewed certificate ${cert.domain} (${certificateId})`);
     } catch (err: any) {

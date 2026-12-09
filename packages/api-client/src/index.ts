@@ -13,5 +13,6 @@ export * from './endpoints/ca-integrations';
 export * from './endpoints/scheduler';
 export * from './endpoints/admin';
 export * from './endpoints/domains';
+export * from './endpoints/workflow';
 export * from './mock/mock-client';
 

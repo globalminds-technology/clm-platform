@@ -65,6 +65,12 @@ func (e *Executor) Run(ctx context.Context, job *protocol.SignedJob, log Logger)
 			return nil, err
 		}
 		return e.upgrade(ctx, p, log)
+	case protocol.TypeImportKey:
+		var p protocol.ImportKeyPayload
+		if err := decode(job.Payload, &p); err != nil {
+			return nil, err
+		}
+		return e.importKey(job.GatewayID, p, log)
 	default:
 		return nil, fmt.Errorf("unsupported job type %q", job.Type)
 	}

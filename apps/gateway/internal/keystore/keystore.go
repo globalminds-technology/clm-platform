@@ -4,6 +4,7 @@ package keystore
 
 import (
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -90,4 +91,79 @@ func (s *Store) PEM(keyID string) ([]byte, crypto.Signer, error) {
 		return nil, nil, errors.New("stored key is not a signing key")
 	}
 	return data, signer, nil
+}
+
+// KEK returns the substation's X25519 key-encryption key, creating it on first use.
+// It is independent of the TLS identity, so client-certificate rotation never strands
+// a key that was encrypted for this substation.
+func (s *Store) KEK() (*ecdh.PrivateKey, error) {
+	p := filepath.Join(filepath.Dir(s.dir), "kek.key")
+	if data, err := os.ReadFile(p); err == nil {
+		block, _ := pem.Decode(data)
+		if block == nil {
+			return nil, errors.New("kek.key is corrupt")
+		}
+		k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			return nil, err
+		}
+		xk, ok := k.(*ecdh.PrivateKey)
+		if !ok || xk.Curve() != ecdh.X25519() {
+			return nil, errors.New("kek.key is not an X25519 key")
+		}
+		return xk, nil
+	}
+	k, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		return nil, err
+	}
+	return k, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
+}
+
+// Import stores a private key delivered by an IMPORT_KEY job. Existing keys are never
+// overwritten. Returns the key algorithm.
+func (s *Store) Import(keyID string, keyPEM []byte) (string, error) {
+	p, err := s.path(keyID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(p); err == nil {
+		return "", fmt.Errorf("key %s already exists", keyID)
+	}
+	block, _ := pem.Decode(keyPEM)
+	if block == nil {
+		return "", errors.New("imported key is not PEM")
+	}
+	var key any
+	switch block.Type {
+	case "PRIVATE KEY":
+		key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+	case "RSA PRIVATE KEY":
+		key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+	case "EC PRIVATE KEY":
+		key, err = x509.ParseECPrivateKey(block.Bytes)
+	default:
+		return "", fmt.Errorf("unsupported key type %s", block.Type)
+	}
+	if err != nil {
+		return "", fmt.Errorf("imported key does not parse: %w", err)
+	}
+	algo := ""
+	switch k := key.(type) {
+	case *rsa.PrivateKey:
+		algo = fmt.Sprintf("RSA_%d", k.N.BitLen())
+	case *ecdsa.PrivateKey:
+		algo = "ECDSA_" + k.Curve.Params().Name
+	default:
+		return "", errors.New("only RSA and ECDSA keys can be imported")
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", err
+	}
+	return algo, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }

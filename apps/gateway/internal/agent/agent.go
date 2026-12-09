@@ -9,6 +9,7 @@ package agent
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -142,8 +143,15 @@ func (a *Agent) pollOnce(ctx context.Context) error {
 		}
 	}
 	out := a.jobs.Outgoing()
+	kekPub := ""
+	if kek, err := a.exec.Keys.KEK(); err == nil {
+		kekPub = base64.StdEncoding.EncodeToString(kek.PublicKey().Bytes())
+	} else {
+		a.Log.Error("key-encryption key unavailable", "err", err.Error())
+	}
 	resp, err := a.hub.Poll(ctx, protocol.PollRequest{
-		Version: a.Version, Hostname: sysinfo.Hostname(), IP: sysinfo.OutboundIP(), OS: sysinfo.OS(),
+		KEKPublicKey: kekPub,
+		Version:      a.Version, Hostname: sysinfo.Hostname(), IP: sysinfo.OutboundIP(), OS: sysinfo.OS(),
 		Metrics: protocol.Metrics{
 			CPUPercent: a.cpu.Percent(), MemoryMB: sysinfo.MemoryMB(), UptimeSec: sysinfo.UptimeSec(),
 			CachedJobs: len(a.jobs.IDs()), PendingResults: len(out),
@@ -322,4 +330,3 @@ func (a *Agent) flushOutbox(ctx context.Context) {
 		}
 	}
 }
-

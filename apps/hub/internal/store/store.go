@@ -134,6 +134,7 @@ func (s *Store) RotateCert(ctx context.Context, g *Gateway, fp, serial string, e
 type PollInfo struct {
 	Version, Hostname, IP, OS string
 	Metrics                   any
+	KEKPublicKey              string // validated base64 X25519 public key, or ""
 }
 
 type JobRow struct {
@@ -154,8 +155,8 @@ func (s *Store) Poll(ctx context.Context, g *Gateway, info PollInfo, cached []st
 			`UPDATE gateways SET last_poll_at = NOW(), last_heartbeat_at = NOW(), status = 'ONLINE', health_state = 'HEALTHY',
 			        version = COALESCE(NULLIF($2, ''), version), hostname = COALESCE(NULLIF($3, ''), hostname),
 			        ip_address = COALESCE(NULLIF($4, ''), ip_address), os = COALESCE(NULLIF($5, ''), os),
-			        metrics = $6, updated_at = NOW()
-			  WHERE id = $1`, g.ID, info.Version, info.Hostname, info.IP, info.OS, metrics); err != nil {
+			        metrics = $6, kek_public_key = COALESCE(NULLIF($7, ''), kek_public_key), updated_at = NOW()
+			  WHERE id = $1`, g.ID, info.Version, info.Hostname, info.IP, info.OS, metrics, info.KEKPublicKey); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,

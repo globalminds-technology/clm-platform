@@ -26,6 +26,7 @@ const (
 	TypeHTTP01Publish = "HTTP01_PUBLISH"
 	TypeHTTP01Cleanup = "HTTP01_CLEANUP"
 	TypeUpgradeAgent  = "UPGRADE_AGENT"
+	TypeImportKey     = "IMPORT_KEY"
 )
 
 type EnrollRequest struct {
@@ -70,6 +71,9 @@ type PollRequest struct {
 	OS           string   `json:"os"`
 	Metrics      Metrics  `json:"metrics"`
 	CachedJobIDs []string `json:"cachedJobIds"` // jobs already held locally; not re-sent
+	// KEKPublicKey is the substation's X25519 key-encryption public key (base64, 32 bytes).
+	// Imported private keys are encrypted to it so only this substation can read them.
+	KEKPublicKey string `json:"kekPublicKey,omitempty"`
 }
 
 type PollResponse struct {
@@ -184,4 +188,27 @@ type UpgradePayload struct {
 	Version string `json:"version"`
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
+}
+
+// ImportKeyPayload delivers a private key (manual import) encrypted for one substation:
+// X25519(ephemeral, substation KEK) -> HKDF-SHA256 (info = ImportKeyInfo) -> AES-256-GCM,
+// additional data = KeyID. The control plane and the hub never hold the plaintext key.
+type ImportKeyPayload struct {
+	KeyID              string `json:"keyId"`
+	Scheme             string `json:"scheme"` // "X25519-HKDF-SHA256-A256GCM"
+	EphemeralPublicKey string `json:"ephemeralPublicKey"`
+	Nonce              string `json:"nonce"`
+	Ciphertext         string `json:"ciphertext"`
+}
+
+type ImportKeyResult struct {
+	KeyID     string `json:"keyId"`
+	Algorithm string `json:"algorithm"`
+}
+
+const ImportKeyScheme = "X25519-HKDF-SHA256-A256GCM"
+
+// ImportKeyInfo is the HKDF info string; it binds the key to the gateway and key id.
+func ImportKeyInfo(gatewayID, keyID string) string {
+	return "clm-import-key-v1|" + gatewayID + "|" + keyID
 }

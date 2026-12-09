@@ -113,6 +113,8 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 
 **Done when:** a wildcard request with DC + DR placements goes through approval, is issued, and is deployed by both substations on schedule.
 
+**Status (2026-12-09): implemented.** Products/owners/approvers with budgets, auto-created UNASSIGNED names, policy check (names, type, key, placements, schedule, CAA), N-of-M approvals with self-approval blocked and renewals auto-approved, per-placement keys generated on each substation (GENERATE_CSR -> per-tenant internal CA or CA integration -> INSTALL_CERT), apply modes AUTO / SCHEDULED / MANUAL (Apply button), manual import with the key encrypted per substation (X25519-HKDF-SHA256-A256GCM, IMPORT_KEY job), real approval inbox. Verified: wildcard DC + DR request approved, issued and deployed by both substations on schedule. Still to test in the testing phase: import + Apply and renewal redeploy end to end.
+
 **Demo:** the full purchase-and-apply story.
 
 ### Phase 4: Issuers, DNS & ACME (weeks 9–12)

@@ -12,8 +12,7 @@ import {
   AlertCircle,
   LayoutDashboard,
   Boxes,
-  ArrowLeft,
-} from 'lucide-react';
+  ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -23,6 +22,7 @@ export type AppTab =
   | 'certificates'
   | 'add-certificate'
   | 'gateways'
+  | 'requests'
   | 'compliance'
   | 'integrations'
   | 'audit'
@@ -76,6 +76,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'gateways',
       onClick: () => setActiveTab('gateways'),
       hidden: !can('viewGateways'),
+    },
+    {
+      id: 'requests',
+      label: 'Requests & Approvals',
+      icon: <ClipboardCheck className="h-5 w-5" />,
+      active: activeTab === 'requests',
+      onClick: () => setActiveTab('requests'),
     },
     {
       id: 'integrations',
@@ -145,6 +152,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       gateways: {
         title: 'Local Gateways',
         content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+      },
+      requests: {
+        title: 'Certificate Requests',
+        content: 'Request certificates, approve requests for your products, and place certificates on your substations (DC, DR, ...) now, on a schedule, or with the Apply button.',
       },
       compliance: {
         title: 'Policy Governance & Compliance Audits',

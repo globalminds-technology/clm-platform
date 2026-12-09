@@ -158,6 +158,7 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request, g *store.Gateway) 
 	}
 	rows, revoked, err := s.Store.Poll(r.Context(), g, store.PollInfo{
 		Version: trim(req.Version, 50), Hostname: trim(req.Hostname, 255), IP: trim(req.IP, 45), OS: trim(req.OS, 64), Metrics: req.Metrics,
+		KEKPublicKey: validKEK(req.KEKPublicKey),
 	}, cached, s.MaxJobsPerPoll)
 	if err != nil {
 		s.fail(w, "poll", err)
@@ -313,4 +314,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// validKEK accepts only a base64-encoded 32-byte X25519 public key.
+func validKEK(v string) string {
+	raw, err := base64.StdEncoding.DecodeString(v)
+	if err != nil || len(raw) != 32 {
+		return ""
+	}
+	return v
 }

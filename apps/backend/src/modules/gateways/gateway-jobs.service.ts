@@ -32,6 +32,35 @@ export interface CreateJobInput {
   certificateId?: string | null;
   idempotencyKey?: string;
   actor?: { id?: string; email?: string };
+  /** Certificate workflow links; results of such jobs go to the workflow handler. */
+  placementId?: string;
+  requestId?: string;
+}
+
+/** Default install locations per profile; "*.x.com" is written as "wildcard.x.com". */
+export function defaultInstallPaths(profile: string, domain: string): Record<string, string> {
+  const safe = String(domain).toLowerCase().replace(/^\*\./, 'wildcard.').replace(/[^a-z0-9.-]/g, '_');
+  const defaults: Record<string, Record<string, string>> = {
+    NGINX: { certPath: `/etc/nginx/ssl/${safe}.crt`, keyPath: `/etc/nginx/ssl/${safe}.key` },
+    APACHE: { certPath: `/etc/apache2/ssl/${safe}.crt`, keyPath: `/etc/apache2/ssl/${safe}.key`, chainPath: `/etc/apache2/ssl/${safe}.chain.crt` },
+    FILE: { certPath: `/etc/ssl/clm/${safe}/cert.pem`, keyPath: `/etc/ssl/clm/${safe}/key.pem` },
+    POSTGRESQL: { certPath: `/etc/postgresql/ssl/${safe}.crt`, keyPath: `/etc/postgresql/ssl/${safe}.key` },
+    MONGODB: { bundlePath: `/etc/mongod/ssl/${safe}.pem` },
+  };
+  return defaults[profile] ?? defaults.FILE!;
+}
+
+export interface FinishedPlacementJob {
+  id: string;
+  tenant_id: string;
+  gateway_id: string;
+  type: GatewayJobType;
+  status: 'COMPLETED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+  result: any;
+  error_message: string | null;
+  placement_id: string;
+  request_id: string | null;
+  certificate_id: string | null;
 }
 
 const KIND_BY_TYPE: Record<GatewayJobType, GatewayJobKind> = {
@@ -42,6 +71,7 @@ const KIND_BY_TYPE: Record<GatewayJobType, GatewayJobKind> = {
   [GatewayJobType.SCAN_NETWORK]: GatewayJobKind.DISCOVERY,
   [GatewayJobType.SCAN_FILES]: GatewayJobKind.DISCOVERY,
   [GatewayJobType.UPGRADE_AGENT]: GatewayJobKind.MAINTENANCE,
+  [GatewayJobType.IMPORT_KEY]: GatewayJobKind.EXECUTION,
 };
 
 const MAX_SCHEDULE_AHEAD_DAYS = 90;
@@ -60,6 +90,12 @@ export const QUEUE_GATEWAY_JOB_RESULTS = 'gateway-job-results';
 @Injectable()
 export class GatewayJobsService implements OnModuleInit {
   private readonly logger = new Logger(GatewayJobsService.name);
+  private placementHandler?: (job: FinishedPlacementJob) => Promise<void>;
+
+  /** The certificate workflow registers here to receive results of placement jobs. */
+  onPlacementJobFinished(handler: (job: FinishedPlacementJob) => Promise<void>) {
+    this.placementHandler = handler;
+  }
 
   constructor(
     private readonly tenantContext: TenantContextService,
@@ -75,10 +111,33 @@ export class GatewayJobsService implements OnModuleInit {
       cron: '* * * * *',
       retryLimit: 0,
       handler: async () => {
-        await this.processResults();
+        if (this.processing) return;
+        this.processing = true;
+        try {
+          await this.processResults();
+        } finally {
+          this.processing = false;
+        }
       },
     });
+    // Cron runs once a minute at most; nudge the same queue every few seconds so a result
+    // is acted on soon after the substation reports it. singletonKey keeps one run queued
+    // across all backend instances.
+    const everyMs = Math.max(2000, Number(process.env.GATEWAY_RESULTS_POLL_MS) || 5000);
+    this.resultsTimer = setInterval(() => {
+      this.jobs
+        .send(QUEUE_GATEWAY_JOB_RESULTS, {}, { singletonKey: 'results-tick', singletonSeconds: Math.ceil(everyMs / 1000) })
+        .catch(() => undefined);
+    }, everyMs);
+    this.resultsTimer.unref?.();
   }
+
+  onModuleDestroy() {
+    if (this.resultsTimer) clearInterval(this.resultsTimer);
+  }
+
+  private processing = false;
+  private resultsTimer?: NodeJS.Timeout;
 
   // ---------------------------------------------------------------- create
   async createJob(tenantId: string, input: CreateJobInput): Promise<GatewayJob> {
@@ -117,8 +176,8 @@ export class GatewayJobsService implements OnModuleInit {
       }
       const res = await client.query(
         `INSERT INTO gateway_jobs (tenant_id, gateway_id, kind, type, not_before, expires_at, payload, payload_sha256,
-                                   idempotency_key, certificate_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, encode(sha256(convert_to(($7::jsonb)::text, 'UTF8')), 'hex'), $8, $9, $10)
+                                   idempotency_key, certificate_id, created_by, placement_id, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, encode(sha256(convert_to(($7::jsonb)::text, 'UTF8')), 'hex'), $8, $9, $10, $11, $12)
          ON CONFLICT (gateway_id, idempotency_key) DO NOTHING
          RETURNING *`,
         [
@@ -132,6 +191,8 @@ export class GatewayJobsService implements OnModuleInit {
           input.idempotencyKey || crypto.randomUUID(),
           input.certificateId ?? null,
           input.actor?.email || input.actor?.id || 'system',
+          input.placementId ?? null,
+          input.requestId ?? null,
         ],
       );
       if (!res.rows[0]) throw new ConflictException('A job with this idempotency key already exists');
@@ -166,6 +227,11 @@ export class GatewayJobsService implements OnModuleInit {
         need(/^[A-Za-z0-9._-]{1,128}$/.test(p.keyId || ''), 'keyId is required');
         need([p.certPath, p.keyPath, p.chainPath, p.bundlePath].some(absPath), 'at least one absolute target path is required');
         need(!JSON.stringify(p).includes('PRIVATE KEY'), 'private keys must never be sent in a job');
+        break;
+      case GatewayJobType.IMPORT_KEY:
+        need(/^[A-Za-z0-9._-]{1,128}$/.test(p.keyId || ''), 'keyId is required');
+        need(p.scheme === 'X25519-HKDF-SHA256-A256GCM' && !!p.ephemeralPublicKey && !!p.nonce && !!p.ciphertext, 'an encrypted key is required');
+        need(!JSON.stringify(p).includes('PRIVATE KEY'), 'keys must be encrypted for the substation');
         break;
       case GatewayJobType.SCAN_NETWORK:
         need(Array.isArray(p.targets) && p.targets.length > 0 && p.targets.length <= 4096, 'targets: 1–4096 host[:port] entries');
@@ -238,15 +304,7 @@ export class GatewayJobsService implements OnModuleInit {
     if (!Object.values(InstallProfile).includes(profile as InstallProfile)) {
       throw new BadRequestException(`profile must be one of ${Object.values(InstallProfile).join(', ')}`);
     }
-    const safe = String(cert.domain).replace(/[^A-Za-z0-9.-]/g, '_');
-    const defaults: Record<string, Record<string, string>> = {
-      NGINX: { certPath: `/etc/nginx/ssl/${safe}.crt`, keyPath: `/etc/nginx/ssl/${safe}.key` },
-      APACHE: { certPath: `/etc/apache2/ssl/${safe}.crt`, keyPath: `/etc/apache2/ssl/${safe}.key`, chainPath: `/etc/apache2/ssl/${safe}.chain.crt` },
-      FILE: { certPath: `/etc/ssl/clm/${safe}/cert.pem`, keyPath: `/etc/ssl/clm/${safe}/key.pem` },
-      POSTGRESQL: { certPath: `/etc/postgresql/ssl/${safe}.crt`, keyPath: `/etc/postgresql/ssl/${safe}.key` },
-      MONGODB: { bundlePath: `/etc/mongod/ssl/${safe}.pem` },
-    };
-    const paths = { ...defaults[profile], ...(opts.installPaths || {}) };
+    const paths = { ...defaultInstallPaths(profile, cert.domain), ...(opts.installPaths || {}) };
     const payload: Record<string, unknown> = { profile, certificatePem: cert.certificate_pem, keyId: cert.key_id, ...paths };
     if (opts.verifyHost) {
       payload.verifyHost = opts.verifyHost;
@@ -420,15 +478,22 @@ export class GatewayJobsService implements OnModuleInit {
   async processResults(): Promise<number> {
     const rows = await this.tenantContext.withSystemContext(async client => {
       const res = await client.query(
-        `SELECT id, tenant_id, gateway_id, type, result, certificate_id, payload
-           FROM gateway_jobs WHERE status = 'COMPLETED' AND result_processed_at IS NULL
-          ORDER BY completed_at LIMIT 200`,
+        `SELECT id, tenant_id, gateway_id, type, status, result, error_message, certificate_id, payload, placement_id, request_id
+           FROM gateway_jobs
+          WHERE result_processed_at IS NULL
+            AND (status = 'COMPLETED' OR (placement_id IS NOT NULL AND status IN ('FAILED', 'EXPIRED', 'CANCELLED')))
+          ORDER BY COALESCE(completed_at, updated_at) LIMIT 200`,
       );
       return res.rows;
     });
     for (const job of rows) {
       try {
-        await this.processOne(job);
+        if (job.placement_id) {
+          if (!this.placementHandler) continue; // workflow not loaded yet; retry next run
+          await this.placementHandler(job);
+        } else {
+          await this.processOne(job);
+        }
       } catch (err: any) {
         this.logger.error(`Could not process result of job ${job.id}: ${err.message}`);
       }

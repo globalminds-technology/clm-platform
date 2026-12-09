@@ -18,6 +18,7 @@ import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.module';
 import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.module';
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
+import { WorkflowModule } from './modules/workflow/workflow.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { DomainsModule } from './modules/domains/domains.module';
@@ -46,6 +47,7 @@ import { DomainsModule } from './modules/domains/domains.module';
     CloudAccountsModule,
     CaIntegrationsModule,
     LifecycleSchedulerModule,
+    WorkflowModule,
     DiscoveryModule,
     AdminModule,
     DomainsModule,
