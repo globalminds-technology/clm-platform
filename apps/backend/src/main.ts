@@ -24,6 +24,11 @@ async function bootstrap() {
   app.use('/api/v1/acme', function acmeJoseBody(req: any, res: any, next: any) {
     return joseParser(req, res, next);
   });
+  // AWS SNS posts JSON with Content-Type text/plain; keep the raw text for signature checks.
+  const snsParser = require('express').text({ type: '*/*', limit: '256kb' });
+  app.use('/api/v1/marketplace/aws/sns', function snsTextBody(req: any, res: any, next: any) {
+    return snsParser(req, res, next);
+  });
 
   // Global Route Prefix
   app.setGlobalPrefix('api/v1');

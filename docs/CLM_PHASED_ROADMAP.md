@@ -190,6 +190,16 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 
 *Business prerequisite (start now): AWS Marketplace seller registration.*
 
+**Status (2026-12-09): built; live AWS checks are in the testing phase (needs a published listing, a test buyer and IAM permissions).**
+- Fulfillment URL `POST /api/v1/marketplace/aws/register` resolves the buyer (ResolveCustomer: AWS account id + license ARN, the current integration model) and sends them to `/marketplace/onboard` in the tenant portal. One form creates the organization and its Tenant Admin, linked to the AWS agreement (sign-up link is single-use, 24 h).
+- Entitlements (GetEntitlements) set the plan: each contract dimension in the listing maps to a tier and limits (editable in the owner Billing tab). Contracts of any term (one-time, monthly, quarterly, yearly, multi-year, private offers) arrive the same way. A tenant whose agreement ends is suspended.
+- Hourly metering: a job records usage per metered dimension (managed certificates, online substations, paid CA orders) once per hour and sends it with BatchMeterUsage (LicenseArn + account id, 25 per call). Records are idempotent per hour, retried until AWS accepts them, and marked expired after AWS's 6-hour window. Units included in a contract are not billed again.
+- Events: SNS topics (signature checked, topic allow-list, auto-confirm) and EventBridge (API destination with a shared key) for subscribe, unsubscribe and entitlement/agreement changes. On "unsubscribe pending" the last hour is metered at once.
+- Change and cancel requests: tenants ask from the account console (upgrade, downgrade, renewal, term change, cancel); owners answer with an AWS private offer and track the request in the owner Billing tab.
+- Billing views: owner area (subscriptions, metering health, problems, dimensions, requests, AWS events) and account console (plan, channel, contract, hourly usage sent to AWS, requests). Direct tenants still get invoices; marketplace tenants no longer do (AWS bills them).
+- Also fixed: tenants created after migration 0010 had no products, so CLM was blocked for new sign-ups; a trigger now enables CLM for every new tenant.
+- Backend env: `AWS_MARKETPLACE_PRODUCT_CODE`, `AWS_MARKETPLACE_SNS_TOPIC_ARNS`, `AWS_MARKETPLACE_EVENTS_KEY`; the AWS identity needs `aws-marketplace:ResolveCustomer`, `aws-marketplace:BatchMeterUsage` and `aws-marketplace:GetEntitlements`.
+
 ### Phase 7: Windows & hardening (weeks 19–21)
 **Goal:** enterprise readiness.
 

@@ -11,3 +11,4 @@ export * from './ca-integrations';
 export * from './workflow';
 export * from './issuance';
 export * from './account';
+export * from './billing';

@@ -16,5 +16,6 @@ export * from './endpoints/domains';
 export * from './endpoints/workflow';
 export * from './endpoints/issuance';
 export * from './endpoints/account';
+export * from './endpoints/marketplace';
 export * from './mock/mock-client';
 

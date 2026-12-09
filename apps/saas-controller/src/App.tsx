@@ -9,6 +9,7 @@ import { ProductSwitcher, AddOrgModal } from './components/shared/ProductSwitche
 import { TenantsView } from './features/tenants';
 import { SubscriptionsView } from './features/subscriptions';
 import { BillingView } from './features/billing';
+import { MarketplacePanel } from './features/billing/components/MarketplacePanel';
 import { ReleasesView } from './features/releases';
 import { ComplianceView } from './features/compliance';
 import { useSaasController } from './hooks/useSaasController';
@@ -83,10 +84,13 @@ function AuthenticatedSaasController() {
           <SubscriptionsView plans={plans} onUpdatePlan={updatePlan} onCreatePlan={createPlan} />
         )}
         {activeTab === 'billing' && (
+          <>
           <BillingView
             billingOverview={billingOverview}
             onGenerateInvoices={generateInvoices}
           />
+            <MarketplacePanel />
+          </>
         )}
         {activeTab === 'releases' && (
           <ReleasesView releases={filteredReleases} onPublishRelease={publishRelease} />

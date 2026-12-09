@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Toaster, toast } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout, type AppTab } from './components/layout/AppLayout';
-import { PublicHome, PublicAuth, SsoCallback, isSsoCallback } from './features/public';
+import { PublicHome, PublicAuth, SsoCallback, isSsoCallback, MarketplaceOnboarding, isMarketplaceOnboarding } from './features/public';
 import { DashboardView } from './features/dashboard';
 import { CertificatesView, AddCertificatePage, useCertificates } from './features/certificates';
 import { GatewaysView, useGateways } from './features/gateways';
@@ -248,6 +248,18 @@ function MainContent() {
   const { currentUser, currentTenant, setCurrentUser, setCurrentTenant } = useAuth();
   const [publicView, setPublicView] = useState<'home' | 'auth'>('home');
   const [initialAuthMode, setInitialAuthMode] = useState<'signin' | 'signup'>('signin');
+
+  if (isMarketplaceOnboarding()) {
+    return (
+      <MarketplaceOnboarding
+        onDone={(user, tenant) => {
+          setCurrentUser(user);
+          setCurrentTenant(tenant);
+          window.location.reload();
+        }}
+      />
+    );
+  }
 
   if (isSsoCallback()) {
     return (

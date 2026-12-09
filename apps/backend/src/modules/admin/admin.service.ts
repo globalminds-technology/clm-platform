@@ -500,7 +500,8 @@ export class AdminService {
 
     return this.tenantContextService.withSystemContext(async (client) => {
       const created: any[] = [];
-      for (const t of overview.tenantUsage) {
+      // AWS Marketplace tenants are billed by AWS from hourly metering; only direct tenants get invoices.
+      for (const t of overview.tenantUsage.filter((x: any) => x.billingChannel !== 'AWS_MARKETPLACE')) {
         const amountCents = t.priceMonthly * 100 + t.overageCents;
         const res = await client.query(
           `INSERT INTO billing_invoices (
@@ -515,9 +516,7 @@ export class AdminService {
             t.onlineGateways,
             t.paidCaOrders,
             amountCents,
-            // Nothing has been charged or reported yet. AWS Marketplace metering
-            // (BatchMeterUsage) sets the real record id when it is sent (Phase 6).
-            t.billingChannel === 'AWS_MARKETPLACE' ? 'PENDING_METERING' : 'PENDING',
+            'PENDING',
             null,
           ],
         );

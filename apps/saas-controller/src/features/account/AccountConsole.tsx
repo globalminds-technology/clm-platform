@@ -7,6 +7,9 @@ import {
   Role,
   UserStatus,
   type AccountOverview,
+  type BillingChangeKind,
+  type BillingTerm,
+  type TenantBillingView,
   type IdentityProviderKind,
   type PlatformProductCode,
   type SubstationProducts,
@@ -592,20 +595,157 @@ const UsersSection: React.FC = () => {
   );
 };
 
-// ------------------------------------------------------------------ billing (read)
+// ------------------------------------------------------------------ billing
+const TERMS: BillingTerm[] = ['MONTHLY', 'QUARTERLY', 'YEARLY', 'MULTI_YEAR', 'ONE_TIME'];
+
 const BillingSection: React.FC = () => {
-  const { data } = useOverview();
-  if (!data) return <p className="text-xs text-slate-500">Loading...</p>;
+  const [b, setB] = useState<TenantBillingView | null>(null);
+  const [req, setReq] = useState<{ kind: BillingChangeKind; requestedTier: string; term: BillingTerm; message: string }>({
+    kind: 'UPGRADE',
+    requestedTier: 'ENTERPRISE',
+    term: 'YEARLY',
+    message: '',
+  });
+  const load = useCallback(() => api.marketplace.billing().then(setB).catch(fail('Could not load billing')), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (req.kind === 'CANCEL' && !window.confirm('Ask to cancel the subscription? Your workspace is suspended when the AWS agreement ends.')) return;
+    try {
+      setB(await api.marketplace.requestChange({ ...req, requestedTier: ['UPGRADE', 'DOWNGRADE'].includes(req.kind) ? req.requestedTier : undefined }));
+      toast.success('Request sent', 'CertFlow billing will reply, usually with a new AWS private offer.');
+    } catch (err: any) {
+      fail('Could not send the request')(err);
+    }
+  };
+
+  if (!b) return <p className="text-xs text-slate-500">Loading...</p>;
+  const s = b.subscription;
+  const aws = b.channel === 'AWS_MARKETPLACE';
   return (
     <>
-      <Header title="Plan & Billing" sub="Your subscription. Plan changes and invoices are handled by CertFlow billing." />
-      <div className={card}>
-        <p className="text-xs text-slate-500">Current plan</p>
-        <p className="text-2xl font-bold">{data.tenant.tier}</p>
-        <p className="text-xs text-slate-600 mt-2">
-          {data.counts.certificates} certificates · {data.counts.substations} substations · member since {new Date(data.tenant.createdAt).toLocaleDateString()}
-        </p>
+      <Header
+        title="Plan & Billing"
+        sub={aws ? 'Billed by AWS through your AWS Marketplace subscription. Usage is reported to AWS every hour.' : 'Billed directly by CertFlow.'}
+      />
+      <div className="grid md:grid-cols-3 gap-3">
+        <div className={card}>
+          <p className="text-[11px] text-slate-500">Plan</p>
+          <p className="text-2xl font-bold">{b.tier}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Up to {b.maxCertificates} certificates · {b.maxGateways} substations
+          </p>
+        </div>
+        <div className={card}>
+          <p className="text-[11px] text-slate-500">Billing channel</p>
+          <p className="text-lg font-bold">{aws ? 'AWS Marketplace' : 'Direct'}</p>
+          {s && (
+            <p className="text-xs text-slate-500 mt-1">
+              {s.status} · {s.pricingModel.replace(/_/g, ' ').toLowerCase()}
+              {s.customerAwsAccountId ? ` · AWS account ${s.customerAwsAccountId}` : ''}
+            </p>
+          )}
+        </div>
+        <div className={card}>
+          <p className="text-[11px] text-slate-500">Contract</p>
+          <p className="text-lg font-bold">{s?.contractExpiresAt ? `Until ${new Date(s.contractExpiresAt).toLocaleDateString()}` : aws ? 'Pay as you go' : '—'}</p>
+          {s?.entitlements?.length ? (
+            <p className="text-xs text-slate-500 mt-1">{s.entitlements.map((e) => `${e.dimension}: ${String(e.value)}`).join(' · ')}</p>
+          ) : null}
+        </div>
       </div>
+
+      {aws && (
+        <div className={card}>
+          <h2 className="text-sm font-bold mb-2">Usage reported to AWS (recent hours)</h2>
+          {b.metering.length === 0 ? (
+            <p className="text-xs text-slate-500">No usage records yet.</p>
+          ) : (
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th className="py-1.5">Hour (UTC)</th>
+                  <th>Dimension</th>
+                  <th>Quantity</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {b.metering.slice(0, 24).map((m) => (
+                  <tr key={m.id} className="border-t border-slate-100">
+                    <td className="py-1.5">{new Date(m.usageHour).toISOString().slice(0, 13).replace('T', ' ')}:00</td>
+                    <td>{m.dimension}</td>
+                    <td>{m.quantity}</td>
+                    <td title={m.error || ''}>{m.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      <form onSubmit={send} className={`${card} space-y-3`}>
+        <h2 className="text-sm font-bold">Change your subscription</h2>
+        <p className="text-xs text-slate-500">
+          Upgrades, renewals and term changes ({TERMS.map((t) => t.replace('_', '-').toLowerCase()).join(', ')}) are sent to you as an AWS Marketplace private offer to accept.
+        </p>
+        <div className="grid md:grid-cols-4 gap-2">
+          <select className={input} value={req.kind} onChange={(e) => setReq({ ...req, kind: e.target.value as BillingChangeKind })}>
+            {(['UPGRADE', 'DOWNGRADE', 'RENEWAL', 'TERM_CHANGE', 'CANCEL'] as BillingChangeKind[]).map((k) => (
+              <option key={k} value={k}>
+                {k.replace('_', ' ').toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <select className={input} disabled={!['UPGRADE', 'DOWNGRADE'].includes(req.kind)} value={req.requestedTier} onChange={(e) => setReq({ ...req, requestedTier: e.target.value })}>
+            {['PROFESSIONAL', 'ENTERPRISE', 'AWS_MARKETPLACE_PAYGO'].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+          <select className={input} disabled={req.kind === 'CANCEL'} value={req.term} onChange={(e) => setReq({ ...req, term: e.target.value as BillingTerm })}>
+            {TERMS.map((t) => (
+              <option key={t} value={t}>
+                {t.replace('_', '-').toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <button className={`${btn} ${req.kind === 'CANCEL' ? 'bg-red-600' : 'bg-blue-600'} text-white justify-center`}>Send request</button>
+        </div>
+        <input className={input} placeholder="Anything we should know (seats, start date, PO number)" value={req.message} onChange={(e) => setReq({ ...req, message: e.target.value })} />
+      </form>
+
+      {b.changeRequests.length > 0 && (
+        <div className={card}>
+          <h2 className="text-sm font-bold mb-2">Your requests</h2>
+          <table className="w-full text-xs">
+            <tbody>
+              {b.changeRequests.map((r) => (
+                <tr key={r.id} className="border-t border-slate-100">
+                  <td className="py-2">{new Date(r.createdAt).toLocaleDateString()}</td>
+                  <td>
+                    {r.kind}
+                    {r.requestedTier ? ` → ${r.requestedTier}` : ''}
+                    {r.term ? ` (${r.term})` : ''}
+                  </td>
+                  <td>{r.status}</td>
+                  <td className="text-slate-500">{r.ownerNote}</td>
+                  <td className="text-right">
+                    {r.status === 'OPEN' && (
+                      <button className="text-slate-500 underline" onClick={() => api.marketplace.withdrawChange(r.id).then(setB).catch(fail('Could not withdraw'))}>
+                        Withdraw
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 };
