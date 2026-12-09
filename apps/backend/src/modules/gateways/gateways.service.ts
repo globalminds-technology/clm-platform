@@ -664,6 +664,13 @@ export class GatewaysService {
     if (!dto?.version?.trim()) {
       throw new BadRequestException('Release version is required.');
     }
+    // Substations download and verify the binary: both must be real, never generated here.
+    if (!/^https:\/\//.test(dto.downloadUrl || '')) {
+      throw new BadRequestException('downloadUrl (https) of the release binary is required.');
+    }
+    if (!/^[0-9a-fA-F]{64}$/.test(dto.sha256 || '')) {
+      throw new BadRequestException('sha256 of the release binary (64 hex characters) is required.');
+    }
     const existing = await this.gatewaysRepository.findReleaseByVersion(dto.version);
     if (existing) {
       throw new BadRequestException(`Version ${dto.version} has already been published.`);
@@ -674,12 +681,12 @@ export class GatewaysService {
       version: dto.version,
       releasedAt: new Date().toISOString(),
       channel: dto.channel || 'STABLE_ENTERPRISE',
-      downloadUrl: dto.downloadUrl || `https://cdn.clm-platform.internal/dist/gateway/v${dto.version}/clm-gateway-linux-amd64.tar.gz`,
-      sha256: dto.sha256 || crypto.randomBytes(32).toString('hex'),
+      downloadUrl: dto.downloadUrl!,
+      sha256: dto.sha256!.toLowerCase(),
       summary: dto.summary?.trim() || `Gateway daemon release v${dto.version}`,
       cvePatches: dto.cvePatches || [],
       pqcEnabled: dto.pqcEnabled ?? true,
-      adaptersAdded: dto.adaptersAdded || ['NGINX', 'Apache'],
+      adaptersAdded: dto.adaptersAdded || [],
       adoptionRate: 'Rolling out (0%)',
       minSupportedVersion: dto.minSupportedVersion || '1.0.0',
     };

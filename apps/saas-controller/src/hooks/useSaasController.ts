@@ -54,13 +54,13 @@ export function useSaasController() {
   }, [refreshAll]);
 
   const publishRelease = useCallback(
-    async (version: string, summary: string) => {
+    async (version: string, summary: string, downloadUrl: string, sha256: string) => {
       const cleanVer = version.replace(/^v/, '').trim();
       await api.gateways.publishRelease({
         version: cleanVer,
-        summary:
-          summary ||
-          'Automated customer VPC stack provisioner, F5 BIG-IP deployer, 45-day short lifespan automation.',
+        summary: summary.trim(),
+        downloadUrl: downloadUrl.trim(),
+        sha256: sha256.trim(),
         channel: 'STABLE_ENTERPRISE',
       });
       toast.success('Release Published', `Gateway v${cleanVer} persisted to PostgreSQL.`);

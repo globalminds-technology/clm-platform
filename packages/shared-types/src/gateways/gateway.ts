@@ -32,6 +32,10 @@ export interface EnrollGatewayRequest {
   name: string;
   labels?: Record<string, string>;
   targetTypesSupported?: DeployTargetType[];
+  environment?: 'PROD' | 'DR' | 'UAT' | 'DEV';
+  locationType?: 'AWS' | 'AZURE' | 'GCP' | 'OCI' | 'ON_PREM' | 'K8S';
+  region?: string;
+  siteLabel?: string;
 }
 
 export interface EnrollmentTokenResponse {

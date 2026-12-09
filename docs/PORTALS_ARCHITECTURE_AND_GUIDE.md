@@ -11,7 +11,6 @@ This document provides the complete breakdown of the 4 portals in the CLM Platfo
 | **Super Admin Portal** | `apps/super-admin` | `:3002` | `SUPER_ADMIN` | Cross-tenant (`app.is_system = true`) | **Platform Tech & Infra Ops** — fleet gateway telemetry, on-prem VMs, upstream CA driver health (BYO-CA), PostgreSQL health, operational audit. |
 | **SaaS Controller Portal** | `apps/saas-controller` | `:3001` | `SAAS_OPERATOR`, `SUPER_ADMIN` | Cross-tenant (`app.is_system = true`) | **Business Ops, Billing & Governance** — customer organizations, approval queue, subscription plans, metered billing & invoices, gateway binary releases, regulatory/SOC2 audit. |
 | **Tenant Portal** | `apps/tenant-portal` | `:3000` | `TENANT_ADMIN`, `SECURITY_LEAD`, `DEVOPS_ENGINEER`, `AUDITOR`, `READ_ONLY` | Single-tenant (PostgreSQL RLS `app.current_tenant_id`) | **Customer Self-Service CLM** — manage gateways, BYO-CA & cloud integrations, compliance policies, discovery, certificates, alerts, audit logs, and team settings. |
-| **Gateway Portal** | `apps/gateway-portal` | `:8080` | Any authenticated tenant user via **SSO Jump Token** | Single Gateway (Edge Console) | **Zero-Trust Edge Console** — inspect local keystore, bound certificates, pre-flight NGINX/Apache checks, paid CA PEM import, and command execution logs for one specific gateway. |
 
 ---
 
@@ -31,8 +30,6 @@ From `apps/backend/src/shared/database/database.module.ts`:
   - `security@acme.com` (`SECURITY_LEAD`)
   - `auditor@acme.com` (`AUDITOR`)
   - `readonly@acme.com` (`READ_ONLY`)
-- **Gateway Portal (`:8080`)**
-  - Launched via **Tenant Portal → Gateways → View Details → Open Edge Console (SSO)** using a short-lived signed SSO Jump Token.
 
 ---
 
@@ -113,22 +110,6 @@ From `apps/backend/src/shared/database/database.module.ts`:
 
 ---
 
-## 6. Portal 4: Gateway Portal (`apps/gateway-portal`, `:8080`)
+## 6. Substations (no portal)
 
-**Auth & RBAC:** Single-gateway Edge Console authenticated via ephemeral signed **SSO Jump Token** (`POST /auth/sso/gateway-jump-token` → `POST /auth/sso/verify-gateway-token`).
-
-### Sidebar Navigation Order
-
-1. **Edge Console** (`local-console`)
-   - Live status (`ONLINE` / `OFFLINE`), hostname, IP, daemon version, and heartbeat telemetry for this specific gateway.
-   - Run **Pre-Flight Checks** (NGINX / Apache configuration validation) on the edge node.
-2. **Zero-Trust Keystore** (`keystore`)
-   - Lists certificates whose private keys reside exclusively inside this gateway's local encrypted keystore (`POSIX 0600`), verifying private keys never leave the customer VPC.
-3. **Bound Certificates** (`discovery`)
-   - Displays all X.509 certificates currently bound/deployed to this gateway (`GET /gateways/:id/certificates`).
-4. **Import Paid CA Cert** (`ca-import`)
-   - Register and bind an externally purchased PEM certificate directly to this gateway.
-5. **Command Execution** (`commands`)
-   - Live log of control-plane commands executed by this gateway (deployments, pre-flight checks, upgrades).
-6. **Edge RBAC & SSO** (`local-rbac`)
-   - Displays active SSO Jump Token session metadata (user email, role, tenant ID, target gateway ID) and session controls.
+The former Gateway Portal (Edge Console, `:8080`) was removed. Substations open no ports and have no local UI; they are managed from **Tenant Portal → Gateways → details** (health, jobs, discovery, location and polling settings). See `PORTALS_ARCHITECTURE_GUIDE.md` §4.

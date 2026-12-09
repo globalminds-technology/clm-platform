@@ -96,24 +96,6 @@
       ]
     },
     {
-      "clientId": "clm-gateway-portal",
-      "name": "Edge Gateway Local Portal (:8080)",
-      "enabled": true,
-      "publicClient": true,
-      "protocol": "openid-connect",
-      "directAccessGrantsEnabled": true,
-      "standardFlowEnabled": true,
-      "rootUrl": "http://localhost:8080",
-      "baseUrl": "http://localhost:8080",
-      "redirectUris": [
-        "http://localhost:8080/*"
-      ],
-      "webOrigins": [
-        "http://localhost:8080",
-        "+"
-      ]
-    },
-    {
       "clientId": "clm-backend",
       "name": "CLM Control Plane Backend",
       "enabled": true,
@@ -170,7 +152,9 @@
       "enabled": true,
       "emailVerified": true,
       "attributes": {
-        "tenantId": ["00000000-0000-0000-0000-000000000001"]
+        "tenantId": [
+          "00000000-0000-0000-0000-000000000001"
+        ]
       },
       "credentials": [
         {

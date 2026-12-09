@@ -5,7 +5,7 @@ import type { Release } from '../../../types';
 
 interface ReleasesViewProps {
   releases: Release[];
-  onPublishRelease: (version: string, summary: string) => Promise<void>;
+  onPublishRelease: (version: string, summary: string, downloadUrl: string, sha256: string) => Promise<void>;
 }
 
 export const ReleasesView: React.FC<ReleasesViewProps> = ({
@@ -15,12 +15,17 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [newVersion, setNewVersion] = useState('v1.3.0');
   const [newSummary, setNewSummary] = useState('');
+  const [downloadUrl, setDownloadUrl] = useState('');
+  const [sha256, setSha256] = useState('');
+  const canPublish = !!newVersion && /^https:\/\//.test(downloadUrl.trim()) && /^[0-9a-fA-F]{64}$/.test(sha256.trim());
 
   const handlePublish = async () => {
-    if (!newVersion) return;
-    await onPublishRelease(newVersion, newSummary);
+    if (!canPublish) return;
+    await onPublishRelease(newVersion, newSummary, downloadUrl, sha256);
     setShowModal(false);
     setNewSummary('');
+    setDownloadUrl('');
+    setSha256('');
   };
 
   return (
@@ -104,6 +109,27 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
             />
           </div>
           <div>
+            <label className="text-xs font-bold text-slate-700">Binary download URL (https)</label>
+            <input
+              type="url"
+              value={downloadUrl}
+              onChange={(e) => setDownloadUrl(e.target.value)}
+              placeholder="https://releases.example.com/substation/2.1.0/clm-substation-linux-amd64"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-700">SHA-256 of the binary</label>
+            <input
+              type="text"
+              value={sha256}
+              onChange={(e) => setSha256(e.target.value)}
+              placeholder="64 hex characters"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">Substations verify the download against this hash before upgrading.</p>
+          </div>
+          <div>
             <label className="text-xs font-bold text-slate-700">Release Changelog & Security Advisories</label>
             <textarea
               value={newSummary}
@@ -124,7 +150,8 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
             <button
               type="button"
               onClick={handlePublish}
-              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm"
+              disabled={!canPublish}
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
             >
               Publish Release
             </button>

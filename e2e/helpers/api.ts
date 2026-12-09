@@ -5,7 +5,6 @@ export const URLS = {
   tenantPortal: 'http://localhost:3000',
   saasController: 'http://localhost:3001',
   superAdmin: 'http://localhost:3002',
-  gatewayPortal: 'http://localhost:8080',
 } as const;
 
 export const SEEDED_USERS = {

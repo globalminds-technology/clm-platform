@@ -228,9 +228,18 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
         summary: 'E2E automated test release',
         cvePatches: ['CVE-2026-0001'],
         pqcEnabled: true,
+        downloadUrl: `https://releases.example.test/substation/${version}/clm-substation-linux-amd64`,
+        sha256: 'a'.repeat(64),
       },
     });
     expect(pubRes.status(), await pubRes.text()).toBe(201);
+
+    // A release without a real binary URL and hash is rejected (nothing is invented)
+    const noBin = await request.post(`${URLS.api}/gateways/releases`, {
+      headers: authHeaders(saasToken),
+      data: { version: `${version}1`, channel: 'STABLE_ENTERPRISE', summary: 'no binary' },
+    });
+    expect(noBin.status()).toBe(400);
 
     const listRes = await request.get(`${URLS.api}/gateways/releases`, {
       headers: authHeaders(testTenantToken),

@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Server,
   Shield,
-  ExternalLink,
   Zap,
   Loader2,
   Cloud,
@@ -24,6 +23,8 @@ import {
 } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
 import { api, API_BASE_URL } from '../../../config/api';
+import { useAuth } from '../../../context/AuthContext';
+import { SubstationPanel } from './SubstationPanel';
 
 interface GatewayDetailsViewProps {
   gateway: Gateway;
@@ -43,7 +44,6 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const [releases, setReleases] = useState<GatewayVersionRelease[]>([]);
   const [isLoadingReleases, setIsLoadingReleases] = useState(false);
   const [upgradingVersion, setUpgradingVersion] = useState<string | null>(null);
-  const [isJumpingSso, setIsJumpingSso] = useState(false);
   const [isScanningVpc, setIsScanningVpc] = useState(false);
   const [isSyncingAcm, setIsSyncingAcm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -53,6 +53,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const [stackStatus, setStackStatus] = useState<string | null>(null);
   const [isLoadingStack, setIsLoadingStack] = useState(false);
 
+  const { can } = useAuth();
+  const isSubstation = gateway.agentKind === 'SUBSTATION';
   const labels = (gateway.labels as Record<string, any>) || {};
   const isAwsCloudFormation = Boolean(labels.cloudFormationStackId || labels.stackName);
   const isOnline = gateway.status === GatewayStatus.ONLINE;
@@ -132,23 +134,6 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
       toast.error('Upgrade Failed', err.message || 'Could not dispatch upgrade command');
     } finally {
       setUpgradingVersion(null);
-    }
-  };
-
-  const handleSsoJump = async () => {
-    setIsJumpingSso(true);
-    try {
-      const res = await api.auth.createGatewayJumpToken({
-        gatewayId: gateway.id,
-        gatewayHost: gateway.ipAddress || 'localhost',
-        gatewayPort: 8080,
-      });
-      toast.success('SSO Jump Initiated', `Opening Edge Gateway Console for ${gateway.name}`);
-      window.open(res.jumpUrl, '_blank');
-    } catch (err: any) {
-      toast.error('SSO Jump Failed', err.message || 'Could not generate SSO jump token');
-    } finally {
-      setIsJumpingSso(false);
     }
   };
 
@@ -274,6 +259,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!isSubstation && (
           <button
             type="button"
             onClick={handleScanVpcNow}
@@ -288,6 +274,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
             )}
             <span>{isScanningVpc ? 'Queuing Scan...' : 'Scan VPC Now'}</span>
           </button>
+          )}
 
           {(isAwsCloudFormation || Boolean(labels.awsRoleArn)) && (
             <button
@@ -317,20 +304,6 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
 
           <button
             type="button"
-            onClick={handleSsoJump}
-            disabled={isJumpingSso}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {isJumpingSso ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ExternalLink className="h-3.5 w-3.5" />
-            )}
-            <span>Open Edge Console (SSO)</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowDeleteConfirm(true)}
             className="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
@@ -339,6 +312,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {isSubstation && <SubstationPanel gatewayId={gateway.id} canOperate={can('enrollGateway')} />}
 
       {/* Terminated in AWS Warning Banner */}
       {labels.awsTerminationStatus === 'TERMINATED_IN_AWS' && (

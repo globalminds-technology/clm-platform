@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Shield,
-  ExternalLink,
   Zap,
   Loader2,
   Cloud,
@@ -38,7 +37,6 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
   const [releases, setReleases] = useState<GatewayVersionRelease[]>([]);
   const [isLoadingReleases, setIsLoadingReleases] = useState(false);
   const [upgradingVersion, setUpgradingVersion] = useState<string | null>(null);
-  const [isJumpingSso, setIsJumpingSso] = useState(false);
 
   useEffect(() => {
     if (isOpen && gateway) {
@@ -73,25 +71,6 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
       toast.error('Upgrade Failed', err.message || 'Could not dispatch upgrade command');
     } finally {
       setUpgradingVersion(null);
-    }
-  };
-
-  const handleSsoJump = async () => {
-    setIsJumpingSso(true);
-    try {
-      const res = await api.auth.createGatewayJumpToken({
-        gatewayId: gateway.id,
-        gatewayHost: gateway.ipAddress || 'localhost',
-        gatewayPort: 8080,
-      });
-      toast.success('Keycloak SSO Jump Initiated', `Opening Edge Gateway Console (:8080) for ${gateway.name}`);
-      window.open(res.jumpUrl, '_blank');
-    } catch {
-      const fallbackUrl = `http://localhost:8080/auth/sso?token=demo-sso-jump-token&gatewayId=${gateway.id}`;
-      toast.info('Opening Gateway Console', `Connecting to Edge Gateway Portal at ${fallbackUrl}`);
-      window.open(fallbackUrl, '_blank');
-    } finally {
-      setIsJumpingSso(false);
     }
   };
 
@@ -311,20 +290,6 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
             >
               <Shield className="h-3.5 w-3.5" />
               <span>View Certificates ({gateway.managedCertsCount ?? 0})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSsoJump}
-              disabled={isJumpingSso}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {isJumpingSso ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ExternalLink className="h-3.5 w-3.5" />
-              )}
-              <span>SSO Jump (:8080)</span>
             </button>
 
             <button

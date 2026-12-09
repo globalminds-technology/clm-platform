@@ -8,10 +8,6 @@ import {
   type ResetPasswordRequest,
   type ResetPasswordResponse,
   type KeycloakConfigResponse,
-  type GatewayJumpTokenRequest,
-  type GatewayJumpTokenResponse,
-  type VerifyGatewayJumpTokenRequest,
-  type VerifyGatewayJumpTokenResponse,
 } from '@clm/shared-types';
 
 export interface LoginRequest {
@@ -56,14 +52,6 @@ export class AuthEndpoint {
 
   getKeycloakConfig(): Promise<KeycloakConfigResponse> {
     return this.http.get<KeycloakConfigResponse>('auth/sso/config');
-  }
-
-  createGatewayJumpToken(data: GatewayJumpTokenRequest): Promise<GatewayJumpTokenResponse> {
-    return this.http.post<GatewayJumpTokenResponse>('auth/sso/gateway-jump-token', data);
-  }
-
-  verifyGatewayJumpToken(data: VerifyGatewayJumpTokenRequest): Promise<VerifyGatewayJumpTokenResponse> {
-    return this.http.post<VerifyGatewayJumpTokenResponse>('auth/sso/verify-gateway-token', data);
   }
 }
 

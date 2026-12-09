@@ -75,3 +75,8 @@ body {
                 background: #f1f5f9;
                 color: #0f172a;
               }
+@layer components {
+  .input-sm {
+    @apply w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30;
+  }
+}

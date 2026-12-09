@@ -329,7 +329,12 @@ export class GatewayJobsService implements OnModuleInit {
         )
       ).rows[0];
       const latest = (
-        await client.query(`SELECT version FROM gateway_releases ORDER BY released_at DESC NULLS LAST LIMIT 1`).catch(() => ({ rows: [] }))
+        await client.query(
+          // Only installable releases count: a substation upgrades from an https URL with a sha256.
+          `SELECT version FROM gateway_releases
+            WHERE download_url LIKE 'https://%' AND sha256 ~ '^[0-9a-fA-F]{64}$'
+            ORDER BY released_at DESC NULLS LAST LIMIT 1`,
+        ).catch(() => ({ rows: [] }))
       ).rows[0]?.version as string | undefined;
       const lastPoll = g.last_poll_at ? new Date(g.last_poll_at) : null;
       return {

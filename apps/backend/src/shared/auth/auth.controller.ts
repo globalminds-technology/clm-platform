@@ -25,8 +25,6 @@ import { TenantsService } from '../../modules/tenants/tenants.service';
 import { UsersService } from '../../modules/users/users.service';
 import {
   type RegisterTenantRequest,
-  type GatewayJumpTokenRequest,
-  type VerifyGatewayJumpTokenRequest,
 } from '@clm/shared-types';
 
 @ApiTags('Auth')
@@ -237,31 +235,6 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Keycloak SSO configuration' })
   getKeycloakConfig() {
     return this.ssoService.getKeycloakConfig();
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('sso/gateway-jump-token')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Generate 1-click ephemeral SSO Jump Token to Gateway Portal (:8080)' })
-  @ApiResponse({ status: 200, description: 'Signed gateway jump token and redirect URL' })
-  async generateGatewayJumpToken(
-    @CurrentUser() user: any,
-    @Body() dto: GatewayJumpTokenRequest,
-  ) {
-    if (!user) {
-      throw new UnauthorizedException('Authentication required');
-    }
-    return this.ssoService.generateGatewayJumpToken(user, dto);
-  }
-
-  @Public()
-  @Post('sso/verify-gateway-token')
-  @ApiOperation({ summary: 'Verify gateway jump token from Gateway daemon edge console' })
-  @ApiResponse({ status: 200, description: 'Verified identity and gateway session token' })
-  async verifyGatewayJumpToken(
-    @Body() dto: VerifyGatewayJumpTokenRequest,
-  ) {
-    return this.ssoService.verifyGatewayJumpToken(dto);
   }
 }
 
