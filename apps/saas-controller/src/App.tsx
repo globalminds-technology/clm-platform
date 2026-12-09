@@ -10,6 +10,7 @@ import { TenantsView } from './features/tenants';
 import { SubscriptionsView } from './features/subscriptions';
 import { BillingView } from './features/billing';
 import { MarketplacePanel } from './features/billing/components/MarketplacePanel';
+import { SecurityPanel } from './features/security/SecurityPanel';
 import { ReleasesView } from './features/releases';
 import { ComplianceView } from './features/compliance';
 import { useSaasController } from './hooks/useSaasController';
@@ -96,11 +97,16 @@ function AuthenticatedSaasController() {
           <ReleasesView releases={filteredReleases} onPublishRelease={publishRelease} />
         )}
         {activeTab === 'compliance' && (
-          <ComplianceView
-            organizations={organizations}
-            selectedProduct={selectedProduct}
-            regulatoryLogs={regulatoryLogs}
-          />
+          <>
+            <SecurityPanel mode="owner" />
+            <div className="mt-6">
+              <ComplianceView
+                organizations={organizations}
+                selectedProduct={selectedProduct}
+                regulatoryLogs={regulatoryLogs}
+              />
+            </div>
+          </>
         )}
 
         <AddOrgModal

@@ -16,6 +16,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Response, Request } from 'express';
 import { AuthService, AuthResult } from './auth.service';
+import { clientIp } from '../../modules/security/security-events.service';
 import { SsoService } from './sso.service';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -83,9 +84,10 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid email or password' })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
-    const result = await this.authService.login(dto);
+    const result = await this.authService.login(dto, { ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
 
     // Set secure httpOnly cookie for refresh token per .coderabbit.yaml security rules
     res.cookie('clm_refresh_token', result.tokens.refreshToken, {

@@ -129,7 +129,9 @@ type GenerateCSRResult struct {
 // InstallCertPayload installs a certificate whose private key is already held by the
 // substation (KeyID from an earlier GENERATE_CSR). Keys never travel through the hub.
 type InstallCertPayload struct {
-	Profile        string `json:"profile"` // FILE | NGINX | APACHE | POSTGRESQL | MONGODB
+	// FILE | NGINX | APACHE | POSTGRESQL | MONGODB | HAPROXY | TOMCAT | KUBERNETES |
+	// IIS | WINDOWS_STORE | MSSQL
+	Profile        string `json:"profile"`
 	CertificatePem string `json:"certificatePem"`
 	ChainPem       string `json:"chainPem,omitempty"`
 	KeyID          string `json:"keyId"`
@@ -142,6 +144,23 @@ type InstallCertPayload struct {
 	// Optional post-install check: TLS handshake must serve this certificate.
 	VerifyHost string `json:"verifyHost,omitempty"`
 	VerifyPort int    `json:"verifyPort,omitempty"`
+
+	// Windows targets. The certificate is imported into LocalMachine\<StoreName>
+	// (default "My") with a non-exportable private key.
+	StoreName   string `json:"storeName,omitempty"`
+	Site        string `json:"site,omitempty"`        // IIS site name
+	HostHeader  string `json:"hostHeader,omitempty"`  // IIS SNI host name (empty = IP binding)
+	BindingIP   string `json:"bindingIp,omitempty"`   // IIS binding IP, default "*"
+	BindingPort int    `json:"bindingPort,omitempty"` // IIS binding port, default 443
+	SQLInstance string `json:"sqlInstance,omitempty"` // MS SQL instance, default MSSQLSERVER
+
+	// TOMCAT: PKCS#12 keystore written to KeystorePath (Tomcat uses its only key entry).
+	// The keystore password comes from the substation's local config, never from the job.
+	KeystorePath string `json:"keystorePath,omitempty"`
+
+	// KUBERNETES: TLS secret Namespace/SecretName, applied with the local kubectl.
+	Namespace  string `json:"namespace,omitempty"`
+	SecretName string `json:"secretName,omitempty"`
 }
 
 type InstallCertResult struct {
@@ -150,6 +169,9 @@ type InstallCertResult struct {
 	Reloaded          bool     `json:"reloaded"`
 	Verified          bool     `json:"verified"`
 	RolledBack        bool     `json:"rolledBack"`
+	// Windows targets: thumbprint of the certificate now in use, and the one before.
+	Thumbprint         string `json:"thumbprint,omitempty"`
+	PreviousThumbprint string `json:"previousThumbprint,omitempty"`
 }
 
 type ScanNetworkPayload struct {

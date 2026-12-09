@@ -22,11 +22,14 @@ import (
 
 var keyIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-type Store struct{ dir string }
+type Store struct {
+	dir  string
+	seal *sealer
+}
 
 func Open(stateDir string) (*Store, error) {
 	dir := filepath.Join(stateDir, "keys")
-	return &Store{dir: dir}, os.MkdirAll(dir, 0o700)
+	return &Store{dir: dir, seal: &sealer{dir: stateDir}}, os.MkdirAll(dir, 0o700)
 }
 
 func (s *Store) path(keyID string) (string, error) {
@@ -65,7 +68,7 @@ func (s *Store) Generate(keyID, algorithm string) (crypto.Signer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return key, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
+	return key, s.write(keyID, p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }
 
 // PEM returns the stored key in PKCS#8 PEM form, and the parsed key.
@@ -74,9 +77,12 @@ func (s *Store) PEM(keyID string) ([]byte, crypto.Signer, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	data, err := os.ReadFile(p)
+	data, err := s.read(keyID, p)
 	if err != nil {
-		return nil, nil, fmt.Errorf("key %s is not held by this substation", keyID)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil, fmt.Errorf("key %s is not held by this substation", keyID)
+		}
+		return nil, nil, err
 	}
 	block, _ := pem.Decode(data)
 	if block == nil {
@@ -98,7 +104,11 @@ func (s *Store) PEM(keyID string) ([]byte, crypto.Signer, error) {
 // a key that was encrypted for this substation.
 func (s *Store) KEK() (*ecdh.PrivateKey, error) {
 	p := filepath.Join(filepath.Dir(s.dir), "kek.key")
-	if data, err := os.ReadFile(p); err == nil {
+	data, rerr := s.read("kek", p)
+	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		return nil, rerr // never replace a KEK we merely failed to open
+	}
+	if rerr == nil {
 		block, _ := pem.Decode(data)
 		if block == nil {
 			return nil, errors.New("kek.key is corrupt")
@@ -121,7 +131,7 @@ func (s *Store) KEK() (*ecdh.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return k, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
+	return k, s.write("kek", p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }
 
 // Import stores a private key delivered by an IMPORT_KEY job. Existing keys are never
@@ -165,5 +175,30 @@ func (s *Store) Import(keyID string, keyPEM []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return algo, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
+	return algo, s.write(keyID, p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// write seals plainPEM and stores it (0600, atomic).
+func (s *Store) write(id, path string, plainPEM []byte) error {
+	sealed, err := s.seal.seal(id, plainPEM)
+	if err != nil {
+		return err
+	}
+	return identity.WriteFileAtomic(path, sealed, 0o600)
+}
+
+// read returns the plaintext PEM; legacy plaintext files are sealed in place.
+func (s *Store) read(id, path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	pt, legacy, err := s.seal.open(id, data)
+	if err != nil {
+		return nil, err
+	}
+	if legacy {
+		_ = s.write(id, path, pt)
+	}
+	return pt, nil
 }

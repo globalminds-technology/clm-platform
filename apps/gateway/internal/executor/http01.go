@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -94,7 +95,20 @@ func (e *Executor) upgrade(ctx context.Context, p protocol.UpgradePayload, log L
 		os.Remove(tmp)
 		return nil, fmt.Errorf("checksum mismatch: got %s", got)
 	}
-	if err := os.Rename(tmp, exe); err != nil {
+	if runtime.GOOS == "windows" {
+		// A running .exe cannot be replaced, but it can be renamed out of the way.
+		old := exe + ".old"
+		_ = os.Remove(old)
+		if err := os.Rename(exe, old); err != nil {
+			os.Remove(tmp)
+			return nil, err
+		}
+		if err := os.Rename(tmp, exe); err != nil {
+			_ = os.Rename(old, exe)
+			os.Remove(tmp)
+			return nil, err
+		}
+	} else if err := os.Rename(tmp, exe); err != nil {
 		os.Remove(tmp)
 		return nil, err
 	}

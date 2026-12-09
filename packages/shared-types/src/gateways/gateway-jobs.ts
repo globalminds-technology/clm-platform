@@ -60,6 +60,12 @@ export enum InstallProfile {
   APACHE = 'APACHE',
   POSTGRESQL = 'POSTGRESQL',
   MONGODB = 'MONGODB',
+  HAPROXY = 'HAPROXY',
+  TOMCAT = 'TOMCAT',
+  KUBERNETES = 'KUBERNETES',
+  IIS = 'IIS',
+  WINDOWS_STORE = 'WINDOWS_STORE',
+  MSSQL = 'MSSQL',
 }
 
 export interface GatewayJob {

@@ -1,4 +1,5 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, ForbiddenException, Optional } from '@nestjs/common';
+import { SecurityEventsService, clientIp } from '../../modules/security/security-events.service';
 import { Reflector } from '@nestjs/core';
 import { Role, ROLE_STANDS_IN_FOR, hasPermission, type Permission } from '@clm/shared-types';
 import { ROLES_KEY } from './roles.decorator';
@@ -14,9 +15,36 @@ import { TenantContextService } from '../tenancy/tenant-context.service';
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
-  constructor(private reflector: Reflector, private readonly tenantContext: TenantContextService) {}
+  constructor(
+    private reflector: Reflector,
+    private readonly tenantContext: TenantContextService,
+    @Optional() private readonly security?: SecurityEventsService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    let allowed = false;
+    try {
+      allowed = await this.check(context);
+      return allowed;
+    } finally {
+      if (!allowed) this.denied(context);
+    }
+  }
+
+  /** Permission denials feed the SOC log (and the ACCESS_PROBING rule). */
+  private denied(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest();
+    const user = req?.user;
+    if (!user?.id || !this.security) return;
+    void this.security.record({
+      tenantId: user.tenantId && user.tenantId !== '00000000-0000-0000-0000-000000000000' ? user.tenantId : null,
+      category: 'ACCESS', eventType: 'PERMISSION_DENIED', severity: 'LOW', outcome: 'BLOCKED',
+      actorId: user.id, actorEmail: user.email, sourceIp: clientIp(req), userAgent: String(req.headers?.['user-agent'] || ''),
+      message: `Denied ${req.method} ${req.route?.path || req.path}`, details: { method: req.method, path: req.route?.path || req.path, role: user.role },
+    });
+  }
+
+  private async check(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
     const { user } = context.switchToHttp().getRequest();
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -14,6 +15,12 @@ import (
 type Profile struct {
 	Test   []string `json:"test,omitempty"`
 	Reload []string `json:"reload,omitempty"`
+	// TOMCAT: password of the PKCS#12 keystores this substation writes (must match
+	// server.xml). Local only; jobs never carry it. CLM_KEYSTORE_PASSWORD overrides.
+	KeystorePassword string `json:"keystorePassword,omitempty"`
+	// KUBERNETES: kubectl binary and optional kubeconfig used for secrets.
+	Kubectl    string `json:"kubectl,omitempty"`
+	Kubeconfig string `json:"kubeconfig,omitempty"`
 }
 
 type Config struct {
@@ -28,7 +35,7 @@ type Config struct {
 
 var DefaultAllowedPaths = []string{
 	"/etc/ssl/clm", "/etc/pki/clm", "/etc/nginx/ssl", "/etc/apache2/ssl", "/etc/httpd/ssl",
-	"/etc/postgresql", "/var/lib/postgresql", "/etc/mongod", "/var/www",
+	"/etc/postgresql", "/var/lib/postgresql", "/etc/mongod", "/var/www", "/etc/haproxy/certs", "/opt/tomcat/conf",
 }
 
 // Default reload/test commands per execution profile. Run without a shell.
@@ -38,7 +45,18 @@ var DefaultProfiles = map[string]Profile{
 	"APACHE":     {Test: []string{"apachectl", "configtest"}, Reload: []string{"apachectl", "graceful"}},
 	"POSTGRESQL": {Reload: []string{"systemctl", "reload", "postgresql"}},
 	"MONGODB":    {Reload: []string{"systemctl", "restart", "mongod"}},
+	"HAPROXY":    {Test: []string{"haproxy", "-c", "-f", "/etc/haproxy/haproxy.cfg"}, Reload: []string{"systemctl", "reload", "haproxy"}},
+	"TOMCAT":     {Reload: []string{"systemctl", "restart", "tomcat"}},
+	"KUBERNETES": {Kubectl: "kubectl"},
+	// Windows targets are handled natively (certificate store, IIS bindings, SQL Server
+	// registry and service); no reload command is needed.
+	"IIS":           {},
+	"WINDOWS_STORE": {},
+	"MSSQL":         {},
 }
+
+// Windows defaults.
+var windowsAllowedPaths = []string{`C:\ProgramData\CertFlow\certs`, `C:\inetpub`, `C:\Program Files\Apache Software Foundation`}
 
 // Load reads /etc/clm-substation/config.json (or CLM_CONFIG_FILE) if present, then
 // applies environment overrides: CLM_HUB_URL, CLM_HUB_CA_FILE, CLM_STATE_DIR,
@@ -46,6 +64,13 @@ var DefaultProfiles = map[string]Profile{
 func Load() (*Config, error) {
 	c := &Config{StateDir: "/var/lib/clm-substation", AllowedPaths: DefaultAllowedPaths, Profiles: map[string]Profile{}}
 	file := env("CLM_CONFIG_FILE", "/etc/clm-substation/config.json")
+	if runtime.GOOS == "windows" {
+		base := filepath.Join(env("ProgramData", `C:\ProgramData`), "CertFlow", "Substation")
+		c.StateDir, c.AllowedPaths = filepath.Join(base, "state"), append([]string{}, windowsAllowedPaths...)
+		file = env("CLM_CONFIG_FILE", filepath.Join(base, "config.json"))
+	} else {
+		c.AllowedPaths = append([]string{}, DefaultAllowedPaths...)
+	}
 	if data, err := os.ReadFile(file); err == nil {
 		if err := json.Unmarshal(data, c); err != nil {
 			return nil, errors.New("config file " + file + ": " + err.Error())
@@ -66,6 +91,11 @@ func Load() (*Config, error) {
 		if _, ok := c.Profiles[name]; !ok {
 			c.Profiles[name] = p
 		}
+	}
+	if v := os.Getenv("CLM_KEYSTORE_PASSWORD"); v != "" {
+		t := c.Profiles["TOMCAT"]
+		t.KeystorePassword = v
+		c.Profiles["TOMCAT"] = t
 	}
 	for i, p := range c.AllowedPaths {
 		c.AllowedPaths[i] = filepath.Clean(p)

@@ -8,6 +8,8 @@ import {
   type CertificateRequestSummary,
   type ImportCertificateRequest,
   type PlacementInput,
+  INSTALL_PROFILES,
+  PLACEMENT_TARGET_FIELDS,
   type PolicyCheck,
   type SubmitCertificateRequest,
   PRODUCT_SCOPED_ROLES,
@@ -25,7 +27,7 @@ export const QUEUE_CERT_PROCURE = 'certificate-procure';
 type Actor = { id: string; email?: string; role?: Role | string };
 
 const KEY_ALGORITHMS = ['ECDSA_P256', 'ECDSA_P384', 'RSA_2048', 'RSA_4096'];
-const PROFILES = ['FILE', 'NGINX', 'APACHE', 'POSTGRESQL', 'MONGODB'];
+const PROFILES: readonly string[] = INSTALL_PROFILES;
 const ABS_PATH = /^(\/|[A-Za-z]:\\)/;
 interface PolicyContext {
   tenantId: string;
@@ -513,7 +515,7 @@ export class CertificateRequestsService implements OnModuleInit {
     const out: any[] = [];
     for (const p of placements) {
       const overrides: Record<string, unknown> = {};
-      for (const k of ['certPath', 'keyPath', 'chainPath', 'bundlePath', 'verifyHost', 'verifyPort'] as const) {
+      for (const k of PLACEMENT_TARGET_FIELDS) {
         if (p[k] !== undefined && p[k] !== '') overrides[k] = p[k];
       }
       const res = await client.query(

@@ -103,6 +103,22 @@ if [[ ! -f "$CONF_DIR/config.json" ]]; then
   chmod 0644 "$CONF_DIR/config.json"
 fi
 
+# Key protection: a master key for the substation's private keys, sealed with
+# systemd-creds (bound to the TPM2 when the host has one). Created once, before any
+# key exists; without systemd-creds the substation keeps a 0600 master.key instead.
+CRED_LINE=""
+if [[ -f "$CONF_DIR/master.cred" ]]; then
+  CRED_LINE="LoadCredentialEncrypted=clm-master-key:$CONF_DIR/master.cred"
+elif command -v systemd-creds >/dev/null; then  # --with-key=auto: TPM2 + host key when a TPM exists
+  if [[ ! -f "$STATE_DIR/master.key" && ! -f "$STATE_DIR/kek.key" && -z "$(ls -A "$STATE_DIR/keys" 2>/dev/null)" ]]; then
+    if head -c 32 /dev/urandom | systemd-creds encrypt --name=clm-master-key - "$CONF_DIR/master.cred" 2>/dev/null; then
+      chmod 0600 "$CONF_DIR/master.cred"
+      CRED_LINE="LoadCredentialEncrypted=clm-master-key:$CONF_DIR/master.cred"
+      info "private keys will be sealed with a systemd credential"
+    fi
+  fi
+fi
+
 # One-time token: removed again once the substation has enrolled.
 umask 077
 echo "CLM_ENROLL_TOKEN=$TOKEN" > "$CONF_DIR/enroll.env"
@@ -110,7 +126,7 @@ echo "CLM_ENROLL_TOKEN=$TOKEN" > "$CONF_DIR/enroll.env"
 # Writable paths for the sandbox: state dir + allowed install paths (the '-' prefix
 # ignores paths that do not exist on this host).
 RW="$STATE_DIR"
-PATHS="${ALLOWED:-/etc/ssl/clm,/etc/pki/clm,/etc/nginx/ssl,/etc/apache2/ssl,/etc/httpd/ssl,/etc/postgresql,/var/lib/postgresql,/etc/mongod,/var/www}"
+PATHS="${ALLOWED:-/etc/ssl/clm,/etc/pki/clm,/etc/nginx/ssl,/etc/apache2/ssl,/etc/httpd/ssl,/etc/postgresql,/var/lib/postgresql,/etc/mongod,/var/www,/etc/haproxy/certs,/opt/tomcat/conf}"
 for p in ${PATHS//,/ }; do RW="$RW -$p"; done
 
 cat > "$UNIT" <<UNITEOF
@@ -124,6 +140,7 @@ Type=simple
 ExecStart=$BIN
 Environment=CLM_CONFIG_FILE=$CONF_DIR/config.json
 EnvironmentFile=-$CONF_DIR/enroll.env
+$CRED_LINE
 Restart=always
 RestartSec=10
 # Hardening: read-only OS except the paths it manages; no new privileges.

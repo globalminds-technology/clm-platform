@@ -15,6 +15,7 @@ import { GatewaysModule } from './modules/gateways/gateways.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 import { PlansModule } from './modules/plans/plans.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { SecurityModule } from './modules/security/security.module';
 import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.module';
 import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.module';
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
@@ -49,6 +50,7 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
     PlansModule,
     CertificatesModule,
     GatewaysModule,
+    SecurityModule,
     AuditLogsModule,
     CloudAccountsModule,
     CaIntegrationsModule,

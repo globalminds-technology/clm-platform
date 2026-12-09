@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
+import { SecurityPanel } from '../security/SecurityPanel';
 import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power } from 'lucide-react';
 import { Sidebar, toast } from '@clm/ui';
 import {
@@ -20,7 +22,7 @@ import type { IdentityState } from '@clm/api-client';
 import { api } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 
-type Section = 'overview' | 'products' | 'identity' | 'users' | 'billing';
+type Section = 'overview' | 'products' | 'identity' | 'users' | 'billing' | 'security';
 
 const card = 'bg-white rounded-2xl border border-slate-200 p-5';
 const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50';
@@ -43,6 +45,7 @@ export const AccountConsole: React.FC = () => {
     { id: 'identity', label: 'Identity & SSO', icon: <KeyRound className="h-5 w-5" /> },
     { id: 'users', label: 'Users & Roles', icon: <Users className="h-5 w-5" /> },
     { id: 'billing', label: 'Plan & Billing', icon: <CreditCard className="h-5 w-5" /> },
+    { id: 'security', label: 'Security', icon: <ShieldAlert className="h-5 w-5" /> },
   ].map((i) => ({ ...i, active: section === i.id, onClick: () => setSection(i.id as Section) }));
 
   const name = currentUser ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email : '';
@@ -64,6 +67,7 @@ export const AccountConsole: React.FC = () => {
         {section === 'identity' && <IdentitySection />}
         {section === 'users' && <UsersSection />}
         {section === 'billing' && <BillingSection />}
+        {section === 'security' && <SecurityPanel mode="tenant" />}
       </main>
     </div>
   );

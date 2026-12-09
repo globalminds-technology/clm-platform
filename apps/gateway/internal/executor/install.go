@@ -60,6 +60,12 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 	for _, c := range chain {
 		chainPEM = append(chainPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
 	}
+	switch profileName {
+	case "IIS", "WINDOWS_STORE", "MSSQL":
+		return e.installWindows(ctx, profileName, p, leaf, chain, key, fingerprint, log)
+	case "KUBERNETES":
+		return e.installKubernetes(ctx, profile, p, append(append([]byte{}, leafPEM...), chainPEM...), keyPEM, fingerprint, log)
+	}
 	mode := os.FileMode(0o640)
 	if p.FileMode != "" {
 		m, err := strconv.ParseUint(p.FileMode, 8, 32)
@@ -80,17 +86,28 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 	if p.ChainPath == "" {
 		certData = append(append([]byte{}, leafPEM...), chainPEM...)
 	}
-	if p.CertPath != "" {
-		files = append(files, file{p.CertPath, certData, mode})
-	}
-	if p.KeyPath != "" {
-		files = append(files, file{p.KeyPath, keyPEM, 0o600})
-	}
-	if p.ChainPath != "" && len(chainPEM) > 0 {
-		files = append(files, file{p.ChainPath, chainPEM, mode})
-	}
-	if p.BundlePath != "" {
-		files = append(files, file{p.BundlePath, append(append([]byte{}, keyPEM...), certData...), 0o600})
+	if profileName == "TOMCAT" {
+		if p.KeystorePath == "" {
+			return nil, errors.New("keystorePath is required for TOMCAT")
+		}
+		ks, err := tomcatKeystore(profile, key, leaf, chain)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file{p.KeystorePath, ks, 0o600})
+	} else {
+		if p.CertPath != "" {
+			files = append(files, file{p.CertPath, certData, mode})
+		}
+		if p.KeyPath != "" {
+			files = append(files, file{p.KeyPath, keyPEM, 0o600})
+		}
+		if p.ChainPath != "" && len(chainPEM) > 0 {
+			files = append(files, file{p.ChainPath, chainPEM, mode})
+		}
+		if p.BundlePath != "" {
+			files = append(files, file{p.BundlePath, append(append([]byte{}, keyPEM...), certData...), 0o600})
+		}
 	}
 	if len(files) == 0 {
 		return nil, errors.New("no target paths given")

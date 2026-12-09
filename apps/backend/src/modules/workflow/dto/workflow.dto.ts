@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { INSTALL_PROFILES } from '@clm/shared-types';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
@@ -40,13 +41,23 @@ export class AssignDomainEntryDto {
 export class PlacementDto {
   @IsString() @MaxLength(32) label!: string;
   @Matches(UUID, { message: '$property must be a UUID' }) gatewayId!: string;
-  @IsOptional() @IsIn(['FILE', 'NGINX', 'APACHE', 'POSTGRESQL', 'MONGODB']) profile?: string;
+  @IsOptional() @IsIn([...INSTALL_PROFILES]) profile?: string;
   @IsOptional() @IsString() @MaxLength(512) certPath?: string;
   @IsOptional() @IsString() @MaxLength(512) keyPath?: string;
   @IsOptional() @IsString() @MaxLength(512) chainPath?: string;
   @IsOptional() @IsString() @MaxLength(512) bundlePath?: string;
   @IsOptional() @IsString() @MaxLength(255) verifyHost?: string;
   @IsOptional() @IsInt() @Min(1) @Max(65535) verifyPort?: number;
+  // Windows / Tomcat / Kubernetes targets (the substation validates them again)
+  @IsOptional() @IsIn(['My', 'WebHosting']) storeName?: string;
+  @IsOptional() @Matches(/^[A-Za-z0-9 ._()-]{1,128}$/) site?: string;
+  @IsOptional() @Matches(/^(\*\.)?[A-Za-z0-9.-]{1,253}$/) hostHeader?: string;
+  @IsOptional() @Matches(/^(\*|[0-9a-fA-F.:]{2,45})$/) bindingIp?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(65535) bindingPort?: number;
+  @IsOptional() @Matches(/^[A-Za-z][A-Za-z0-9_$]{0,15}$/) sqlInstance?: string;
+  @IsOptional() @IsString() @MaxLength(512) keystorePath?: string;
+  @IsOptional() @Matches(/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/) @MaxLength(63) namespace?: string;
+  @IsOptional() @Matches(/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/) @MaxLength(253) secretName?: string;
 }
 
 class ApplyFields {

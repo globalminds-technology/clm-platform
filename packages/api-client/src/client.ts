@@ -16,6 +16,7 @@ import { WorkflowEndpoint } from './endpoints/workflow';
 import { IssuanceEndpoint } from './endpoints/issuance';
 import { AccountEndpoint } from './endpoints/account';
 import { MarketplaceEndpoint } from './endpoints/marketplace';
+import { SecurityEndpoint } from './endpoints/security';
 import { MockApiClient } from './mock/mock-client';
 
 export interface ApiClientConfig extends Partial<HttpClientConfig> {
@@ -40,6 +41,7 @@ export interface ApiClient {
   issuance: IssuanceEndpoint;
   account: AccountEndpoint;
   marketplace: MarketplaceEndpoint;
+  security: SecurityEndpoint;
   http?: HttpClient;
   setDefaultHeaders?: (headers: Record<string, string>) => void;
 }
@@ -76,6 +78,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     issuance: new IssuanceEndpoint(http),
     account: new AccountEndpoint(http),
     marketplace: new MarketplaceEndpoint(http),
+    security: new SecurityEndpoint(http),
   };
 }
 

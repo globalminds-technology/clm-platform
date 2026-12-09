@@ -299,6 +299,18 @@ CertFlow CLM Platform Automated Security Watchdog
     console.log('='.repeat(64) + '\n');
     return false;
   }
+
+  /** Plain-text security alert (anomaly detection). */
+  async sendSecurityAlert(email: string, subject: string, text: string): Promise<boolean> {
+    if (this.isConfigured && this.transporter) {
+      try {
+        await this.transporter.sendMail({ from: process.env.SMTP_FROM || '"CLM Security Team" <no-reply@clm-platform.com>', to: email, subject, text });
+        return true;
+      } catch (err: any) {
+        this.logger.error(`Failed to send security alert to ${email}: ${err.message}`);
+      }
+    }
+    this.logger.warn(`[DEV MAIL FALLBACK] security alert to ${email}: ${subject}`);
+    return false;
+  }
 }
-
-

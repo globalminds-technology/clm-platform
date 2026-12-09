@@ -11,6 +11,13 @@ import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { type User } from '@clm/shared-types';
+import { Optional } from '@nestjs/common';
+import { SecurityEventsService } from '../../modules/security/security-events.service';
+
+export interface RequestMeta {
+  ip?: string | null;
+  userAgent?: string | null;
+}
 
 export interface AuthTokens {
   accessToken: string;
@@ -35,6 +42,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly mailService: MailService,
     private readonly tenantContextService: TenantContextService,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
 
@@ -69,9 +77,12 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto): Promise<AuthResult> {
+  async login(dto: LoginDto, meta: RequestMeta = {}): Promise<AuthResult> {
+    const sec = (e: Partial<Parameters<SecurityEventsService['record']>[0]> & { eventType: string; message: string }) =>
+      void this.security?.record({ category: 'AUTH', severity: 'INFO', sourceIp: meta.ip, userAgent: meta.userAgent, actorEmail: dto.email, ...e } as any);
     const userWithPassword = await this.usersService.findByEmailGlobal(dto.email);
     if (!userWithPassword) {
+      sec({ eventType: 'LOGIN_FAILED', severity: 'LOW', outcome: 'FAILURE', message: 'Sign-in failed: unknown account', details: { reason: 'unknown_account' } });
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -82,6 +93,11 @@ export class AuthService {
     ));
     if (!isMatch) {
       this.logger.warn(`Failed login attempt for email: ${dto.email}`);
+      sec({
+        tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_FAILED', severity: 'LOW', outcome: 'FAILURE',
+        message: userWithPassword.passwordHash ? 'Sign-in failed: wrong password' : 'Password sign-in attempted on an SSO-only account',
+        details: { reason: userWithPassword.passwordHash ? 'bad_password' : 'sso_only' },
+      });
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -95,11 +111,13 @@ export class AuthService {
     const tenantStatus = tenantRow?.status;
     // Company SSO enforced: only a Tenant Admin keeps password sign-in (break-glass).
     if (tenantRow?.password_login_enabled === false && userWithPassword.role !== 'TENANT_ADMIN' && userWithPassword.role !== 'SUPER_ADMIN') {
+      sec({ tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_BLOCKED', severity: 'LOW', outcome: 'BLOCKED', message: 'Password sign-in blocked: company SSO is required' });
       throw new ForbiddenException('Your organization requires company single sign-on. Use "Continue with SSO".');
     }
 
     if (tenantStatus === 'SUSPENDED') {
       this.logger.warn(`Blocked login for suspended tenant ${userWithPassword.tenantId} (${dto.email})`);
+      sec({ tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_BLOCKED', severity: 'MEDIUM', outcome: 'BLOCKED', message: 'Sign-in blocked: organization is suspended' });
       throw new ForbiddenException('Your organization workspace is currently suspended. Contact support.');
     }
 
@@ -112,6 +130,10 @@ export class AuthService {
     const { passwordHash: _, ...safeUser } = userWithPassword;
 
     this.logger.log(`User logged in successfully: ${userWithPassword.id} (${userWithPassword.email})`);
+    sec({
+      tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, actorEmail: userWithPassword.email, eventType: 'LOGIN_SUCCEEDED',
+      message: 'Signed in with password', details: { method: 'password', role: userWithPassword.role },
+    });
 
     return {
       tokens,

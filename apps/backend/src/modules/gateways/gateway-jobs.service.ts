@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleInit, forwardRef } from '@nestjs/common';
+import { Optional } from '@nestjs/common';
+import { SecurityEventsService } from '../security/security-events.service';
 import * as crypto from 'crypto';
 import {
   AuditActorType,
@@ -37,7 +39,7 @@ export interface CreateJobInput {
   requestId?: string;
 }
 
-/** Default install locations per profile; "*.x.com" is written as "wildcard.x.com". */
+/** Default install targets per profile; "*.x.com" is written as "wildcard.x.com". */
 export function defaultInstallPaths(profile: string, domain: string): Record<string, string> {
   const safe = String(domain).toLowerCase().replace(/^\*\./, 'wildcard.').replace(/[^a-z0-9.-]/g, '_');
   const defaults: Record<string, Record<string, string>> = {
@@ -46,6 +48,13 @@ export function defaultInstallPaths(profile: string, domain: string): Record<str
     FILE: { certPath: `/etc/ssl/clm/${safe}/cert.pem`, keyPath: `/etc/ssl/clm/${safe}/key.pem` },
     POSTGRESQL: { certPath: `/etc/postgresql/ssl/${safe}.crt`, keyPath: `/etc/postgresql/ssl/${safe}.key` },
     MONGODB: { bundlePath: `/etc/mongod/ssl/${safe}.pem` },
+    HAPROXY: { bundlePath: `/etc/haproxy/certs/${safe}.pem` },
+    TOMCAT: { keystorePath: `/opt/tomcat/conf/${safe}.p12` },
+    KUBERNETES: { secretName: `${safe.replace(/\./g, '-').replace(/_/g, '-').slice(0, 240)}-tls` },
+    // IIS: SNI binding for the domain on "Default Web Site", port 443.
+    IIS: { hostHeader: String(domain).toLowerCase() },
+    WINDOWS_STORE: {},
+    MSSQL: {},
   };
   return defaults[profile] ?? defaults.FILE!;
 }
@@ -103,6 +112,7 @@ export class GatewayJobsService implements OnModuleInit {
     private readonly auditLogs: AuditLogsService,
     @Inject(forwardRef(() => CertificatesRepository))
     private readonly certificatesRepository: CertificatesRepository,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
   onModuleInit() {
@@ -229,7 +239,10 @@ export class GatewayJobsService implements OnModuleInit {
         need(Object.values(InstallProfile).includes(p.profile), `profile must be one of ${Object.values(InstallProfile).join(', ')}`);
         need(typeof p.certificatePem === 'string', 'certificatePem is required');
         need(/^[A-Za-z0-9._-]{1,128}$/.test(p.keyId || ''), 'keyId is required');
-        need([p.certPath, p.keyPath, p.chainPath, p.bundlePath].some(absPath), 'at least one absolute target path is required');
+        if (p.profile === InstallProfile.TOMCAT) need(absPath(p.keystorePath), 'keystorePath must be an absolute path');
+        else if (p.profile === InstallProfile.KUBERNETES) need(/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(p.secretName || ''), 'secretName is required');
+        else if (![InstallProfile.IIS, InstallProfile.WINDOWS_STORE, InstallProfile.MSSQL].includes(p.profile))
+          need([p.certPath, p.keyPath, p.chainPath, p.bundlePath].some(absPath), 'at least one absolute target path is required');
         need(!JSON.stringify(p).includes('PRIVATE KEY'), 'private keys must never be sent in a job');
         break;
       case GatewayJobType.IMPORT_KEY:
@@ -472,6 +485,26 @@ export class GatewayJobsService implements OnModuleInit {
     return this.getSummary(tenantId, gatewayId);
   }
 
+  /** Rollbacks and key imports on substations go to the SOC log. */
+  private securityFromJob(job: any) {
+    if (!this.security) return;
+    const r = job.result || {};
+    if (job.type === GatewayJobType.INSTALL_CERT && r.rolledBack) {
+      void this.security.record({
+        tenantId: job.tenant_id, category: 'SUBSTATION', eventType: 'INSTALL_ROLLED_BACK', severity: 'MEDIUM', outcome: 'FAILURE',
+        targetType: 'gateway', targetId: job.gateway_id,
+        message: `Certificate install rolled back on the substation (${job.payload?.profile || 'install'}): ${String(job.error_message || 'verification failed').slice(0, 300)}`,
+        details: { jobId: job.id, profile: job.payload?.profile, thumbprint: r.thumbprint, previousThumbprint: r.previousThumbprint },
+      });
+    } else if (job.type === GatewayJobType.IMPORT_KEY && job.status === 'COMPLETED') {
+      void this.security.record({
+        tenantId: job.tenant_id, category: 'KEY', eventType: 'KEY_IMPORTED', severity: 'LOW',
+        targetType: 'gateway', targetId: job.gateway_id, message: `Encrypted private key ${job.payload?.keyId || ''} delivered to a substation`,
+        details: { jobId: job.id, keyId: job.payload?.keyId },
+      });
+    }
+  }
+
   // ---------------------------------------------------------------- results
   /**
    * Ingests finished job results (runs every minute, once cluster-wide):
@@ -491,6 +524,7 @@ export class GatewayJobsService implements OnModuleInit {
       return res.rows;
     });
     for (const job of rows) {
+      this.securityFromJob(job);
       try {
         if (job.placement_id) {
           if (!this.placementHandler) continue; // workflow not loaded yet; retry next run

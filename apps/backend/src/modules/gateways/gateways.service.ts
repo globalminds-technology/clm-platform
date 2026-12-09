@@ -169,6 +169,7 @@ export class GatewaysService {
       gatewayId,
       token: `clm_enroll_${encodedToken}`,
       installCommand: this.substationInstallCommand(`clm_enroll_${encodedToken}`),
+      installCommandWindows: this.substationInstallCommandWindows(`clm_enroll_${encodedToken}`),
       expiresAt: expiresAt.toISOString(),
     };
   }
@@ -179,6 +180,14 @@ export class GatewaysService {
     const hub = process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
     const caPin = this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
     return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}`;
+  }
+
+  /** Windows (elevated PowerShell): installs the substation as the CertFlowSubstation service. */
+  private substationInstallCommandWindows(token: string): string {
+    const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+    const hub = process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
+    const caPin = this.hubCaPem() ? ` -HubCaSha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    return `& ([scriptblock]::Create((irm ${api}/ingress/gateway/install.ps1))) -Hub ${hub} -Token ${token} -CaUrl ${api}/ingress/gateway/hub-ca.pem${caPin}`;
   }
 
   /** The CA that signs the hub's server certificate (HUB_CA_CERT_FILE), if configured. */

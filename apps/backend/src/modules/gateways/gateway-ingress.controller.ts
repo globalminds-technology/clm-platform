@@ -97,6 +97,22 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @Get('install.ps1')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  @ApiOperation({ summary: 'Windows installer for the substation (PowerShell)' })
+  getWindowsInstaller(): string {
+    for (const p of [
+      path.resolve(__dirname, '../../../../gateway/scripts/install.ps1'),
+      path.resolve(process.cwd(), 'apps/gateway/scripts/install.ps1'),
+      path.resolve(process.cwd(), '../gateway/scripts/install.ps1'),
+      path.resolve(__dirname, '../../../gateway/scripts/install.ps1'),
+    ]) {
+      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+    }
+    return `throw "[ERROR] Installer script not found on the control plane."`;
+  }
+
+  @Public()
   @Get('hub-ca.pem')
   @Header('Content-Type', 'application/x-pem-file')
   @ApiOperation({ summary: 'CA certificate the substation uses to verify the hub (public data)' })

@@ -211,6 +211,15 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 
 **Done when:** an IIS binding is renewed and rolled back automatically on failure.
 
+**Status (2026-12-09): built; live Windows/IIS, SQL Server and Kubernetes checks are in the testing phase.**
+- Windows substation: the Go binary runs as the `CertFlowSubstation` Windows service (installed by `install.ps1`, restarted by the SCM after failures and self-upgrades; the running .exe is renamed aside on upgrade). State lives in `%ProgramData%\CertFlow\Substation`, limited to SYSTEM and Administrators. The portal's enroll dialog shows the PowerShell install command.
+- IIS: the certificate is imported into `LocalMachine\My` (or WebHosting) with a non-exportable key and intermediates in `CA`; the HTTPS binding (site, SNI host, IP, port) is switched to the new thumbprint, then a TLS handshake must serve it. If not, the binding goes back to the previous certificate (or the new binding is removed) automatically.
+- Windows certificate store (import only) and MS SQL Server (registry thumbprint, private-key read access for the SQL service account, service restart; the previous certificate is restored if SQL Server does not come back).
+- More adapters: HAProxy (PEM bundle, `haproxy -c`, reload), Tomcat (PKCS#12 keystore; password only in local config), Kubernetes TLS secrets (local kubectl; secrets passed on stdin; previous secret restored on failure). All PowerShell/kubectl calls are fixed scripts with validated values, never job-supplied commands.
+- Key protection: substation private keys are sealed at rest (AES-256-GCM, key id as associated data). The master key is DPAPI machine-protected on Windows, a TPM-bound systemd credential on Linux when available (installer), else a 0600 file. Older plaintext keys are sealed on first read; an unreadable key-encryption key is never silently replaced.
+- SOC: append-only, per-tenant hash-chained security event log (sign-ins, blocked sign-ins, permission denials, admin/SSO/CA changes, key uploads and imports, substation rollbacks, revocations), checked daily. Ten anomaly rules (brute force per account and per IP, sign-in after failures, admin from a new IP, access probing, rollback bursts, mass revocation, key-import bursts, admin-change bursts, broken log chain) open de-duplicated alerts with e-mail/Slack notice. SIEM: HMAC-signed HTTPS webhook per tenant (no private addresses), CEF/NDJSON export, and one JSON log line per event. Views: Security in the account console, cross-tenant SOC panel in the owner area. New permission `SECURITY_MANAGE` (Tenant Admin, Security Lead).
+- Backend env (optional): `PLATFORM_SECURITY_EMAIL` for platform-level alerts. Run migration `0012` before deploying.
+
 ### Phase 8: Monitoring product (later)
 CloudWatch-style logs, metrics, alarms and dashboards on substations where Monitoring is enabled, sharing the same agent, SSO and billing.
 

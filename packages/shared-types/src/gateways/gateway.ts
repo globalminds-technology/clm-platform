@@ -43,6 +43,8 @@ export interface EnrollmentTokenResponse {
   gatewayId: string;
   token: string;
   installCommand: string;
+  /** Same, for Windows hosts (elevated PowerShell; installs a Windows service). */
+  installCommandWindows?: string;
   expiresAt: string;
 }
 

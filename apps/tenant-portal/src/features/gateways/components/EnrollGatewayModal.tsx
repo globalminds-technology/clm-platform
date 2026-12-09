@@ -30,6 +30,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   const [localToken, setLocalToken] = useState(initialEnrollToken || '');
   const [generatedGatewayId, setGeneratedGatewayId] = useState<string | null>(null);
   const [installCommand, setInstallCommand] = useState('');
+  const [windowsCommand, setWindowsCommand] = useState('');
   const [environment, setEnvironment] = useState('PROD');
   const [siteLabel, setSiteLabel] = useState('');
   const [isGeneratingToken, setIsGeneratingToken] = useState(false);
@@ -65,6 +66,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
       });
       setLocalToken(res.token);
       setInstallCommand(res.installCommand);
+      setWindowsCommand(res.installCommandWindows || '');
       setGeneratedGatewayId(res.gatewayId);
       toast.success('Enrollment Token Generated', 'Ready for installation.');
     } catch (err: any) {
@@ -631,6 +633,25 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                       {copiedToken ? 'Copied' : 'Copy'}
                     </button>
                   </div>
+
+                  {windowsCommand && (
+                    <div className="pt-2 border-t border-slate-200">
+                      <h4 className="text-xs font-bold text-slate-800 mb-1">Windows Server (IIS, SQL Server): run in an elevated PowerShell</h4>
+                      <div className="relative group">
+                        <div className="p-3.5 rounded-xl bg-slate-900 text-sky-300 font-mono text-[11px] overflow-x-auto">
+                          <pre className="whitespace-pre-wrap break-all">{`${windowsCommand} -DownloadBase <substation release URL>`}</pre>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(`${windowsCommand} -DownloadBase <substation release URL>`)}
+                          className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                        >
+                          {copiedToken ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-1">Installs the CertFlowSubstation Windows service. Keys stay on the server, sealed with a DPAPI machine key.</p>
+                    </div>
+                  )}
 
                   <div className="pt-2 border-t border-slate-200">
                     <h4 className="text-xs font-bold text-slate-800 mb-1">Docker alternative (Go substation image)</h4>

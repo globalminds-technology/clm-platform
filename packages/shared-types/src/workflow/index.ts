@@ -67,7 +67,7 @@ export interface PlacementInput {
   /** "DC", "DR", "CDN" ... unique per certificate */
   label: string;
   gatewayId: string;
-  /** FILE | NGINX | APACHE | POSTGRESQL | MONGODB */
+  /** One of INSTALL_PROFILES */
   profile?: string;
   certPath?: string;
   keyPath?: string;
@@ -75,7 +75,31 @@ export interface PlacementInput {
   bundlePath?: string;
   verifyHost?: string;
   verifyPort?: number;
+  /** Windows: LocalMachine store (My, WebHosting) */
+  storeName?: string;
+  /** IIS site, SNI host header, binding IP ("*") and port */
+  site?: string;
+  hostHeader?: string;
+  bindingIp?: string;
+  bindingPort?: number;
+  /** MS SQL Server instance (MSSQLSERVER) */
+  sqlInstance?: string;
+  /** Tomcat PKCS#12 keystore path */
+  keystorePath?: string;
+  /** Kubernetes TLS secret */
+  namespace?: string;
+  secretName?: string;
 }
+
+/** Where a substation can install a certificate. */
+export const INSTALL_PROFILES = ['NGINX', 'APACHE', 'FILE', 'POSTGRESQL', 'MONGODB', 'HAPROXY', 'TOMCAT', 'KUBERNETES', 'IIS', 'WINDOWS_STORE', 'MSSQL'] as const;
+export const WINDOWS_PROFILES = ['IIS', 'WINDOWS_STORE', 'MSSQL'];
+
+/** Placement fields kept per placement and sent to the substation. */
+export const PLACEMENT_TARGET_FIELDS = [
+  'certPath', 'keyPath', 'chainPath', 'bundlePath', 'verifyHost', 'verifyPort',
+  'storeName', 'site', 'hostHeader', 'bindingIp', 'bindingPort', 'sqlInstance', 'keystorePath', 'namespace', 'secretName',
+] as const;
 
 export interface SubmitCertificateRequest {
   certType: CertType;

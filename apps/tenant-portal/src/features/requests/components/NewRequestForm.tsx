@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, Send, Trash2, Upload } from 'lucide-react';
-import type { ApplyMode, CaIntegration, CertType, Gateway, PlacementInput, PolicyCheck, Product } from '@clm/shared-types';
+import { INSTALL_PROFILES, type ApplyMode, type CaIntegration, type CertType, type Gateway, type PlacementInput, type PolicyCheck, type Product } from '@clm/shared-types';
 import { toast } from '@clm/ui';
 import { api } from '../../../config/api';
 import { errMsg } from './shared';
@@ -10,7 +10,20 @@ interface Props {
   onCreated: (requestId: string) => void;
 }
 
-const PROFILES = ['NGINX', 'APACHE', 'FILE', 'POSTGRESQL', 'MONGODB'];
+const PROFILES = INSTALL_PROFILES;
+const PROFILE_LABELS: Record<string, string> = {
+  WINDOWS_STORE: 'Windows cert store', MSSQL: 'SQL Server', IIS: 'IIS', KUBERNETES: 'Kubernetes secret', TOMCAT: 'Tomcat (PKCS#12)', HAPROXY: 'HAProxy',
+};
+/** Extra target fields shown per profile (the rest use defaults). */
+const TARGET_FIELDS: Record<string, { k: keyof PlacementInput; ph: string }[]> = {
+  IIS: [{ k: 'site', ph: 'IIS site (Default Web Site)' }, { k: 'hostHeader', ph: 'host header (domain)' }, { k: 'bindingPort', ph: 'port (443)' }],
+  WINDOWS_STORE: [{ k: 'storeName', ph: 'store (My)' }],
+  MSSQL: [{ k: 'sqlInstance', ph: 'instance (MSSQLSERVER)' }],
+  TOMCAT: [{ k: 'keystorePath', ph: 'keystore .p12 path (default)' }],
+  KUBERNETES: [{ k: 'namespace', ph: 'namespace (default)' }, { k: 'secretName', ph: 'secret name (default)' }],
+  HAPROXY: [{ k: 'bundlePath', ph: 'PEM bundle path (default)' }],
+  MONGODB: [{ k: 'bundlePath', ph: 'PEM bundle path (default)' }],
+};
 const blankPlacement = (label: string): PlacementInput => ({ label, gatewayId: '', profile: 'NGINX' });
 
 export const NewRequestForm: React.FC<Props> = ({ mode, onCreated }) => {
@@ -143,10 +156,27 @@ export const NewRequestForm: React.FC<Props> = ({ mode, onCreated }) => {
               {substations.map((g: any) => <option key={g.id} value={g.id}>{g.name}{g.environment ? ` · ${g.environment}` : ''}</option>)}
             </select>
             <select className="input-sm md:col-span-2" value={p.profile} onChange={(e) => setPl(i, { profile: e.target.value })} aria-label="Profile">
-              {PROFILES.map((x) => <option key={x}>{x}</option>)}
+              {PROFILES.map((x) => <option key={x} value={x}>{PROFILE_LABELS[x] || x}</option>)}
             </select>
-            <input className="input-sm md:col-span-2" value={p.certPath || ''} onChange={(e) => setPl(i, { certPath: e.target.value })} placeholder="cert path (default)" aria-label="Certificate path" />
-            <input className="input-sm md:col-span-2" value={p.keyPath || ''} onChange={(e) => setPl(i, { keyPath: e.target.value })} placeholder="key path (default)" aria-label="Key path" />
+            {TARGET_FIELDS[p.profile || ''] ? (
+              <div className="md:col-span-4 grid grid-cols-3 gap-2">
+                {TARGET_FIELDS[p.profile || '']!.map((f) => (
+                  <input
+                    key={f.k}
+                    className="input-sm"
+                    value={(p[f.k] as any) ?? ''}
+                    onChange={(e) => setPl(i, { [f.k]: f.k === 'bindingPort' ? (Number(e.target.value) || undefined) : e.target.value } as Partial<PlacementInput>)}
+                    placeholder={f.ph}
+                    aria-label={f.ph}
+                  />
+                ))}
+              </div>
+            ) : (
+              <>
+                <input className="input-sm md:col-span-2" value={p.certPath || ''} onChange={(e) => setPl(i, { certPath: e.target.value })} placeholder="cert path (default)" aria-label="Certificate path" />
+                <input className="input-sm md:col-span-2" value={p.keyPath || ''} onChange={(e) => setPl(i, { keyPath: e.target.value })} placeholder="key path (default)" aria-label="Key path" />
+              </>
+            )}
             <input className="input-sm md:col-span-1" value={p.verifyHost || ''} onChange={(e) => setPl(i, { verifyHost: e.target.value })} placeholder="verify host" aria-label="Verify host" />
             <button type="button" onClick={() => setPlacements((ps) => ps.filter((_, j) => j !== i))} className="md:col-span-1 text-slate-400 hover:text-rose-600 cursor-pointer justify-self-end" aria-label="Remove placement"><Trash2 className="h-4 w-4" /></button>
           </div>

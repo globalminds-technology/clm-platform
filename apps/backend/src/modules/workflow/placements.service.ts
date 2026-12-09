@@ -369,8 +369,13 @@ export class PlacementsService implements OnModuleInit {
       certificatePem: p.certificate_pem,
       keyId: p.key_id,
       ...defaultInstallPaths(p.profile, domain),
-      ...Object.fromEntries(['certPath', 'keyPath', 'chainPath', 'bundlePath'].filter(k => o[k]).map(k => [k, o[k]])),
+      ...Object.fromEntries(
+        ['certPath', 'keyPath', 'chainPath', 'bundlePath', 'keystorePath', 'storeName', 'site', 'hostHeader', 'bindingIp', 'sqlInstance', 'namespace', 'secretName']
+          .filter(k => o[k])
+          .map(k => [k, o[k]]),
+      ),
     };
+    if (o.bindingPort) payload.bindingPort = Number(o.bindingPort);
     if (p.chain_pem) payload.chainPem = p.chain_pem;
     if (o.verifyHost) {
       payload.verifyHost = o.verifyHost;
