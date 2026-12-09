@@ -187,6 +187,13 @@ export class GatewaysRepository {
             data.siteLabel ?? null,
           ],
         );
+        // New substations run every enabled product that runs on substations.
+        await client.query(
+          `INSERT INTO gateway_products (tenant_id, gateway_id, product_code)
+           SELECT $1, $2, tp.product_code FROM tenant_products tp JOIN platform_products p ON p.code = tp.product_code
+            WHERE tp.tenant_id = $1 AND tp.enabled AND p.runs_on_substation ON CONFLICT DO NOTHING`,
+          [tenantId, res.rows[0].id],
+        );
         return this.mapRowToGateway(res.rows[0]);
       });
   }

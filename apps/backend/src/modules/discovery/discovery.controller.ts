@@ -1,3 +1,4 @@
+import { RequireProduct } from '../../shared/auth/product.decorator';
 import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Role } from '@clm/shared-types';
@@ -10,6 +11,7 @@ import { DiscoveryService, type DiscoveredInstallationRecord } from './discovery
 @ApiTags('Discovery')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller('discovery')
 export class DiscoveryController {
   constructor(private readonly discoveryService: DiscoveryService) {}

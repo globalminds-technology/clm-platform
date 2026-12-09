@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Toaster, toast } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout, type AppTab } from './components/layout/AppLayout';
-import { PublicHome, PublicAuth } from './features/public';
+import { PublicHome, PublicAuth, SsoCallback, isSsoCallback } from './features/public';
 import { DashboardView } from './features/dashboard';
 import { CertificatesView, AddCertificatePage, useCertificates } from './features/certificates';
 import { GatewaysView, useGateways } from './features/gateways';
@@ -17,7 +17,7 @@ import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
 
 function AuthenticatedApp() {
-  const { currentUser, currentTenant, setCurrentTenant, can } = useAuth();
+  const { currentUser, currentTenant, setCurrentTenant, can, hasProduct } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activityLogs, setActivityLogs] = useState<AuditLog[]>([]);
@@ -29,12 +29,14 @@ function AuthenticatedApp() {
       (activeTab === 'integrations' && !can('manageSettings')) ||
       (activeTab === 'audit' && !can('viewAudit')) ||
       (activeTab === 'compliance' && !can('viewCompliance')) ||
-    (activeTab === 'gateways' && !can('viewGateways'));
+    (activeTab === 'gateways' && !can('viewGateways')) ||
+      // CLM screens disappear when the tenant does not have CLM enabled
+      (!hasProduct('CLM') && ['requests', 'issuance', 'integrations', 'compliance', 'certificates', 'alerts'].includes(activeTab));
 
     if (isForbidden) {
       setActiveTab('dashboard');
     }
-  }, [activeTab, can]);
+  }, [activeTab, can, hasProduct]);
 
   // Certificates Feature Hook
   const certsHook = useCertificates();
@@ -246,6 +248,18 @@ function MainContent() {
   const { currentUser, currentTenant, setCurrentUser, setCurrentTenant } = useAuth();
   const [publicView, setPublicView] = useState<'home' | 'auth'>('home');
   const [initialAuthMode, setInitialAuthMode] = useState<'signin' | 'signup'>('signin');
+
+  if (isSsoCallback()) {
+    return (
+      <SsoCallback
+        onDone={(user, tenant) => {
+          setCurrentUser(user);
+          setCurrentTenant(tenant);
+          window.location.reload();
+        }}
+      />
+    );
+  }
 
   if (!currentUser || !currentTenant) {
     if (publicView === 'auth') {

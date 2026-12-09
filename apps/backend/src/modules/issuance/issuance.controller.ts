@@ -1,3 +1,4 @@
+import { RequireProduct } from '../../shared/auth/product.decorator';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -28,6 +29,7 @@ export class CreateDnsProviderDto {
 @ApiTags('Issuance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller()
 export class IssuanceController {
   constructor(

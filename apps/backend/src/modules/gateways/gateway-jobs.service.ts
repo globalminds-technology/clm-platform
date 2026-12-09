@@ -174,6 +174,10 @@ export class GatewayJobsService implements OnModuleInit {
       if (gw.rows[0].agent_kind !== GatewayAgentKind.SUBSTATION) {
         throw new BadRequestException('This gateway runs the legacy agent. Re-enroll it with the Go substation to send jobs.');
       }
+      // Every current job type belongs to CLM: the substation must run it (Account > Products).
+      if (!(await client.query(`SELECT 1 FROM gateway_products WHERE gateway_id = $1 AND product_code = 'CLM'`, [input.gatewayId])).rows[0]) {
+        throw new BadRequestException('Certificate lifecycle (CLM) is not enabled on this substation');
+      }
       const res = await client.query(
         `INSERT INTO gateway_jobs (tenant_id, gateway_id, kind, type, not_before, expires_at, payload, payload_sha256,
                                    idempotency_key, certificate_id, created_by, placement_id, request_id)

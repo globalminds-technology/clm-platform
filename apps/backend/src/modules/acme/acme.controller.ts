@@ -1,3 +1,4 @@
+import { RequireProduct } from '../../shared/auth/product.decorator';
 import { All, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -116,6 +117,7 @@ export class AcmeController {
 @ApiTags('ACME')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller('acme-keys')
 export class AcmeKeysController {
   constructor(private readonly acme: AcmeService) {}

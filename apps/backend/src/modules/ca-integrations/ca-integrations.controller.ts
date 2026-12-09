@@ -1,3 +1,4 @@
+import { RequireProduct } from '../../shared/auth/product.decorator';
 import {
   Controller,
   Get,
@@ -23,6 +24,7 @@ import { Role } from '@clm/shared-types';
 @ApiTags('CA Integrations')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller('ca-integrations')
 export class CaIntegrationsController {
   constructor(private readonly service: CaIntegrationsService) { }

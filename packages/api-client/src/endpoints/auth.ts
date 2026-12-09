@@ -8,6 +8,8 @@ import {
   type ResetPasswordRequest,
   type ResetPasswordResponse,
   type KeycloakConfigResponse,
+  type SsoDiscoveryResponse,
+  type SsoCallbackRequest,
 } from '@clm/shared-types';
 
 export interface LoginRequest {
@@ -46,8 +48,18 @@ export class AuthEndpoint {
     return this.http.get<User>('auth/me');
   }
 
-  me(): Promise<{ user: User; tenant: any }> {
-    return this.http.get<{ user: User; tenant: any }>('auth/me');
+  me(): Promise<{ user: User; tenant: any; enabledProducts?: string[]; permissions?: string[] }> {
+    return this.http.get('auth/me');
+  }
+
+  /** Home-IdP discovery: with PKCE params it also returns the Keycloak authorization URL. */
+  ssoDiscover(q: { email: string; client?: string; redirectUri?: string; codeChallenge?: string; state?: string }): Promise<SsoDiscoveryResponse> {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]);
+    return this.http.get<SsoDiscoveryResponse>(`auth/sso/discover?${p}`);
+  }
+
+  ssoCallback(data: SsoCallbackRequest): Promise<{ tokens: AuthSession['tokens']; user: User }> {
+    return this.http.post('auth/sso/callback', data);
   }
 
   getKeycloakConfig(): Promise<KeycloakConfigResponse> {

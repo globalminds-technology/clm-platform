@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from '@clm/ui';
-import type { PlanDefinition, SubscriptionTier } from '@clm/shared-types';
+import { Permission, type PlanDefinition, type SubscriptionTier } from '@clm/shared-types';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../config/api';
 import type { Organization, Release } from '../types';
 
 export function useSaasController() {
+  const { can } = useAuth();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
   const [plans, setPlans] = useState<PlanDefinition[]>([]);
@@ -15,12 +17,14 @@ export function useSaasController() {
   const refreshAll = useCallback(async () => {
     setIsLoading(true);
     try {
+      // Each owner role sees part of the area: load what it may read, skip the rest.
+      const opt = <T,>(ok: boolean, f: () => Promise<T>) => (ok ? f().catch(() => null) : Promise.resolve(null));
       const [tenantsData, releasesData, plansData, billingData, auditData] = await Promise.all([
-        api.admin.listTenants(),
-        api.gateways.listReleases(),
-        api.plans.list(),
-        api.admin.getBillingOverview(),
-        api.admin.listRegulatoryAudit(150),
+        opt(can(Permission.TENANT_MANAGE), () => api.admin.listTenants()),
+        opt(can(Permission.RELEASE_MANAGE), () => api.gateways.listReleases()),
+        opt(can(Permission.PLAN_MANAGE), () => api.plans.list()),
+        opt(can(Permission.PLATFORM_BILLING), () => api.admin.getBillingOverview()),
+        opt(can(Permission.PLATFORM_ADMIN), () => api.admin.listRegulatoryAudit(150)),
       ]);
 
       setOrganizations(tenantsData || []);
@@ -47,7 +51,7 @@ export function useSaasController() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [can]);
 
   useEffect(() => {
     refreshAll();

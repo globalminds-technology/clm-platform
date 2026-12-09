@@ -24,9 +24,11 @@ import { AcmeModule } from './modules/acme/acme.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { DomainsModule } from './modules/domains/domains.module';
+import { AccountModule } from './modules/account/account.module';
 
 @Module({
   imports: [
+    AccountModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', 'apps/backend/.env.local', 'apps/backend/.env', '.env'],

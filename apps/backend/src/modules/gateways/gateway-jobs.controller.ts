@@ -1,6 +1,8 @@
+import { RequireProduct } from '../../shared/auth/product.decorator';
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Role } from '@clm/shared-types';
+import { Permission, Role } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
@@ -15,6 +17,7 @@ const OPERATORS = [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER, Ro
 @ApiTags('Gateway Jobs')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller('gateways/:gatewayId')
 export class GatewayJobsController {
   constructor(private readonly jobs: GatewayJobsService) {}
@@ -27,7 +30,7 @@ export class GatewayJobsController {
   }
 
   @Patch('placement')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Set environment, location, region/site, poll interval and prefetch window' })
   placement(
     @CurrentTenant() tenantId: string,

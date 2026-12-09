@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StatusBadge, InfoBubble, Modal } from '@clm/ui';
 import type { Organization } from '../../../types';
+import { TenantProducts } from './TenantProducts';
 
 interface TenantsViewProps {
   organizations: Organization[];
@@ -78,6 +79,7 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
                 <th className="py-3 px-4">Tenant UUID &amp; RLS</th>
                 <th className="py-3 px-4">Tier &amp; Quotas</th>
                 <th className="py-3 px-4">Inventory</th>
+                <th className="py-3 px-4">Products</th>
                 <th className="py-3 px-4">MRR</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
@@ -108,6 +110,7 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
                     <div className="text-slate-900 font-bold">{org.activeCerts} Certs</div>
                     <div className="text-slate-400 text-[10px]">{org.activeGateways} Gateways</div>
                   </td>
+                  <td className="py-3.5 px-4"><TenantProducts tenantId={org.id} /></td>
                   <td className="py-3.5 px-4 font-bold text-slate-900">{org.mrr}</td>
                   <td className="py-3.5 px-4">
                     <StatusBadge

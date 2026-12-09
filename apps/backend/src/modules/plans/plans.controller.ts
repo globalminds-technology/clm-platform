@@ -1,7 +1,7 @@
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import { Controller, Get, Post, Patch, Param, Body, UseGuards, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { SubscriptionTier, type PlanDefinition, Role } from '@clm/shared-types';
-import { Roles } from '../../shared/auth/roles.decorator';
+import { SubscriptionTier, type PlanDefinition, Permission } from '@clm/shared-types';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
 import { Public } from '../../shared/auth/public.decorator';
@@ -37,7 +37,7 @@ export class PlansController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @RequirePermission(Permission.PLAN_MANAGE)
   @Patch(':tier')
   @ApiOperation({ summary: 'Update plan quotas, pricing, and scheduled effective date (Super Admin / SaaS Operator)' })
   @ApiResponse({ status: 200, description: 'Plan updated successfully' })
@@ -104,7 +104,7 @@ export class PlansController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @RequirePermission(Permission.PLAN_MANAGE)
   @Post()
   @ApiOperation({ summary: 'Create a new commercial subscription plan (Super Admin / SaaS Operator)' })
   @ApiResponse({ status: 201, description: 'Plan created successfully' })

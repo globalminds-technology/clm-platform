@@ -75,22 +75,28 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const isMatch = await this.cryptoService.verifyPassword(
+    // SSO-only accounts have no password.
+    const isMatch = !!userWithPassword.passwordHash && (await this.cryptoService.verifyPassword(
       dto.password,
       userWithPassword.passwordHash,
-    );
+    ));
     if (!isMatch) {
       this.logger.warn(`Failed login attempt for email: ${dto.email}`);
       throw new UnauthorizedException('Invalid email or password');
     }
 
     // Enforce tenant suspension / status check
-    const tenantStatus = await this.tenantContextService.withSystemContext(async (client) => {
-      const res = await client.query('SELECT status FROM tenants WHERE id = $1;', [
+    const tenantRow = await this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query('SELECT status, password_login_enabled FROM tenants WHERE id = $1;', [
         userWithPassword.tenantId,
       ]);
-      return res.rows[0]?.status as string | undefined;
+      return res.rows[0] as { status?: string; password_login_enabled?: boolean } | undefined;
     });
+    const tenantStatus = tenantRow?.status;
+    // Company SSO enforced: only a Tenant Admin keeps password sign-in (break-glass).
+    if (tenantRow?.password_login_enabled === false && userWithPassword.role !== 'TENANT_ADMIN' && userWithPassword.role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Your organization requires company single sign-on. Use "Continue with SSO".');
+    }
 
     if (tenantStatus === 'SUSPENDED') {
       this.logger.warn(`Blocked login for suspended tenant ${userWithPassword.tenantId} (${dto.email})`);

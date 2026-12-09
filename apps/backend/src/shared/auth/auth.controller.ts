@@ -1,3 +1,5 @@
+import { TenantContextService } from '../tenancy/tenant-context.service';
+import { ROLE_PERMISSIONS, Role as RoleEnum } from '@clm/shared-types';
 import {
   Controller,
   Post,
@@ -35,6 +37,7 @@ export class AuthController {
     private readonly ssoService: SsoService,
     private readonly tenantsService: TenantsService,
     private readonly usersService: UsersService,
+    private readonly tenantContext: TenantContextService,
   ) { }
 
   @Public()
@@ -223,9 +226,17 @@ export class AuthController {
         // ignore
       }
     }
+    let enabledProducts: string[] = [];
+    if (user.tenantId) {
+      enabledProducts = await this.tenantContext
+        .withTenantContext(user.tenantId, async c => (await c.query(`SELECT product_code FROM tenant_products WHERE enabled ORDER BY product_code`)).rows.map(r => r.product_code))
+        .catch(() => []);
+    }
     return {
       user: fullUser,
       tenant,
+      enabledProducts,
+      permissions: ROLE_PERMISSIONS[(fullUser.role as RoleEnum)] ?? [],
     };
   }
 

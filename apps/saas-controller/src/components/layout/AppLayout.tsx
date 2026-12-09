@@ -12,6 +12,16 @@ import {
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 import type { TabType } from '../../types';
+import { Permission } from '@clm/shared-types';
+
+/** Owner tabs by permission: Operators run tenants and releases, Billing runs plans and invoices. */
+export const OWNER_TAB_PERMISSION: Record<TabType, Permission> = {
+  tenants: Permission.TENANT_MANAGE,
+  subscriptions: Permission.PLAN_MANAGE,
+  billing: Permission.PLATFORM_BILLING,
+  releases: Permission.RELEASE_MANAGE,
+  compliance: Permission.PLATFORM_ADMIN,
+};
 
 interface AppLayoutProps {
   activeTab: TabType;
@@ -31,7 +41,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const { currentUser, logout } = useAuth();
+  const { currentUser, logout, can } = useAuth();
 
   const userName = currentUser
     ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
@@ -41,7 +51,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       currentUser.email.slice(0, 2).toUpperCase()
     : 'BO';
 
-  const navItems = [
+  const navItems = ([
     {
       id: 'tenants',
       label: 'Organizations & RLS',
@@ -77,7 +87,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
     },
-  ];
+  ]).filter((item) => can(OWNER_TAB_PERMISSION[item.id as TabType]));
 
   const getHeaderTitle = () => {
     switch (activeTab) {

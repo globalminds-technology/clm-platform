@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
-import { Role, UserStatus, type User } from '@clm/shared-types';
+import { Role, UserStatus, ASSIGNABLE_TENANT_ROLES, ROLE_LABELS, type User } from '@clm/shared-types';
 import { StatusBadge, Modal, toast } from '@clm/ui';
 import { api } from '../../../config/api';
 
@@ -17,7 +17,7 @@ export const TeamRbac: React.FC<TeamRbacProps> = ({
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteFirstName, setInviteFirstName] = useState('');
   const [inviteLastName, setInviteLastName] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>(Role.DEVOPS_ENGINEER);
+  const [inviteRole, setInviteRole] = useState<Role>(Role.CERT_CREATOR);
   const [invitePassword, setInvitePassword] = useState('');
   const [isInviting, setIsInviting] = useState(false);
 
@@ -125,18 +125,21 @@ export const TeamRbac: React.FC<TeamRbacProps> = ({
                     <td className="py-3 px-4 font-bold text-slate-900">
                       {member.firstName} {member.lastName}
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-600">{member.email}</td>
+                    <td className="py-3 px-4 font-mono text-slate-600">
+                      {member.email}
+                      {member.authSource === 'SSO' && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-sans font-bold" title={member.identityProvider || 'Company SSO'}>SSO</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <select
                         value={member.role}
                         onChange={(e) => handleUpdateRole(member.id, e.target.value as Role)}
                         className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-[#F8FAFC] focus:outline-none focus:border-blue-600 cursor-pointer"
                       >
-                        <option value={Role.TENANT_ADMIN}>Tenant Admin (Full Access)</option>
-                        <option value={Role.SECURITY_LEAD}>Security Lead (Issuance/Revoke)</option>
-                        <option value={Role.DEVOPS_ENGINEER}>DevOps Engineer (Deploy &amp; Gateways)</option>
-                        <option value={Role.AUDITOR}>Auditor (Read &amp; Compliance)</option>
-                        <option value={Role.READ_ONLY}>Read Only</option>
+                        {[...ASSIGNABLE_TENANT_ROLES, ...((ASSIGNABLE_TENANT_ROLES as readonly Role[]).includes(member.role) ? [] : [member.role])].map((r) => (
+                          <option key={r} value={r}>{ROLE_LABELS[r as Role] ?? r}</option>
+                        ))}
                       </select>
                     </td>
                     <td className="py-3 px-4">
@@ -226,11 +229,9 @@ export const TeamRbac: React.FC<TeamRbacProps> = ({
                 onChange={(e) => setInviteRole(e.target.value as Role)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-medium"
               >
-                <option value={Role.TENANT_ADMIN}>Tenant Admin (Full Control)</option>
-                <option value={Role.SECURITY_LEAD}>Security Lead (PKI &amp; Revocation)</option>
-                <option value={Role.DEVOPS_ENGINEER}>DevOps Engineer (Deploy &amp; Gateways)</option>
-                <option value={Role.AUDITOR}>Auditor (Read &amp; Export Only)</option>
-                <option value={Role.READ_ONLY}>Read Only</option>
+                {ASSIGNABLE_TENANT_ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABELS[r as Role] ?? r}</option>
+                ))}
               </select>
             </div>
 

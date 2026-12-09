@@ -80,7 +80,7 @@ export class UsersRepository {
   async updateRole(tenantId: string, id: string, role: Role): Promise<User> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const res = await client.query(
-        'UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2 AND tenant_id = $3 RETURNING *;',
+        `UPDATE users SET role = $1, role_overridden = (auth_source = 'SSO'), updated_at = NOW() WHERE id = $2 AND tenant_id = $3 RETURNING *;`,
         [role, id, tenantId],
       );
       if (res.rows.length === 0) throw new Error('User not found');
@@ -126,6 +126,8 @@ export class UsersRepository {
       lastName: row.last_name,
       role: row.role as Role,
       status: row.status as UserStatus,
+      authSource: row.auth_source === 'SSO' ? 'SSO' : 'LOCAL',
+      identityProvider: row.identity_provider ?? null,
       lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
       createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,

@@ -58,8 +58,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenAddCert,
   children,
 }) => {
-  const { currentUser, currentTenant, logout, can } =
+  const { currentUser, currentTenant, logout, can, hasProduct } =
     useAuth();
+  const clm = hasProduct('CLM');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const allNavItems = [
@@ -84,6 +85,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <ClipboardCheck className="h-5 w-5" />,
       active: activeTab === 'requests',
       onClick: () => setActiveTab('requests'),
+      hidden: !clm,
     },
     {
       id: 'issuance',
@@ -91,6 +93,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <Globe2 className="h-5 w-5" />,
       active: activeTab === 'issuance',
       onClick: () => setActiveTab('issuance'),
+      hidden: !clm,
     },
     {
       id: 'integrations',
@@ -98,7 +101,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <Boxes className="h-5 w-5" />,
       active: activeTab === 'integrations',
       onClick: () => setActiveTab('integrations'),
-      hidden: !can('manageSettings'),
+      hidden: !clm || !can('manageSettings'),
     },
     {
       id: 'compliance',
@@ -106,7 +109,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <ShieldCheck className="h-5 w-5" />,
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
-      hidden: !can('viewCompliance'),
+      hidden: !clm || !can('viewCompliance'),
     },
     {
       id: 'certificates',
@@ -114,6 +117,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <FileText className="h-5 w-5" />,
       active: activeTab === 'certificates',
       onClick: () => setActiveTab('certificates'),
+      hidden: !clm,
     },
     {
       id: 'alerts',
@@ -122,6 +126,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'alerts',
       badge: criticalCount > 0 ? `${criticalCount}` : undefined,
       onClick: () => setActiveTab('alerts'),
+      hidden: !clm,
     },
     {
       id: 'audit',

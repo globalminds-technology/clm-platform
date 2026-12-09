@@ -14,6 +14,7 @@ import { AdminEndpoint } from './endpoints/admin';
 import { DomainsEndpoint } from './endpoints/domains';
 import { WorkflowEndpoint } from './endpoints/workflow';
 import { IssuanceEndpoint } from './endpoints/issuance';
+import { AccountEndpoint } from './endpoints/account';
 import { MockApiClient } from './mock/mock-client';
 
 export interface ApiClientConfig extends Partial<HttpClientConfig> {
@@ -36,6 +37,7 @@ export interface ApiClient {
   domains: DomainsEndpoint;
   workflow: WorkflowEndpoint;
   issuance: IssuanceEndpoint;
+  account: AccountEndpoint;
   http?: HttpClient;
   setDefaultHeaders?: (headers: Record<string, string>) => void;
 }
@@ -70,6 +72,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     domains: new DomainsEndpoint(http),
     workflow: new WorkflowEndpoint(http),
     issuance: new IssuanceEndpoint(http),
+    account: new AccountEndpoint(http),
   };
 }
 

@@ -19,7 +19,11 @@ async function bootstrap() {
 
   // ACME clients post JWS bodies as application/jose+json (RFC 8555 6.2).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  app.use('/api/v1/acme', require('express').json({ type: ['application/jose+json', 'application/json'], limit: '256kb' }));
+  // Wrapped so the layer is not named "jsonParser": Nest skips its own global JSON parser when it sees one.
+  const joseParser = require('express').json({ type: ['application/jose+json'], limit: '256kb' });
+  app.use('/api/v1/acme', function acmeJoseBody(req: any, res: any, next: any) {
+    return joseParser(req, res, next);
+  });
 
   // Global Route Prefix
   app.setGlobalPrefix('api/v1');

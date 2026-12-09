@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Role, type User } from '@clm/shared-types';
+import { Role, hasPermission, isOwnerRole, type Permission, type User } from '@clm/shared-types';
 import { toast } from '@clm/ui';
 import { api, SAAS_TOKEN_KEY, SAAS_USER_KEY } from '../config/api';
 
@@ -8,12 +8,17 @@ interface AuthContextType {
   isAuthLoaded: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** owner = vendor staff (Super Admin, Operator, Billing); account = a tenant's admin console */
+  area: 'owner' | 'account' | null;
+  can: (permission: Permission) => boolean;
+  /** Stores a session obtained elsewhere (company SSO callback). */
+  adoptSession: (accessToken: string, user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const isAllowedRole = (role?: Role): boolean =>
-  role === Role.SAAS_OPERATOR || role === Role.SUPER_ADMIN;
+/** Owner roles get the owner area; Tenant Admins get their organization's account console. */
+const isAllowedRole = (role?: Role): boolean => !!role && (isOwnerRole(role) || role === Role.TENANT_ADMIN);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -66,7 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!isAllowedRole(user.role)) {
-      throw new Error('Access denied: SAAS_OPERATOR or SUPER_ADMIN role is required.');
+      throw new Error('Access denied: the SaaS Controller is for platform staff and organization admins.');
     }
 
     localStorage.setItem(SAAS_TOKEN_KEY, accessToken);
@@ -88,8 +93,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const area: 'owner' | 'account' | null = !currentUser ? null : isOwnerRole(currentUser.role) ? 'owner' : 'account';
+  const can = useCallback((p: Permission) => !!currentUser && hasPermission(currentUser.role, p), [currentUser]);
+  const adoptSession = useCallback((accessToken: string, user: User) => {
+    if (!isAllowedRole(user.role)) throw new Error('Access denied: the SaaS Controller is for organization admins.');
+    localStorage.setItem(SAAS_TOKEN_KEY, accessToken);
+    localStorage.setItem(SAAS_USER_KEY, JSON.stringify(user));
+    setCurrentUser(user);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ currentUser, isAuthLoaded, login, logout }}>
+    <AuthContext.Provider value={{ currentUser, isAuthLoaded, login, logout, area, can, adoptSession }}>
       {children}
     </AuthContext.Provider>
   );

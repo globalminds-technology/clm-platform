@@ -1,9 +1,9 @@
 import * as crypto from 'crypto';
-import { Injectable, ConflictException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, ConflictException, ForbiddenException, NotFoundException, Logger } from '@nestjs/common';
 import { UsersRepository, type UserEntityWithPassword } from './users.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { MailService } from '../../shared/mail/mail.service';
-import { Role, UserStatus, type User, type InviteMemberRequest } from '@clm/shared-types';
+import { Role, UserStatus, isOwnerRole, type User, type InviteMemberRequest } from '@clm/shared-types';
 import { type CreateUserDto } from './dto/create-user.dto';
 
 @Injectable()
@@ -16,7 +16,14 @@ export class UsersService {
     private readonly mailService: MailService,
   ) { }
 
-  async invite(tenantId: string, req: InviteMemberRequest, tenantName ?: string): Promise < User & { temporaryPassword?: string } > {
+  /** Owner (vendor) roles can only be granted by a Super Admin; tenants never get them. */
+  assertAssignable(role: Role, actorRole?: string) {
+    if (!Object.values(Role).includes(role)) throw new ForbiddenException(`Unknown role ${role}`);
+    if (isOwnerRole(role) && actorRole !== Role.SUPER_ADMIN) throw new ForbiddenException('Owner roles cannot be assigned to tenant users');
+  }
+
+  async invite(tenantId: string, req: InviteMemberRequest, tenantName ?: string, actorRole?: string): Promise < User & { temporaryPassword?: string } > {
+      this.assertAssignable(req.role, actorRole);
       const existing = await this.usersRepository.findByEmail(tenantId, req.email);
       if(existing) {
         throw new ConflictException(`User with email '${req.email}' already exists in this tenant.`);
@@ -59,8 +66,10 @@ export class UsersService {
       };
     }
 
-  async updateRole(tenantId: string, userId: string, role: Role): Promise < User > {
+  async updateRole(tenantId: string, userId: string, role: Role, actorRole?: string): Promise < User > {
+      this.assertAssignable(role, actorRole);
       try {
+        // An admin's choice wins over the SSO group mapping from now on.
         return await this.usersRepository.updateRole(tenantId, userId, role);
       } catch {
         throw new NotFoundException(`User with ID '${userId}' not found.`);
@@ -75,7 +84,8 @@ export class UsersService {
       }
     }
 
-  async create(tenantId: string, dto: CreateUserDto): Promise < User > {
+  async create(tenantId: string, dto: CreateUserDto, actorRole?: string): Promise < User > {
+      this.assertAssignable(dto.role, actorRole);
       const existing = await this.usersRepository.findByEmail(tenantId, dto.email);
       if(existing) {
         throw new ConflictException(`User with email '${dto.email}' already exists in this tenant.`);

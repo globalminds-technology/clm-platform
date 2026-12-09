@@ -10,6 +10,7 @@ import {
   type PlacementInput,
   type PolicyCheck,
   type SubmitCertificateRequest,
+  PRODUCT_SCOPED_ROLES,
 } from '@clm/shared-types';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { JobsService } from '../../shared/jobs/jobs.service';
@@ -314,8 +315,9 @@ export class CertificateRequestsService implements OnModuleInit {
                   (SELECT COUNT(*) FROM certificate_request_approvals a WHERE a.request_id = r.id AND a.decision IN ('APPROVE', 'AUTO')) AS approvals
              FROM certificate_requests r LEFT JOIN products p ON p.id = r.product_id
             WHERE ($1::text IS NULL OR r.status = $1)
+              AND (NOT $3::boolean OR r.requested_by = $4 OR r.product_id IN (SELECT product_id FROM product_members WHERE user_id = $4))
             ORDER BY r.created_at DESC LIMIT $2`,
-          [f.status || null, Math.min(Math.max(f.limit || 200, 1), 500)],
+          [f.status || null, Math.min(Math.max(f.limit || 200, 1), 500), this.productScoped(actor), actor?.id || null],
         )
       ).rows;
       const out: CertificateRequestSummary[] = [];
@@ -340,6 +342,10 @@ export class CertificateRequestsService implements OnModuleInit {
         )
       ).rows[0];
       if (!r) throw new NotFoundException('Request not found');
+      if (this.productScoped(actor) && r.requested_by !== actor.id) {
+        const member = r.product_id && (await client.query(`SELECT 1 FROM product_members WHERE product_id = $1 AND user_id = $2`, [r.product_id, actor.id])).rows[0];
+        if (!member) throw new NotFoundException('Request not found');
+      }
       const approvals = (await client.query(`SELECT * FROM certificate_request_approvals WHERE request_id = $1 ORDER BY created_at`, [id])).rows;
       const approvers = r.product_id ? await this.approversOf(client, r.product_id) : [];
       const placements = r.certificate_id
@@ -567,11 +573,16 @@ export class CertificateRequestsService implements OnModuleInit {
     return r;
   }
 
+  /** Cert Creators and Approvers only see requests of products they belong to (and their own). */
+  private productScoped(actor: Actor) {
+    return (PRODUCT_SCOPED_ROLES as string[]).includes(String(actor?.role));
+  }
+
   private async approversOf(client: any, productId: string) {
     const rows = (
       await client.query(
         `SELECT pm.user_id, pm.role, u.email, u.first_name, u.last_name FROM product_members pm
-           JOIN users u ON u.id = pm.user_id WHERE pm.product_id = $1 AND u.status = 'ACTIVE' ORDER BY pm.role DESC, u.email`,
+           JOIN users u ON u.id = pm.user_id WHERE pm.product_id = $1 AND pm.role IN ('OWNER', 'APPROVER') AND u.status = 'ACTIVE' ORDER BY pm.role DESC, u.email`,
         [productId],
       )
     ).rows;

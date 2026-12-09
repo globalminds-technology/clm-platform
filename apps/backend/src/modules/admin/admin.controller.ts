@@ -1,6 +1,7 @@
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import { Controller, Get, Post, Patch, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
-import { Role } from '@clm/shared-types';
+import { Permission, Role } from '@clm/shared-types';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { Roles } from '../../shared/auth/roles.decorator';
@@ -93,14 +94,14 @@ export class AdminController {
   }
 
   @Get('billing/overview')
-  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @RequirePermission(Permission.PLATFORM_BILLING)
   @ApiOperation({ summary: 'Get metered billing overview and persisted invoices' })
   getBillingOverview() {
     return this.adminService.getBillingOverview();
   }
 
   @Post('billing/generate-invoices')
-  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @RequirePermission(Permission.PLATFORM_BILLING)
   @ApiOperation({ summary: 'Generate and persist monthly metered billing invoices' })
   generateBillingInvoices() {
     return this.adminService.generateBillingInvoices();

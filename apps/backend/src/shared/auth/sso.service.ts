@@ -10,7 +10,7 @@ export class SsoService {
 
   getKeycloakConfig(): KeycloakConfigResponse {
     return {
-      realm: this.configService.get<string>('KEYCLOAK_REALM', 'clm-realm'),
+      realm: this.configService.get<string>('KEYCLOAK_REALM', 'clm'),
       authServerUrl: this.configService.get<string>('KEYCLOAK_URL', 'http://localhost:8085'),
       clientIds: {
         superAdmin: 'clm-super-admin',
