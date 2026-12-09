@@ -1,0 +1,93 @@
+// Package keystore holds certificate private keys generated on this substation.
+// Keys never leave the host; the hub only ever sees CSRs and public certificates.
+package keystore
+
+import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+
+	"github.com/clm-platform/gateway/internal/identity"
+)
+
+var keyIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+type Store struct{ dir string }
+
+func Open(stateDir string) (*Store, error) {
+	dir := filepath.Join(stateDir, "keys")
+	return &Store{dir: dir}, os.MkdirAll(dir, 0o700)
+}
+
+func (s *Store) path(keyID string) (string, error) {
+	if !keyIDRe.MatchString(keyID) {
+		return "", errors.New("invalid keyId")
+	}
+	return filepath.Join(s.dir, keyID+".key"), nil
+}
+
+// Generate creates a new key. An existing keyId is never overwritten.
+func (s *Store) Generate(keyID, algorithm string) (crypto.Signer, error) {
+	p, err := s.path(keyID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(p); err == nil {
+		return nil, fmt.Errorf("key %s already exists", keyID)
+	}
+	var key crypto.Signer
+	switch algorithm {
+	case "", "ECDSA_P256":
+		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case "ECDSA_P384":
+		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "RSA_2048":
+		key, err = rsa.GenerateKey(rand.Reader, 2048)
+	case "RSA_4096":
+		key, err = rsa.GenerateKey(rand.Reader, 4096)
+	default:
+		return nil, fmt.Errorf("unsupported algorithm %q", algorithm)
+	}
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	return key, identity.WriteFileAtomic(p, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
+}
+
+// PEM returns the stored key in PKCS#8 PEM form, and the parsed key.
+func (s *Store) PEM(keyID string) ([]byte, crypto.Signer, error) {
+	p, err := s.path(keyID)
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return nil, nil, fmt.Errorf("key %s is not held by this substation", keyID)
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, nil, errors.New("stored key is corrupt")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	signer, ok := k.(crypto.Signer)
+	if !ok {
+		return nil, nil, errors.New("stored key is not a signing key")
+	}
+	return data, signer, nil
+}
