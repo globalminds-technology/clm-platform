@@ -1,3 +1,4 @@
+import { getSecret } from '../config/secrets';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -16,7 +17,8 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(configService: ConfigService) {
+  // ConfigService is injected so env files are loaded (and validated) before this runs.
+  constructor(_configService: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         // 1. Extract from standard Authorization: Bearer <token> header
@@ -30,7 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         },
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET', 'clm-super-secure-jwt-secret-key-change-in-production-32bytes!'),
+      secretOrKey: getSecret('JWT_SECRET'),
     });
   }
 

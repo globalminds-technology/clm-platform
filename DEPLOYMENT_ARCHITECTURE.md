@@ -78,9 +78,14 @@ This guide outlines the end-to-end architecture to deploy the enterprise Certifi
    NODE_ENV=production
    PORT=4000
    DATABASE_URL=postgresql://...
-   JWT_SECRET=production-secret-min-32-chars-long
-   JWT_REFRESH_SECRET=production-refresh-secret-min-32-chars
-   ENCRYPTION_MASTER_KEY=clm-master-aes256-production-key
+   # Required: backend refuses to start if any is missing, < 32 chars, or a published default.
+   # Generate each with: node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+   JWT_SECRET=<random, 32+ chars>
+   JWT_REFRESH_SECRET=<random, 32+ chars, different from JWT_SECRET>
+   ENCRYPTION_MASTER_KEY=<random, 32+ chars>
+   GATEWAY_SIGNING_KEY=<random, 32+ chars>
+   # Only during key rotation (see apps/backend/scripts/rotate-encryption-key.js):
+   # ENCRYPTION_MASTER_KEY_PREVIOUS=<old master key>
    SMTP_HOST=smtp.gmail.com
    SMTP_PORT=587
    SMTP_USER=bookmyevent2026@gmail.com

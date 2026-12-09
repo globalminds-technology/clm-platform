@@ -24,6 +24,7 @@ import {
   type PublishGatewayReleaseRequest,
   type TriggerGatewayUpgradeResponse,
 } from '@clm/shared-types';
+import { getSecret } from '../../shared/config/secrets';
 import { GatewaysRepository } from './gateways.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
@@ -140,7 +141,7 @@ export class GatewaysService {
     dto: EnrollGatewayDto,
   ): Promise<EnrollmentTokenResponse> {
     const rawToken = this.cryptoService.generateSecureToken(32);
-    const tokenHash = this.cryptoService.signHmac(rawToken, 'clm-token-salt');
+    const tokenHash = this.hashEnrollmentToken(rawToken);
     const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
 
     const createdGateway = await this.gatewaysRepository.create(tenantId, {
@@ -182,7 +183,7 @@ export class GatewaysService {
       throw new UnauthorizedException('Invalid enrollment token format');
     }
 
-    const tokenHash = this.cryptoService.signHmac(rawToken, 'clm-token-salt');
+    const tokenHash = this.hashEnrollmentToken(rawToken);
 
     const tokenRecord = await this.gatewaysRepository.findAndConsumeEnrollmentToken(tokenHash);
     if (!tokenRecord) {
@@ -202,6 +203,11 @@ export class GatewaysService {
       status: GatewayStatus.ONLINE,
       gatewaySecret,
     };
+  }
+
+  /** Enrollment tokens are 32 random bytes, so a plain SHA-256 is sufficient. */
+  private hashEnrollmentToken(rawToken: string): string {
+    return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
   }
 
   private hashGatewaySecret(secret: string): string {
@@ -293,7 +299,7 @@ export class GatewaysService {
       requestedAt: new Date().toISOString(),
     };
     const signature = crypto
-      .createHmac('sha256', process.env.JWT_SECRET || 'clm-gateway-hmac')
+      .createHmac('sha256', getSecret('GATEWAY_SIGNING_KEY'))
       .update(JSON.stringify(payload))
       .digest('hex');
 
@@ -331,7 +337,7 @@ export class GatewaysService {
     const rawPayload = JSON.stringify(payload);
     const signature = this.cryptoService.signHmac(
       rawPayload,
-      process.env.GATEWAY_SIGNING_KEY || 'clm-default-gateway-signing-key-32b',
+      getSecret('GATEWAY_SIGNING_KEY'),
     );
 
     this.logger.log(`Dispatching DEPLOY_CERT command for domain '${payload.domain}' to gateway ${gatewayId}`);
@@ -675,7 +681,7 @@ export class GatewaysService {
     const rawPayload = JSON.stringify(payload);
     const signature = this.cryptoService.signHmac(
       rawPayload,
-      process.env.GATEWAY_SIGNING_KEY || 'clm-default-gateway-signing-key-32b',
+      getSecret('GATEWAY_SIGNING_KEY'),
     );
 
     this.logger.log(`Dispatching UPGRADE_VERSION command (target: ${targetVersion}) to Gateway ${gatewayId} (${gw.hostname})`);

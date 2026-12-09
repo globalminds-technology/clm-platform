@@ -1,3 +1,4 @@
+import { getSecret } from '../config/secrets';
 import { Injectable, UnauthorizedException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -51,10 +52,7 @@ export class AuthService {
       expiresIn: jwtExpiry,
     });
 
-    const refreshSecret = this.configService.get<string>(
-      'JWT_REFRESH_SECRET',
-      'clm-refresh-jwt-secret-key-change-in-production-32bytes!',
-    );
+    const refreshSecret = getSecret('JWT_REFRESH_SECRET');
 
     const refreshToken = this.jwtService.sign(
       { sub: user.id, tenantId: user.tenantId },
@@ -116,10 +114,7 @@ export class AuthService {
   }
 
   async refreshToken(token: string): Promise<AuthTokens> {
-    const refreshSecret = this.configService.get<string>(
-      'JWT_REFRESH_SECRET',
-      'clm-refresh-jwt-secret-key-change-in-production-32bytes!',
-    );
+    const refreshSecret = getSecret('JWT_REFRESH_SECRET');
 
     try {
       const decoded = this.jwtService.verify(token, { secret: refreshSecret });

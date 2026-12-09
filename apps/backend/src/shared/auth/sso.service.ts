@@ -1,3 +1,4 @@
+import { getSecret } from '../config/secrets';
 import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -50,13 +51,7 @@ export class SsoService {
       type: 'GATEWAY_SSO_JUMP',
     };
 
-    const ssoSecret = this.configService.get<string>(
-      'GATEWAY_SSO_SECRET',
-      this.configService.get<string>(
-        'JWT_SECRET',
-        'clm-super-secure-jwt-secret-key-change-in-production-32bytes!',
-      ),
-    );
+    const ssoSecret = (this.configService.get<string>('GATEWAY_SSO_SECRET') || getSecret('JWT_SECRET'));
 
     const expiresInSeconds = 300; // 5-minute ephemeral jump window
     const jumpToken = this.jwtService.sign(payload, {
@@ -101,13 +96,7 @@ export class SsoService {
       throw new BadRequestException('token is required');
     }
 
-    const ssoSecret = this.configService.get<string>(
-      'GATEWAY_SSO_SECRET',
-      this.configService.get<string>(
-        'JWT_SECRET',
-        'clm-super-secure-jwt-secret-key-change-in-production-32bytes!',
-      ),
-    );
+    const ssoSecret = (this.configService.get<string>('GATEWAY_SSO_SECRET') || getSecret('JWT_SECRET'));
 
     try {
       const decoded = this.jwtService.verify<GatewayJumpTokenPayload>(dto.token, {
@@ -123,10 +112,7 @@ export class SsoService {
       }
 
       // Generate edge console session token (valid 8 hours) signed with JWT_SECRET so backend guards accept it
-      const jwtSecret = this.configService.get<string>(
-        'JWT_SECRET',
-        'clm-super-secure-jwt-secret-key-change-in-production-32bytes!',
-      );
+      const jwtSecret = getSecret('JWT_SECRET');
       const sessionToken = this.jwtService.sign(
         {
           sub: decoded.sub,

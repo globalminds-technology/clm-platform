@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
+import { getSecret } from '../config/secrets';
 
 @Injectable()
 export class CryptoService {
@@ -65,7 +66,7 @@ export class CryptoService {
   ): { ciphertext: string; iv: string; tag: string } {
     const rawKey = secretKeyHex
       ? Buffer.from(secretKeyHex, 'hex')
-      : crypto.createHash('sha256').update(process.env.ENCRYPTION_MASTER_KEY || 'clm-platform-default-master-encryption-key-32b').digest();
+      : CryptoService.deriveKey(getSecret('ENCRYPTION_MASTER_KEY'));
 
     const iv = crypto.randomBytes(12); // 96-bit IV standard for GCM
     const cipher = crypto.createCipheriv('aes-256-gcm', rawKey, iv);
@@ -90,13 +91,27 @@ export class CryptoService {
     tagHex: string,
     secretKeyHex?: string,
   ): string {
-    const rawKey = secretKeyHex
-      ? Buffer.from(secretKeyHex, 'hex')
-      : crypto.createHash('sha256').update(process.env.ENCRYPTION_MASTER_KEY || 'clm-platform-default-master-encryption-key-32b').digest();
+    if (secretKeyHex) {
+      return CryptoService.decryptWithKey(ciphertext, ivHex, tagHex, Buffer.from(secretKeyHex, 'hex'));
+    }
+    try {
+      return CryptoService.decryptWithKey(ciphertext, ivHex, tagHex, CryptoService.deriveKey(getSecret('ENCRYPTION_MASTER_KEY')));
+    } catch (err) {
+      // During key rotation, data may still be encrypted with the previous master key.
+      const previous = process.env.ENCRYPTION_MASTER_KEY_PREVIOUS;
+      if (!previous) throw err;
+      return CryptoService.decryptWithKey(ciphertext, ivHex, tagHex, CryptoService.deriveKey(previous));
+    }
+  }
 
-    const decipher = crypto.createDecipheriv('aes-256-gcm', rawKey, Buffer.from(ivHex, 'hex'));
+  /** Derives the 256-bit AES key from a master key string. */
+  static deriveKey(masterKey: string): Buffer {
+    return crypto.createHash('sha256').update(masterKey).digest();
+  }
+
+  static decryptWithKey(ciphertext: string, ivHex: string, tagHex: string, key: Buffer): string {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-
     let decrypted = decipher.update(ciphertext, 'hex', 'utf8');
     decrypted += decipher.final('utf8');
     return decrypted;

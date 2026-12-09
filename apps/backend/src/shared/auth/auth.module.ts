@@ -1,3 +1,4 @@
+import { getSecret } from '../config/secrets';
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
@@ -19,10 +20,7 @@ import { CryptoModule } from '../crypto/crypto.module';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>(
-          'JWT_SECRET',
-          'clm-super-secure-jwt-secret-key-change-in-production-32bytes!',
-        ),
+        secret: getSecret('JWT_SECRET'),
         signOptions: {
           expiresIn: (configService.get<string>('JWT_EXPIRES_IN') || '7d') as any,
         },

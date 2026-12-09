@@ -1,3 +1,4 @@
+import { validateSecrets } from './shared/config/secrets';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './shared/health/health.module';
@@ -25,6 +26,7 @@ import { DomainsModule } from './modules/domains/domains.module';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env.local', 'apps/backend/.env.local', 'apps/backend/.env', '.env'],
+      validate: validateSecrets,
     }),
     DatabaseModule,
     TenancyModule,
