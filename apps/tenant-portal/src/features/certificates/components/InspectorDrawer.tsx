@@ -129,7 +129,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       footer={
         <div className="flex items-center justify-between w-full">
           <span className="text-xs text-slate-400 font-mono">
-            SHA-256: {cert.fingerprintSha256.substring(0, 16)}...
+            SHA-256: {cert.fingerprintSha256 ? `${cert.fingerprintSha256.substring(0, 16)}...` : 'not issued yet'}
           </span>
           <button
             onClick={onClose}
@@ -150,7 +150,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <div className="text-right">
             <div className="text-[11px] text-blue-600 font-bold uppercase tracking-wider">Validity Left</div>
             <div className="text-base font-extrabold text-blue-950 mt-0.5">
-              {cert.daysRemaining > 0 ? `${cert.daysRemaining} days` : 'Expired'}
+              {cert.daysRemaining === null ? 'Not issued yet' : cert.daysRemaining > 0 ? `${cert.daysRemaining} days` : 'Expired'}
             </div>
           </div>
         </div>
@@ -346,11 +346,11 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Valid From</span>
-              <span className="text-slate-700">{new Date(cert.notBefore).toUTCString()}</span>
+              <span className="text-slate-700">{(cert.notBefore ? new Date(cert.notBefore).toUTCString() : 'Not issued yet')}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Valid To</span>
-              <span className="text-slate-700">{new Date(cert.notAfter).toUTCString()}</span>
+              <span className="text-slate-700">{(cert.notAfter ? new Date(cert.notAfter).toUTCString() : 'Not issued yet')}</span>
             </div>
           </div>
         </div>

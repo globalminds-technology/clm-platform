@@ -292,10 +292,10 @@ export class LifecycleSchedulerService implements OnModuleInit, OnModuleDestroy 
     });
 
     return {
-      success: true,
+      success: sent,
       message: sent
-        ? `Test alert successfully dispatched via Gmail SMTP to ${recipientEmail}`
-        : `Test alert simulated and logged to security console (recipient: ${recipientEmail})`,
+        ? `Test alert sent to ${recipientEmail}`
+        : `Test alert NOT sent to ${recipientEmail}: SMTP is not configured or the mail server rejected it.`,
       recipient: recipientEmail,
     };
   }

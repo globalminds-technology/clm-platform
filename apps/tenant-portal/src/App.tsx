@@ -87,7 +87,7 @@ function AuthenticatedApp() {
   };
 
   const criticalCount = certsHook.certs.filter(
-    (c) => c.daysRemaining <= 7 || c.status === 'EXPIRED'
+    (c) => (c.daysRemaining ?? Infinity) <= 7 || c.status === 'EXPIRED'
   ).length;
 
   return (

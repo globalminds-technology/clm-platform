@@ -936,7 +936,7 @@ export class CaDriverService {
 
     const notBefore = new Date(x509.validFrom).toISOString();
     const notAfter = new Date(x509.validTo).toISOString();
-    const serialNumber = x509.serialNumber || Math.random().toString(16).substring(2, 18);
+    const serialNumber = x509.serialNumber;
     const fingerprintSha256 = x509.fingerprint256?.replace(/:/g, '').toLowerCase() || '';
 
     const sans = x509.subjectAltName

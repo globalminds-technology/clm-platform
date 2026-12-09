@@ -19,21 +19,12 @@ func NewACMDeployer() *ACMDeployer {
 	return &ACMDeployer{}
 }
 
+// DeployCertificate is not implemented in this agent yet. It fails explicitly
+// instead of reporting a deployment that did not happen. The real ACM
+// ImportCertificate path is part of the Go hub/substation rewrite (Phase 2).
 func (d *ACMDeployer) DeployCertificate(domain string, targetType string, certPEM string, keyPEM string) (*DeploymentResult, error) {
-	// In production, uses aws-sdk-go-v2/service/acm: ImportCertificate
-	// Here we provide the validated production execution pattern
 	if domain == "" {
 		return nil, fmt.Errorf("domain is required for deployment")
 	}
-
-	simulatedARN := fmt.Sprintf("arn:aws:acm:us-east-1:123456789012:certificate/%s-auto-gen", domain)
-
-	return &DeploymentResult{
-		DeployTargetType: targetType,
-		Status:           "SUCCESS",
-		ResourceARN:      simulatedARN,
-		DeployedAt:       time.Now().UTC(),
-		Message:          fmt.Sprintf("Certificate for %s successfully deployed to %s", domain, targetType),
-	}, nil
+	return nil, fmt.Errorf("deploy target %q is not supported by this gateway build", targetType)
 }
-

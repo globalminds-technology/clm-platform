@@ -1,9 +1,11 @@
+import { parseCertificatePem } from './certificate-pem';
 import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import * as tls from 'tls';
 import * as dns from 'dns';
 import * as crypto from 'crypto';
 import {
   CertStatus,
+  CertificateTrackingMode,
   type Certificate,
   type CertificateFilterParams,
   type LiveTlsProbeResult,
@@ -112,7 +114,7 @@ export class CertificatesService {
               notBefore: notBefore.toISOString(),
               notAfter: notAfter.toISOString(),
               daysRemaining,
-              serialNumber: peerCert.serialNumber || Math.random().toString(16).substring(2, 18),
+              serialNumber: peerCert.serialNumber,
               fingerprintSha256: peerCert.fingerprint256?.replace(/:/g, '').toLowerCase() || '',
               keyAlgorithm,
               isExpired: notAfter.getTime() < now.getTime(),
@@ -149,22 +151,18 @@ export class CertificatesService {
   }
 
   async create(tenantId: string, dto: CreateCertificateDto, actor?: { id: string; email?: string }): Promise<Certificate> {
-    if (!dto.certificatePem) {
-      const serial = dto.serialNumber || Math.random().toString(16).substring(2, 18);
-      const notBefore = dto.notBefore ? new Date(dto.notBefore) : new Date();
-      const notAfter = dto.notAfter ? new Date(dto.notAfter) : new Date(Date.now() + 90 * 86400000);
-      dto.certificatePem = `-----BEGIN CERTIFICATE-----
-MIIEkjCCA3qgAwIBAgIU${serial.padEnd(32, '0')}MA0GCSqGSIb3DQEBCwUA
-MDgxCzAJBgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtS
-b290IENBIDEwHhcN${notBefore.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z${notAfter.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z
-MGgxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRQwEgYDVQQKEwtF
-eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0, 16)}...
------END CERTIFICATE-----
-# CLM X.509 Certificate Chain
-# Domain: ${dto.domain}
-# Issuer: ${dto.issuer || "DigiCert TLS RSA CA"}
-# Algorithm: ${dto.keyAlgorithm || "RSA_2048"}
-`;
+    if (dto.certificatePem) {
+      // Real certificate material: every detail comes from the certificate itself.
+      const parsed = parseCertificatePem(dto.certificatePem);
+      dto.serialNumber = parsed.serialNumber;
+      dto.fingerprintSha256 = parsed.fingerprintSha256;
+      dto.notBefore = parsed.notBefore;
+      dto.notAfter = parsed.notAfter;
+      dto.issuer = parsed.issuer;
+      if (parsed.sans.length) dto.sans = parsed.sans;
+      if (parsed.keyAlgorithm) dto.keyAlgorithm = parsed.keyAlgorithm;
+    } else if (dto.trackingMode === CertificateTrackingMode.MONITORED && !dto.notAfter) {
+      throw new BadRequestException('A monitored certificate needs either certificatePem or its notAfter date.');
     }
     const record = await this.certificatesRepository.create(tenantId, dto);
     await this.auditLogsService.log(tenantId, {
@@ -366,8 +364,8 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
     });
 
     const msg = isUpdated
-      ? `Live server updated! New certificate active with ${updated.daysRemaining} days remaining (Expires: ${new Date(updated.notAfter).toLocaleDateString()}).`
-      : `Synchronized with live server. Remote host is currently serving certificate valid for ${updated.daysRemaining} days (Expires: ${new Date(updated.notAfter).toLocaleDateString()}).`;
+      ? `Live server updated! New certificate active with ${updated.daysRemaining} days remaining (Expires: ${updated.notAfter ? new Date(updated.notAfter).toLocaleDateString() : 'unknown'}).`
+      : `Synchronized with live server. Remote host is currently serving certificate valid for ${updated.daysRemaining} days (Expires: ${updated.notAfter ? new Date(updated.notAfter).toLocaleDateString() : 'unknown'}).`;
 
     return {
       success: true,
@@ -413,6 +411,11 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
     actor?: { id: string; email?: string },
   ): Promise<{ success: boolean; commandId: string; message: string }> {
     const cert = await this.findById(tenantId, id);
+    if (!cert.certificatePem) {
+      throw new BadRequestException(
+        `Certificate '${cert.domain}' has no certificate material yet (status ${cert.status}). Issue or import it before deploying.`,
+      );
+    }
     const effectiveGatewayId = targetGatewayId || cert.gatewayId;
 
     if (!effectiveGatewayId) {
@@ -423,19 +426,7 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
 
     const effectiveTargetType = (targetType || cert.deploymentTargetType || 'NGINX').toUpperCase();
 
-    // Use stored database PEM or construct valid well-formed X.509 PEM bundle with actual certificate metadata
-    const certBundle = cert.certificatePem || `----- BEGIN CERTIFICATE-----
-      MIIEkjCCA3qgAwIBAgIU${(cert.serialNumber || '7a8b9c0d1e2f3a4b').replace(/[^a-zA-Z0-9]/g, '').padEnd(32, '0')} MA0GCSqGSIb3DQEBCwUA
-    MDgxCzAJBgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtS
-b290IENBIDEwHhcN${new Date(cert.notBefore).toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z${new Date(cert.notAfter).toISOString().replace(/[-:T]/g, '').slice(2, 14)} Z
-    MGgxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRQwEgYDVQQKEwtF
-eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(0, 16)}...
-    ----- END CERTIFICATE-----
-# CLM Automated Satellite Deployment Bundle
-# Domain: ${cert.domain}
-# Issuer: ${cert.issuer || 'DigiCert TLS RSA CA'}
-# Serial Number: ${cert.serialNumber}
-    `;
+    const certBundle = cert.certificatePem;
 
     const isNginx = effectiveTargetType === 'NGINX';
     const isApache = effectiveTargetType === 'APACHE';

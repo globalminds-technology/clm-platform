@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import { Injectable, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import { UsersRepository, type UserEntityWithPassword } from './users.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
@@ -23,7 +24,7 @@ export class UsersService {
 
     // Use admin-specified password or generate random 12-char secure temporary password
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-      const tempPassword = req.password?.trim() || Array.from({ length: 12 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      const tempPassword = req.password?.trim() || Array.from({ length: 16 }, () => chars[crypto.randomInt(chars.length)]).join('');
       const passwordHash = await this.cryptoService.hashPassword(tempPassword);
 
       const user = await this.usersRepository.create(

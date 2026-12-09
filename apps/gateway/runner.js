@@ -216,7 +216,7 @@ function scanLocalCertificates() {
             domain,
             sans,
             issuer,
-            serialNumber: cert.serialNumber || Math.random().toString(16).substring(2, 14),
+            serialNumber: cert.serialNumber || undefined,
             fingerprintSha256: cert.fingerprint256 ? cert.fingerprint256.replace(/:/g, '').toLowerCase() : undefined,
             keyAlgorithm: cert.publicKey?.asymmetricKeyType ? cert.publicKey.asymmetricKeyType.toUpperCase() : 'RSA_2048',
             notBefore: validFrom.toISOString(),
@@ -570,9 +570,18 @@ async function bootstrapEnrollment() {
 }
 
 // 2. Periodic Outbound Heartbeat
+let lastCpuUsage = process.cpuUsage();
+let lastCpuSampleAt = process.hrtime.bigint();
+
 async function sendHeartbeat() {
-  const cpu = parseFloat((1.2 + Math.random() * 1.5).toFixed(2));
-  const mem = parseFloat((138.0 + Math.random() * 10).toFixed(1));
+  // Real process metrics: CPU % since the previous beacon, resident memory in MB.
+  const nowHr = process.hrtime.bigint();
+  const usage = process.cpuUsage(lastCpuUsage);
+  const elapsedUs = Number(nowHr - lastCpuSampleAt) / 1000;
+  lastCpuUsage = process.cpuUsage();
+  lastCpuSampleAt = nowHr;
+  const cpu = elapsedUs > 0 ? parseFloat((((usage.user + usage.system) / elapsedUs) * 100).toFixed(2)) : 0;
+  const mem = parseFloat((process.memoryUsage().rss / 1048576).toFixed(1));
 
   // Run local discovery
   const discovered = scanLocalCertificates();

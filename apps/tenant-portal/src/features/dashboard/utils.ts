@@ -54,12 +54,13 @@ export function calculateCryptoPosture(certs: Certificate[]): CryptoPostureMetri
     if (cert.status === CertStatus.EXPIRING_SOON) expiringCount++;
     if (cert.status === CertStatus.REVOKED) revokedCount++;
 
-    const days = cert.daysRemaining ?? 0;
-    if (days <= 7 && cert.status !== CertStatus.REVOKED) {
+    // Unknown expiry (not issued yet) is neither critical nor counted in the minimum.
+    const days = cert.daysRemaining;
+    if (days !== null && days <= 7 && cert.status !== CertStatus.REVOKED) {
       criticalCount++;
     }
 
-    if (cert.status !== CertStatus.REVOKED) {
+    if (days !== null && cert.status !== CertStatus.REVOKED) {
       if (minDaysRemaining === null || days < minDaysRemaining) {
         minDaysRemaining = Math.max(0, days);
       }

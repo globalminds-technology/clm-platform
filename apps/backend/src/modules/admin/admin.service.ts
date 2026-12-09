@@ -515,8 +515,10 @@ export class AdminService {
             t.onlineGateways,
             t.paidCaOrders,
             amountCents,
-            t.billingChannel === 'AWS_MARKETPLACE' ? 'SYNCED_AWS' : 'PAID',
-            `AWS-MTR-${Date.now().toString().slice(-6)}`,
+            // Nothing has been charged or reported yet. AWS Marketplace metering
+            // (BatchMeterUsage) sets the real record id when it is sent (Phase 6).
+            t.billingChannel === 'AWS_MARKETPLACE' ? 'PENDING_METERING' : 'PENDING',
+            null,
           ],
         );
         created.push(res.rows[0]);

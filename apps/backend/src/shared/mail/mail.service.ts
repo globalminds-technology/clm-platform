@@ -121,6 +121,11 @@ Security Notice: This is a system-generated credential. Never share this with an
       }
     }
 
+    // Secrets are printed to the console only outside production, for local development.
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(`Invitation email to ${email} was NOT sent: SMTP is not configured or failed.`);
+      return false;
+    }
     // Console formatted fallback box
     console.log('\n' + '='.repeat(64));
     console.log('📨 [DEV CONSOLE MAIL FALLBACK] INVITATION DISPATCHED');
@@ -190,6 +195,11 @@ If you did not request a password reset, please ignore this email or notify your
       }
     }
 
+    // Secrets are printed to the console only outside production, for local development.
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(`Password reset email to ${email} was NOT sent: SMTP is not configured or failed.`);
+      return false;
+    }
     // Console formatted fallback box
     console.log('\n' + '='.repeat(64));
     console.log('🔑 [DEV CONSOLE MAIL FALLBACK] PASSWORD RESET CODE');

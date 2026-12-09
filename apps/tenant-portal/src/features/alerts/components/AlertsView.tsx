@@ -118,16 +118,16 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   };
 
   const criticalCount = certs.filter(
-    (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining <= 7 || c.status === CertStatus.EXPIRED)
+    (c) => c.status !== CertStatus.REVOKED && ((c.daysRemaining ?? Infinity) <= 7 || c.status === CertStatus.EXPIRED)
   ).length;
   const expiringCount = certs.filter(
-    (c) => c.status !== CertStatus.REVOKED && c.daysRemaining <= 30 && c.daysRemaining > 7
+    (c) => c.status !== CertStatus.REVOKED && (c.daysRemaining ?? Infinity) <= 30 && (c.daysRemaining ?? Infinity) > 7
   ).length;
 
   const watchlist = certs.filter(
       (c) =>
 c.status !== CertStatus.REVOKED &&
-  (c.daysRemaining <= 30 ||
+  ((c.daysRemaining ?? Infinity) <= 30 ||
     c.status === CertStatus.EXPIRED ||
     c.status === CertStatus.PENDING_APPROVAL ||
     c.status === CertStatus.AWAITING_CA_VERIFICATION ||
@@ -338,7 +338,7 @@ return (
         ) : (
           <div className="space-y-3">
             {watchlist.map((cert) => {
-              const isCritical = cert.daysRemaining <= 7 || cert.status === CertStatus.EXPIRED;
+              const isCritical = (cert.daysRemaining ?? Infinity) <= 7 || cert.status === CertStatus.EXPIRED;
               const isSelected = selectedCertIds.includes(cert.id);
               const isApprovingThis = approvingCertId === cert.id;
               return (
@@ -365,11 +365,11 @@ return (
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
                             }`}
                         >
-                          {cert.daysRemaining <= 0 ? 'EXPIRED' : `${cert.daysRemaining}d Left`}
+                          {(cert.daysRemaining ?? Infinity) <= 0 ? 'EXPIRED' : `${cert.daysRemaining}d Left`}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 font-mono truncate">
-                        {cert.issuer} &bull; Expires: {new Date(cert.notAfter).toLocaleDateString()}
+                        {cert.issuer} &bull; Expires: {(cert.notAfter ? new Date(cert.notAfter).toLocaleDateString() : 'Not issued yet')}
                       </p>
                     </div>
                   </div>

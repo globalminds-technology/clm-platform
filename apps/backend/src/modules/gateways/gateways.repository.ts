@@ -293,8 +293,8 @@ export class GatewaysRepository {
           [tenantId, cert.domain],
         );
 
-        const serialNumber = cert.serialNumber || Math.random().toString(16).substring(2, 18);
-        const fingerprint = cert.fingerprintSha256 || Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        const serialNumber = cert.serialNumber || null;
+        const fingerprint = cert.fingerprintSha256 || null;
         const keyAlgorithm = cert.keyAlgorithm || 'RSA_2048';
         const sans = cert.sans && cert.sans.length > 0 ? cert.sans : [cert.domain];
 

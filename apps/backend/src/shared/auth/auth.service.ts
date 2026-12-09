@@ -154,7 +154,7 @@ export class AuthService {
     }
 
     // Generate random 6-digit numeric verification code
-    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const resetCode = crypto.randomInt(100000, 1000000).toString();
     const tokenHash = crypto.createHash('sha256').update(resetCode).digest('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes expiration
 

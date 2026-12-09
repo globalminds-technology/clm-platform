@@ -2,9 +2,10 @@ package main
 
 import (
 	"log"
-	"math/rand"
+	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -68,10 +69,13 @@ func main() {
 }
 
 func sendHeartbeat(c *client.IngressClient, s *scanner.TLSScanner, d *deployer.ACMDeployer, cfg *config.Config) {
-	cpu := 1.2 + rand.Float64()*1.5
-	mem := 138.0 + rand.Float64()*10.0
+	// Real values only: resident heap from the Go runtime, local outbound IP.
+	// CPU sampling is not available in this build, so it is reported as 0.
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	mem := float64(ms.Sys) / 1048576.0
 
-	hb, err := c.SendHeartbeat(cfg.GatewayID, "10.0.1.15", cfg.Version, 4, cpu, mem)
+	hb, err := c.SendHeartbeat(cfg.GatewayID, localIP(), cfg.Version, 0, 0, mem)
 	if err != nil {
 		log.Printf("[Heartbeat WARN] Failed to beacon control plane: %v", err)
 		return
@@ -123,3 +127,13 @@ func sendHeartbeat(c *client.IngressClient, s *scanner.TLSScanner, d *deployer.A
 	}
 }
 
+
+// localIP returns the address of the interface used for outbound traffic.
+func localIP() string {
+	conn, err := net.Dial("udp", "192.0.2.1:9") // no packets are sent for UDP dial
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	return conn.LocalAddr().(*net.UDPAddr).IP.String()
+}
