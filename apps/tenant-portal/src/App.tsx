@@ -13,6 +13,7 @@ import { IntegrationsCatalogView } from './features/integrations';
 import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
 import { AlertsView } from './features/alerts';
+import { AccountView } from './features/account';
 import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
 
@@ -26,6 +27,7 @@ function AuthenticatedApp() {
   useEffect(() => {
     const isForbidden =
       (activeTab === 'settings' && !can('manageSettings')) ||
+      (activeTab === 'account' && !can('manageSettings')) ||
       (activeTab === 'integrations' && !can('manageSettings')) ||
       (activeTab === 'audit' && !can('viewAudit')) ||
       (activeTab === 'compliance' && !can('viewCompliance')) ||
@@ -225,6 +227,8 @@ function AuthenticatedApp() {
           }}
         />
       )}
+
+      {activeTab === 'account' && <AccountView />}
 
       {activeTab === 'settings' && (
         <SettingsView

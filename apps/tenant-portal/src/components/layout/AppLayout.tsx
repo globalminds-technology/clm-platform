@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   AlertCircle,
   LayoutDashboard,
+  Building2,
   Boxes,
   ArrowLeft, ClipboardCheck, Globe2 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
@@ -28,6 +29,7 @@ export type AppTab =
   | 'integrations'
   | 'audit'
   | 'alerts'
+  | 'account'
   | 'settings';
 
 interface AppLayoutProps {
@@ -137,6 +139,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('viewAudit'),
     },
     {
+      id: 'account',
+      label: 'Account',
+      icon: <Building2 className="h-5 w-5" />,
+      active: activeTab === 'account',
+      onClick: () => setActiveTab('account'),
+      hidden: !can('manageSettings'),
+    },
+    {
       id: 'settings',
       label: 'Settings',
       icon: <Settings className="h-5 w-5" />,
@@ -189,6 +199,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       alerts: {
         title: 'Security Alerts',
         content: 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.',
+      },
+      account: {
+        title: 'Account',
+        content: 'Organization, products per substation, company SSO, users & roles, plan & billing and security.',
       },
       settings: {
         title: 'Tenant Settings',
@@ -259,6 +273,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Zap className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'alerts' ? (
               <Bell className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'account' ? (
+              <Building2 className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'settings' ? (
               <Settings className="h-5 w-5 text-blue-600" />
             ) : (
@@ -278,6 +294,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                           ? 'Activity Logs'
                           : activeTab === 'alerts'
                             ? 'Security Alerts'
+                            : activeTab === 'account'
+                              ? 'Account'
                             : activeTab === 'settings'
                               ? 'Tenant Settings'
                               : activeTab === 'add-certificate'

@@ -172,6 +172,7 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 - Roles: Tenant Admin, Cert Manager, Cert Creator, Approver, Auditor; owner roles Super Admin, Operator, Billing. Permissions come from one shared table (`ROLE_PERMISSIONS`) used by the API guard and the screens. Cert Creators and Approvers only see certificates and requests of their products. Owner roles cannot be granted by tenants or through SSO.
 - Products: CLM and Monitoring (coming soon) per tenant and per substation. CLM endpoints refuse tenants without CLM; jobs are refused for substations that do not run it.
 - SaaS Controller: owner area tabs depend on the owner role (Billing sees plans and billing only) and show product switches per tenant. Tenant Admins get an account console: organization, products and substations, identity & SSO (IdPs, group mappings, password sign-in), users & roles, plan.
+- Update (2026-12-10): the account console moved into the Tenant Portal as the **Account** page (Tenant Admin only). The SaaS Controller is now for platform staff only; Settings' old Team & RBAC tab was replaced by Account > Users & Roles.
 - Fixed on the way: since Phase 4 the ACME body parser stopped Nest from parsing JSON bodies on every other endpoint.
 
 ### Phase 6: Marketplace billing, AWS first (weeks 16–18)

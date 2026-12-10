@@ -1,10 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
-import { completeSso, isSsoCallback } from './components/auth/sso';
+import { useState, useMemo } from 'react';
 import { Toaster } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AppLayout, OWNER_TAB_PERMISSION } from './components/layout/AppLayout';
-import { AccountConsole } from './features/account/AccountConsole';
 import { ProductSwitcher, AddOrgModal } from './components/shared/ProductSwitcher';
 import { TenantsView } from './features/tenants';
 import { SubscriptionsView } from './features/subscriptions';
@@ -120,27 +118,7 @@ function AuthenticatedSaasController() {
 }
 
 function SaasControllerGate() {
-  const { currentUser, isAuthLoaded, area, adoptSession } = useAuth();
-  const [ssoError, setSsoError] = useState<string | null>(null);
-  const [ssoPending, setSsoPending] = useState(isSsoCallback());
-  const ran = useRef(false);
-  useEffect(() => {
-    if (!ssoPending || ran.current) return;
-    ran.current = true;
-    completeSso()
-      .then((res) => {
-        if (!res.tokens?.accessToken) throw new Error('Sign-in returned no session');
-        adoptSession(res.tokens.accessToken, res.user);
-      })
-      .catch((e: any) => setSsoError(e?.message || 'Single sign-on failed'))
-      .finally(() => {
-        window.history.replaceState({}, '', '/');
-        setSsoPending(false);
-      });
-  }, [ssoPending, adoptSession]);
-  if (ssoPending) {
-    return <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center text-sm font-semibold text-slate-500">Signing you in with your company account...</div>;
-  }
+  const { currentUser, isAuthLoaded } = useAuth();
   if (!isAuthLoaded) {
     return (
       <div className="min-h-screen bg-[#F4F6FB] flex items-center justify-center text-sm font-semibold text-slate-500">
@@ -148,16 +126,8 @@ function SaasControllerGate() {
       </div>
     );
   }
-  if (!currentUser) {
-    return (
-      <>
-        {ssoError && <div className="fixed top-3 inset-x-0 mx-auto w-fit px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 z-50">{ssoError}</div>}
-        <LoginScreen />
-      </>
-    );
-  }
-  // Tenant Admins get their organization's account console; owner screens never render for them.
-  return area === 'account' ? <AccountConsole /> : <AuthenticatedSaasController />;
+  // Platform staff only: tenants (including Tenant Admins) use the Tenant Portal.
+  return currentUser ? <AuthenticatedSaasController /> : <LoginScreen />;
 }
 
 export function App() {

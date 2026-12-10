@@ -1,5 +1,8 @@
 import { createApiClient } from '@clm/api-client';
 
+/** Tenant Portal: customers (including Tenant Admins) work there; this app is for platform staff. */
+export const PORTAL_URL: string = (import.meta as any).env?.VITE_PORTAL_URL || 'http://localhost:3000';
+
 export const API_BASE_URL: string =
   (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
 

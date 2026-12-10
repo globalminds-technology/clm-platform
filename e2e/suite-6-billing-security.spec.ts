@@ -95,13 +95,27 @@ test.describe.serial('Suite 6: Billing (AWS Marketplace) and security operations
     expect(patch.status()).toBe(403);
   });
 
-  test('UI-SEC: account console shows the Security page', async ({ page }) => {
+  test('UI-SEC: Tenant Portal Account page shows SSO, users and Security; SaaS Controller refuses tenants', async ({ page }) => {
+    await page.goto(URLS.tenantPortal);
+    const signInTab = page.getByRole('button', { name: /sign in/i }).first();
+    if (await signInTab.isVisible().catch(() => false)) await signInTab.click();
+    await page.locator('input[type="email"]').first().fill(SEEDED_USERS.tenantAdmin.email);
+    await page.locator('input[type="password"]').first().fill(SEEDED_USERS.tenantAdmin.password);
+    await page.locator('form button[type="submit"]').first().click();
+    await page.getByRole('button', { name: /^Account$/ }).first().click({ timeout: 15_000 });
+    await page.getByRole('tab', { name: /Identity & SSO/ }).click();
+    await expect(page.getByRole('heading', { name: /Identity/ }).first()).toBeVisible();
+    await page.getByRole('tab', { name: /Users & Roles/ }).click();
+    await expect(page.getByText(SEEDED_USERS.tenantAdmin.email).first()).toBeVisible();
+    await page.getByRole('tab', { name: /^Security$/ }).click();
+    await expect(page.getByText('SIEM forwarding')).toBeVisible();
+    await expect(page.getByText('Recent security events')).toBeVisible();
+
+    // The SaaS Controller is for platform staff only.
     await page.goto(URLS.saasController);
     await page.getByPlaceholder('operator@clm.platform').fill(SEEDED_USERS.tenantAdmin.email);
     await page.locator('input[type="password"]').fill(SEEDED_USERS.tenantAdmin.password);
     await page.getByRole('button', { name: /sign in/i }).click();
-    await page.getByRole('button', { name: /^Security$/ }).first().click({ timeout: 15_000 });
-    await expect(page.getByText('SIEM forwarding')).toBeVisible();
-    await expect(page.getByText('Recent security events')).toBeVisible();
+    await expect(page.getByText(/for platform staff/i).first()).toBeVisible();
   });
 });

@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Briefcase, Lock, Mail, AlertCircle } from 'lucide-react';
 import { PasswordInput } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../config/api';
-import { startSso } from './sso';
+import { api, PORTAL_URL } from '../../config/api';
 
 export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
@@ -23,31 +22,6 @@ export const LoginScreen: React.FC = () => {
         // Optional OIDC metadata
       });
   }, []);
-
-  // Company SSO for organization admins (home-IdP discovery by email domain)
-  const [ssoIdp, setSsoIdp] = useState<string | null>(null);
-  useEffect(() => {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setSsoIdp(null);
-      return;
-    }
-    const t = setTimeout(() => {
-      api.auth
-        .ssoDiscover({ email: email.trim(), client: 'saas-controller' })
-        .then((d) => setSsoIdp(d.sso ? d.idpName || 'company SSO' : null))
-        .catch(() => setSsoIdp(null));
-    }, 400);
-    return () => clearTimeout(t);
-  }, [email]);
-
-  const continueWithSso = async () => {
-    setError(null);
-    try {
-      if (!(await startSso(email.trim(), 'saas-controller'))) setError('Your email domain is not linked to a company identity provider.');
-    } catch (err: any) {
-      setError(err?.message || 'Could not start company sign-in.');
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,15 +101,10 @@ export const LoginScreen: React.FC = () => {
           </button>
         </form>
 
-        {ssoIdp && (
-          <button
-            type="button"
-            onClick={continueWithSso}
-            className="w-full py-3 rounded-2xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
-          >
-            Continue with {ssoIdp}
-          </button>
-        )}
+        <p className="text-[11px] text-slate-500">
+          For platform staff only. Organization admins manage their account (SSO, users, plan) in the{' '}
+          <a href={PORTAL_URL} className="font-semibold text-blue-600 hover:underline">Tenant Portal</a> under Account.
+        </p>
 
         <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-medium">
           <span>RBAC: SAAS_OPERATOR / SUPER_ADMIN</span>

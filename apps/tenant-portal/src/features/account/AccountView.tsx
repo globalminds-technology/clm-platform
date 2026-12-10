@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import { SecurityPanel } from '../security/SecurityPanel';
+import { SecurityPanel } from './SecurityPanel';
 import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power } from 'lucide-react';
-import { Sidebar, toast } from '@clm/ui';
+import { toast } from '@clm/ui';
 import {
   ASSIGNABLE_TENANT_ROLES,
   ROLE_LABELS,
@@ -20,7 +20,6 @@ import {
 } from '@clm/shared-types';
 import type { IdentityState } from '@clm/api-client';
 import { api } from '../../config/api';
-import { useAuth } from '../../context/AuthContext';
 
 type Section = 'overview' | 'products' | 'identity' | 'users' | 'billing' | 'security';
 
@@ -31,44 +30,46 @@ const input = 'w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus
 const fail = (title: string) => (e: any) => toast.error(title, e?.message || 'Request failed');
 
 /**
- * Tenant account console (Tenant Admin): the organization's plan, platform products per tenant
- * and per substation, company SSO (identity providers + group mappings) and users & roles.
+ * Account page (Tenant Admin): the organization's plan, platform products per tenant and per
+ * substation, company SSO (identity providers + group mappings), users & roles and security.
+ * Moved here from the SaaS Controller so tenants work in one portal.
  */
-export const AccountConsole: React.FC = () => {
-  const { currentUser, logout } = useAuth();
+export const AccountView: React.FC = () => {
   const [section, setSection] = useState<Section>('overview');
-  const [collapsed, setCollapsed] = useState(false);
 
-  const items = [
-    { id: 'overview', label: 'Organization', icon: <Building2 className="h-5 w-5" /> },
-    { id: 'products', label: 'Products', icon: <Boxes className="h-5 w-5" /> },
-    { id: 'identity', label: 'Identity & SSO', icon: <KeyRound className="h-5 w-5" /> },
-    { id: 'users', label: 'Users & Roles', icon: <Users className="h-5 w-5" /> },
-    { id: 'billing', label: 'Plan & Billing', icon: <CreditCard className="h-5 w-5" /> },
-    { id: 'security', label: 'Security', icon: <ShieldAlert className="h-5 w-5" /> },
-  ].map((i) => ({ ...i, active: section === i.id, onClick: () => setSection(i.id as Section) }));
-
-  const name = currentUser ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email : '';
+  const items: { id: Section; label: string; icon: React.ReactNode }[] = [
+    { id: 'overview', label: 'Organization', icon: <Building2 className="h-4 w-4" /> },
+    { id: 'products', label: 'Products', icon: <Boxes className="h-4 w-4" /> },
+    { id: 'identity', label: 'Identity & SSO', icon: <KeyRound className="h-4 w-4" /> },
+    { id: 'users', label: 'Users & Roles', icon: <Users className="h-4 w-4" /> },
+    { id: 'billing', label: 'Plan & Billing', icon: <CreditCard className="h-4 w-4" /> },
+    { id: 'security', label: 'Security', icon: <ShieldAlert className="h-4 w-4" /> },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans">
-      <Sidebar
-        isCollapsed={collapsed}
-        onToggleCollapse={() => setCollapsed(!collapsed)}
-        brandName="Account Console"
-        brandIcon={<Building2 className="h-6 w-6" />}
-        items={items}
-        user={{ name, role: ROLE_LABELS[currentUser?.role as Role] || 'Tenant Admin', initials: name.slice(0, 2).toUpperCase(), email: currentUser?.email }}
-        onLogout={logout}
-      />
-      <main className="flex-1 min-w-0 overflow-y-auto px-6 py-4 space-y-4">
-        {section === 'overview' && <OverviewSection />}
-        {section === 'products' && <ProductsSection />}
-        {section === 'identity' && <IdentitySection />}
-        {section === 'users' && <UsersSection />}
-        {section === 'billing' && <BillingSection />}
-        {section === 'security' && <SecurityPanel mode="tenant" />}
-      </main>
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1 p-1 bg-white rounded-xl border border-slate-200 w-fit" role="tablist">
+        {items.map((i) => (
+          <button
+            key={i.id}
+            role="tab"
+            aria-selected={section === i.id}
+            onClick={() => setSection(i.id)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              section === i.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            {i.icon}
+            {i.label}
+          </button>
+        ))}
+      </div>
+      {section === 'overview' && <OverviewSection />}
+      {section === 'products' && <ProductsSection />}
+      {section === 'identity' && <IdentitySection />}
+      {section === 'users' && <UsersSection />}
+      {section === 'billing' && <BillingSection />}
+      {section === 'security' && <SecurityPanel mode="tenant" />}
     </div>
   );
 };
