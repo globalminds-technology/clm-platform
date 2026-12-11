@@ -24,6 +24,7 @@ import { IssuanceModule } from './modules/issuance/issuance.module';
 import { AcmeModule } from './modules/acme/acme.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { HubMonitorModule } from './modules/hub-monitor/hub-monitor.module';
 import { DomainsModule } from './modules/domains/domains.module';
 import { AccountModule } from './modules/account/account.module';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
@@ -60,6 +61,7 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
     AcmeModule,
     DiscoveryModule,
     AdminModule,
+    HubMonitorModule,
     DomainsModule,
   ],
 })

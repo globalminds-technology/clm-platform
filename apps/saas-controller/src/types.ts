@@ -27,4 +27,4 @@ export interface Release {
 }
 
 export type ProductType = 'clm' | 'pqc' | 'cloud-sec';
-export type TabType = 'tenants' | 'subscriptions' | 'billing' | 'releases' | 'compliance';
+export type TabType = 'tenants' | 'gateway' | 'subscriptions' | 'billing' | 'releases' | 'compliance';

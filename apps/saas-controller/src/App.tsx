@@ -11,6 +11,7 @@ import { MarketplacePanel } from './features/billing/components/MarketplacePanel
 import { SecurityPanel } from './features/security/SecurityPanel';
 import { ReleasesView } from './features/releases';
 import { ComplianceView } from './features/compliance';
+import { MainGatewayView } from './features/main-gateway';
 import { useSaasController } from './hooks/useSaasController';
 import type { TabType, ProductType } from './types';
 
@@ -79,6 +80,7 @@ function AuthenticatedSaasController() {
             onUpdateStatus={updateTenantStatus}
           />
         )}
+        {activeTab === 'gateway' && <MainGatewayView />}
         {activeTab === 'subscriptions' && (
           <SubscriptionsView plans={plans} onUpdatePlan={updatePlan} onCreatePlan={createPlan} />
         )}
