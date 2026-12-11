@@ -17,11 +17,8 @@ import { IssuanceEndpoint } from './endpoints/issuance';
 import { AccountEndpoint } from './endpoints/account';
 import { MarketplaceEndpoint } from './endpoints/marketplace';
 import { SecurityEndpoint } from './endpoints/security';
-import { MockApiClient } from './mock/mock-client';
 
-export interface ApiClientConfig extends Partial<HttpClientConfig> {
-  useMock?: boolean;
-}
+export type ApiClientConfig = Partial<HttpClientConfig>;
 
 export interface ApiClient {
   certificates: CertificatesEndpoint;
@@ -47,10 +44,6 @@ export interface ApiClient {
 }
 
 export function createApiClient(config: ApiClientConfig = {}): ApiClient {
-  if (config.useMock) {
-    return new MockApiClient() as unknown as ApiClient;
-  }
-
   const http = new HttpClient({
     baseUrl: config.baseUrl || 'http://localhost:4000/api/v1',
     getAuthToken: config.getAuthToken,

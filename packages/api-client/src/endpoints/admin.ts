@@ -54,11 +54,16 @@ export interface AdminFleetGateway {
 export interface AdminCaProviderHealth {
   id: string;
   provider: string;
-  name: string;
-  authModel: string;
-  apiEndpoint: string;
+  /** OPERATIONAL | DEGRADED | FAILING | NO_RECENT_ORDERS, from the last 24 hours of orders. */
   status: string;
   connectedTenantAccounts: number;
+  tenants: number;
+  accountsWithErrors: number;
+  issued24h: number;
+  failed24h: number;
+  pendingOrders: number;
+  lastIssuedAt: string | null;
+  lastError: string | null;
 }
 
 export interface AdminOperationalAuditEntry {

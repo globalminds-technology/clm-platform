@@ -14,8 +14,6 @@ interface EnrollGatewayModalProps {
   isOpen: boolean;
   onClose: () => void;
   enrollToken?: string;
-  onSimulateHandshake?: () => Promise<void>;
-  isSimulatingHandshake?: boolean;
   onDeploymentInitiated?: (gatewayId: string) => void;
 }
 

@@ -696,7 +696,6 @@ export class GatewaysService {
       cvePatches: dto.cvePatches || [],
       pqcEnabled: dto.pqcEnabled ?? true,
       adaptersAdded: dto.adaptersAdded || [],
-      adoptionRate: 'Rolling out (0%)',
       minSupportedVersion: dto.minSupportedVersion || '1.0.0',
     };
 

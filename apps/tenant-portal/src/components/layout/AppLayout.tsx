@@ -116,7 +116,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     },
     {
       id: 'compliance',
-      label: 'Compliance & Policy',
+      label: 'Compliance',
       icon: <ShieldCheck className="h-5 w-5" />,
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
@@ -198,8 +198,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         content: 'Request certificates, approve requests for your products, and place certificates on your substations (DC, DR, ...) now, on a schedule, or with the Apply button.',
       },
       compliance: {
-        title: 'Policy Governance & Compliance Audits',
-        content: 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.',
+        title: 'Approvals & Compliance Audits',
+        content: 'Certificate request approvals and compliance checks run against your live inventory.',
       },
       integrations: {
         title: 'Integrations & Certificate Authorities',
@@ -300,7 +300,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             activeTab === 'dashboard'
               ? 'Cryptographic Posture & Security'
               : activeTab === 'compliance'
-                ? 'Policy Governance & Compliance Audits'
+                ? 'Approvals & Compliance Audits'
                 : activeTab === 'integrations'
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'

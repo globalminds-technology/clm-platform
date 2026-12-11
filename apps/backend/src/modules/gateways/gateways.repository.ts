@@ -7,6 +7,12 @@ import {
   type GatewayCommand,
 } from '@clm/shared-types';
 
+/** "3 of 12 gateways (25%)", from live gateway versions. */
+function adoptionLabel(onVersion: number, total: number): string {
+  if (!total) return 'No gateways enrolled';
+  return `${onVersion} of ${total} gateways (${Math.round((onVersion / total) * 100)}%)`;
+}
+
 @Injectable()
 export class GatewaysRepository {
   constructor(private readonly tenantContextService: TenantContextService) { }
@@ -28,9 +34,13 @@ export class GatewaysRepository {
 
   async listReleases(): Promise<any[]> {
     return this.tenantContextService.withSystemContext(async (client) => {
+      // Adoption is measured from the gateways that actually report this version.
       const res = await client.query(`
-        SELECT * FROM gateway_releases
-        ORDER BY released_at DESC, created_at DESC;
+        SELECT r.*,
+               (SELECT COUNT(*) FROM gateways g WHERE ltrim(g.version, 'v') = ltrim(r.version, 'v'))::int AS on_version,
+               (SELECT COUNT(*) FROM gateways)::int AS fleet_total
+          FROM gateway_releases r
+         ORDER BY r.released_at DESC, r.created_at DESC;
       `);
       return res.rows.map((r) => ({
         id: r.id,
@@ -43,7 +53,7 @@ export class GatewaysRepository {
         cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
         pqcEnabled: Boolean(r.pqc_enabled),
         adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
-        adoptionRate: r.adoption_rate,
+        adoptionRate: adoptionLabel(Number(r.on_version), Number(r.fleet_total)),
         minSupportedVersion: r.min_supported_version,
       }));
     });
@@ -88,11 +98,15 @@ export class GatewaysRepository {
           JSON.stringify(release.cvePatches || []),
           release.pqcEnabled,
           JSON.stringify(release.adaptersAdded || []),
-          release.adoptionRate || 'Rolling out (0%)',
+          null,
           release.minSupportedVersion || '1.0.0',
         ],
       );
       const r = res.rows[0];
+      const fleet = await client.query(
+        `SELECT COUNT(*) FILTER (WHERE ltrim(version, 'v') = ltrim($1, 'v'))::int AS on_version, COUNT(*)::int AS total FROM gateways`,
+        [r.version],
+      );
       return {
         id: r.id,
         version: r.version,
@@ -104,7 +118,7 @@ export class GatewaysRepository {
         cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
         pqcEnabled: Boolean(r.pqc_enabled),
         adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
-        adoptionRate: r.adoption_rate,
+        adoptionRate: adoptionLabel(fleet.rows[0].on_version, fleet.rows[0].total),
         minSupportedVersion: r.min_supported_version,
       };
     });

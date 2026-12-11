@@ -187,8 +187,6 @@ function AuthenticatedApp() {
             }
           }}
           onOpenEnroll={gatewaysHook.handleOpenEnrollModal}
-          onSimulateHandshake={gatewaysHook.handleSimulateHandshake}
-          isSimulatingHandshake={gatewaysHook.isSimulatingHandshake}
           currentTenant={currentTenant}
           onDeleteGateway={gatewaysHook.handleDeleteGateway}
           onDeleteOfflineGateways={gatewaysHook.handleDeleteOfflineGateways}

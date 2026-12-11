@@ -1,3 +1,4 @@
+import type { NewOrganization } from '../components/shared/AddOrgModal';
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from '@clm/ui';
 import { Permission, type PlanDefinition, type SubscriptionTier } from '@clm/shared-types';
@@ -22,7 +23,7 @@ export function useSaasController() {
       const [tenantsData, releasesData, plansData, billingData, auditData] = await Promise.all([
         opt(can(Permission.TENANT_MANAGE), () => api.admin.listTenants()),
         opt(can(Permission.RELEASE_MANAGE), () => api.gateways.listReleases()),
-        opt(can(Permission.PLAN_MANAGE), () => api.plans.list()),
+        opt(can(Permission.PLAN_MANAGE) || can(Permission.TENANT_MANAGE), () => api.plans.list()),
         opt(can(Permission.PLATFORM_BILLING), () => api.admin.getBillingOverview()),
         opt(can(Permission.PLATFORM_ADMIN), () => api.admin.listRegulatoryAudit(150)),
       ]);
@@ -39,11 +40,8 @@ export function useSaasController() {
         downloadUrl: r.downloadUrl,
         sha256: r.sha256,
         summary: r.summary,
-        cvePatches:
-          r.cvePatches && r.cvePatches.length > 0
-            ? r.cvePatches
-            : ['Upstream security synced'],
-        adoptionRate: r.adoptionRate || 'Rolling out',
+        cvePatches: r.cvePatches || [],
+        adoptionRate: r.adoptionRate || '',
       }));
       setReleases(formattedReleases);
     } catch (err: any) {
@@ -101,22 +99,20 @@ export function useSaasController() {
   );
 
   const createOrganization = useCallback(
-    async (name: string, slug: string, tier: string) => {
-      const cleanSlug =
-        slug?.trim() ||
-        name
+    async (org: NewOrganization) => {
+      const slug =
+        org.slug ||
+        org.name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, '');
-      await api.tenants.create({
-        name: name.trim(),
-        slug: cleanSlug,
-        tier: tier as SubscriptionTier,
-        adminEmail: `admin@${cleanSlug}.com`,
-        adminFirstName: 'Organization',
-        adminLastName: 'Admin',
-      });
-      toast.success('Organization Provisioned', `${name.trim()} created in PostgreSQL.`);
+      try {
+        await api.tenants.create({ ...org, slug });
+      } catch (err: any) {
+        toast.error('Could Not Create Organization', err?.message || 'The control plane rejected the request.');
+        throw err;
+      }
+      toast.success('Organization Created', `${org.name} was created; the admin can now sign in.`);
       await refreshAll();
     },
     [refreshAll],
