@@ -4,6 +4,7 @@ import { MoreHorizontal, X, LogOut, ChevronRight } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { DURATION, prefersReducedMotion } from '../utils/motion';
 import { usePresence } from '../hooks/usePresence';
+import { usePhoneLayout, useShortLandscape } from '../hooks/usePhoneLayout';
 
 export interface MobileNavItem {
   id: string;
@@ -68,6 +69,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const { mounted, visible } = usePresence(sheetOpen, DURATION.fast);
   const reduced = prefersReducedMotion();
+  const isPhone = usePhoneLayout();
+  const isShort = useShortLandscape();
   const tone = ACCENT[accent];
 
   const overflowItems = overflow ?? [];
@@ -95,6 +98,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
       document.body.style.overflow = previous;
     };
   }, [sheetOpen, closeSheet]);
+
+  if (!isPhone) return null;
 
   const onPointerDown = (e: React.PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -136,7 +141,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   const sheet =
     mounted && typeof document !== 'undefined'
       ? createPortal(
-          <div className="fixed inset-0 z-[80] md:hidden" role="presentation">
+          <div className="fixed inset-0 z-[80]" role="presentation">
             {/* Scrim: 40% black, fades with the sheet (ui-principles #10) */}
             <div
               onClick={closeSheet}
@@ -250,7 +255,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
     <>
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-40 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40"
       >
         <div
           className="border-t border-slate-200/70 bg-white/95 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25)] backdrop-blur-xl"
@@ -267,7 +272,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                   item.badge !== undefined ? `${item.label}, ${item.badge}` : undefined
                 }
                 className={cn(
-                  'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-1 px-1 pt-1.5 pb-1.5 text-[10px] font-bold transition-colors',
+                  'relative flex flex-1 items-center justify-center px-1 text-[10px] font-bold transition-colors',
+                  isShort
+                    ? 'min-h-[44px] flex-row gap-1.5 text-[11px]'
+                    : 'min-h-[58px] flex-col gap-1 pt-1.5 pb-1.5',
                   item.active ? tone.text : cn('text-slate-500', tone.button),
                 )}
               >
@@ -281,7 +289,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                 />
                 <span
                   className={cn(
-                    'relative flex h-7 w-12 items-center justify-center rounded-full transition-colors',
+                    'relative flex items-center justify-center rounded-full transition-colors',
+                    isShort ? 'h-5 w-6' : 'h-7 w-12',
                     item.active && tone.pill,
                   )}
                 >
@@ -289,7 +298,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                   {item.badge !== undefined && (
                     <span
                       className={cn(
-                        'absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold text-white ring-2 ring-white',
+                        'absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white',
                         tone.badge,
                       )}
                     >
@@ -308,7 +317,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                 aria-haspopup="dialog"
                 aria-expanded={sheetOpen}
                 className={cn(
-                  'relative flex min-h-[58px] flex-1 flex-col items-center justify-center gap-1 px-1 pt-1.5 pb-1.5 text-[10px] font-bold transition-colors',
+                  'relative flex flex-1 items-center justify-center px-1 text-[10px] font-bold transition-colors',
+                  isShort
+                    ? 'min-h-[44px] flex-row gap-1.5 text-[11px]'
+                    : 'min-h-[58px] flex-col gap-1 pt-1.5 pb-1.5',
                   overflowItems.some((i) => i.active)
                     ? tone.text
                     : cn('text-slate-500', tone.button),
@@ -323,7 +335,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                 />
                 <span
                   className={cn(
-                    'flex h-7 w-12 items-center justify-center rounded-full transition-colors',
+                    'flex items-center justify-center rounded-full transition-colors',
+                    isShort ? 'h-5 w-6' : 'h-7 w-12',
                     overflowItems.some((i) => i.active) && tone.pill,
                   )}
                 >

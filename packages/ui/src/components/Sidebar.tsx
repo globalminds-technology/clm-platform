@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { DURATION, EASE_OUT, transition } from '../utils/motion';
+import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { OriginAwarePopover } from './OriginAwarePopover';
 
 export interface SidebarNavItem {
@@ -61,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [indicator, setIndicator] = React.useState<{ top: number; height: number } | null>(null);
   const navRef = React.useRef<HTMLDivElement>(null);
+  const isPhone = usePhoneLayout();
 
   // Find the currently active item's id for dependency tracking
   const activeItemId = items.find((i) => !i.hidden && i.active)?.id;
@@ -126,18 +128,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     </div>
   ) : null;
 
+  // The phone shell owns navigation below 768px and in short landscape.
+  if (isPhone) return null;
+
   return (
     <aside
       className={cn(
-        'max-md:hidden h-[calc(100dvh-24px)] sticky top-3 flex flex-col justify-between bg-white rounded-[28px] border border-slate-100 shadow-[0_10px_30px_-4px_rgba(15,23,42,0.04)] transition-all duration-300 ease-in-out shrink-0 z-30 select-none',
+        'max-md:hidden h-[calc(100dvh_-_1.5rem)] sticky top-3 flex flex-col overflow-hidden bg-white rounded-[28px] border border-slate-100 shadow-[0_10px_30px_-4px_rgba(15,23,42,0.04)] transition-all duration-300 ease-in-out shrink-0 z-30 select-none',
         isCollapsed ? 'w-[72px] p-2.5' : 'w-64 p-3.5',
         className,
       )}
     >
-      <div>
+      <div className="flex min-h-0 flex-1 flex-col">
         {/* Top: Brand + Collapse Toggle */}
         {isCollapsed ? (
-          <div className="flex flex-col items-center pb-3.5 mb-3 border-b border-slate-100 gap-2">
+          <div className="shrink-0 flex flex-col items-center pb-3.5 mb-3 border-b border-slate-100 gap-2">
             <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
               {brandIcon}
             </div>
@@ -151,7 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2 pb-4 mb-3 border-b border-slate-100 px-1 min-h-[48px]">
+          <div className="shrink-0 flex items-center justify-between gap-2 pb-4 mb-3 border-b border-slate-100 px-1 min-h-[48px]">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="h-10 w-10 shrink-0 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 overflow-hidden">
                 {brandIcon}
@@ -177,7 +182,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {/* Navigation with Sliding Indicator */}
-        <nav ref={navRef} className="relative space-y-1" role="navigation" aria-label="Main navigation">
+        <nav ref={navRef} className="relative min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain" role="navigation" aria-label="Main navigation">
           {indicator && !isCollapsed && (
             <div
               aria-hidden="true"
@@ -245,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom: User capsule with OriginAwarePopover */}
       {user && (
-        <div className="pt-3 border-t border-slate-100">
+        <div className="shrink-0 pt-3 border-t border-slate-100">
           <OriginAwarePopover
             placement="bottom"
             offset={6}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StatusBadge, InfoBubble, Modal } from '@clm/ui';
+import { CardHeaderRow, StatusBadge, InfoBubble, Modal } from '@clm/ui';
 import type { Organization } from '../../../types';
 
 interface TenantsViewProps {
@@ -51,24 +51,26 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-base font-bold text-slate-900">Tenant Organizations &amp; Workspaces</h3>
-            <InfoBubble
-              variant="info"
-              title="Tenant Organizations"
-              content="PostgreSQL Row-Level Security (RLS) ensures absolute data segregation between customer workspaces. Manage subscription tiers, quotas, and suspension state."
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="shrink-0"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold border border-emerald-200">
+      <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 space-y-4">
+        <CardHeaderRow
+          heading={
+            <>
+              <h3 className="text-base font-bold text-slate-900">Tenant Organizations &amp; Workspaces</h3>
+              <InfoBubble
+                variant="info"
+                title="Tenant Organizations"
+                content="PostgreSQL Row-Level Security (RLS) ensures absolute data segregation between customer workspaces. Manage subscription tiers, quotas, and suspension state."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
+            </>
+          }
+          actions={
+            <span className="whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
               {organizations.filter((o) => o.status === 'ACTIVE').length} Active Organizations
             </span>
-          </div>
-        </div>
+          }
+        />
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-xs">

@@ -34,7 +34,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { can } = useAuth();
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-6">
       {/* Header and Sub-Tab Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
         <div>

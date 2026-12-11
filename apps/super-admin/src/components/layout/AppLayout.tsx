@@ -9,7 +9,14 @@ import {
   ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
-import { Sidebar, TopHeader, InfoBubble, MobileNav, type SidebarNavItem } from '@clm/ui';
+import {
+  Sidebar,
+  TopHeader,
+  InfoBubble,
+  MobileNav,
+  usePhoneLayout,
+  type SidebarNavItem,
+} from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 import type { SuperAdminTab } from '../../types';
 
@@ -38,6 +45,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const { currentUser, logout } = useAuth();
+  const isPhone = usePhoneLayout();
 
   const userName = currentUser
     ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
@@ -147,7 +155,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-2 sm:p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
+    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
       {/* 1. Shared Sidebar Navigation */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -165,7 +173,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Work Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-3 sm:px-4 py-2 pb-[calc(74px+env(safe-area-inset-bottom))] md:pb-2 transition-all duration-300 ease-in-out">
+      <div
+        className={`flex-1 flex flex-col min-w-0 overflow-y-auto px-3 sm:px-4 py-2 transition-all duration-300 ease-in-out ${
+          isPhone ? 'pb-[calc(74px+env(safe-area-inset-bottom))]' : 'pb-2'
+        }`}
+      >
         <TopHeader
           icon={<Server className="h-5 w-5 text-blue-600" />}
           title={getHeaderTitle()}

@@ -191,7 +191,7 @@ const handleApproveBulk = async () => {
 };
 
 return (
-  <div className="mr-3 mb-6 space-y-6">
+  <div className="mr-0 mb-6 space-y-6 sm:mr-3">
     {/* Header with Title and Quick Test Dispatch */}
     <div className="bg-white rounded-[28px] soft-card p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
       <div className="flex items-center gap-3.5">

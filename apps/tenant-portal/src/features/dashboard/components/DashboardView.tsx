@@ -43,7 +43,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeGatewaysCount = gateways.filter((g) => g.status === 'ONLINE').length;
 
   return (
-        <div className="space-y-6 pr-2 sm:pr-3 pb-8">
+        <div className="space-y-6 pr-0 sm:pr-3 pb-8">
           {/* 1. Executive Hero Row: 2 Spacious, Balanced Cards (7 cols + 5 cols on XL, stacked on mobile) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             <div className="xl:col-span-7">
@@ -87,7 +87,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                     <button
                       onClick={() => onNavigateToCerts('EXPIRING')}
-                      className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 py-2 -my-1 px-1 -mr-1 rounded-lg hover:bg-blue-50 cursor-pointer"
                     >
                       <span>View All</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -160,7 +160,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                       <button
                         onClick={() => onNavigateToCerts('ALL')}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition cursor-pointer"
+                        className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition cursor-pointer"
                         title="Inspect in Certificates view"
                       >
                         <ExternalLink className="h-4 w-4" />
@@ -195,7 +195,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <button
                     onClick={onNavigateToGateways}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer"
+                    className="-my-2 flex items-center gap-1 whitespace-nowrap py-2 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
                   >
                     <span>Fleet ({gateways.length})</span>
                     <ArrowRight className="h-3.5 w-3.5" />

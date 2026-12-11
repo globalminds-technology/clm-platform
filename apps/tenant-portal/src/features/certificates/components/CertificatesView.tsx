@@ -87,7 +87,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   const [isCheckDomainOpen, setIsCheckDomainOpen] = useState(false);
 
   return (
-    <div className="space-y-5 pr-3 pb-6">
+    <div className="space-y-5 pr-0 sm:pr-3 pb-6">
       {/* Top Controls: Expiry Histogram & Export Actions */}
       <div className="grid grid-cols-12 gap-5">
         {/* Expiry Timeline Widget */}

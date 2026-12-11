@@ -1,5 +1,5 @@
 import React from 'react';
-import { StatusBadge, InfoBubble } from '@clm/ui';
+import { CardHeaderRow, StatusBadge, InfoBubble } from '@clm/ui';
 import type { AdminCaProviderHealth } from '@clm/api-client';
 
 interface CaVendorsViewProps {
@@ -8,33 +8,38 @@ interface CaVendorsViewProps {
 
 export const CaVendorsView: React.FC<CaVendorsViewProps> = ({ providers }) => {
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-5">
-      <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-base font-extrabold text-[#0F172A]">
-            Upstream Certificate Authority API Health (BYO-CA Model)
-          </h3>
-          <InfoBubble
-            variant="info"
-            title="BYO-CA Model"
-            content="Tenants manage and pay for their own CA accounts directly with DigiCert, Sectigo, Entrust, or Let's Encrypt and configure encrypted API credentials in Tenant Portal. Super Admin monitors upstream CA driver health only."
-            iconClassName="h-3.5 w-3.5 text-slate-400"
-            className="shrink-0"
-          />
-        </div>
-        <span className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
-          Direct Tenant Billing (Zero Reseller)
-        </span>
-      </div>
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-5">
+      <CardHeaderRow
+        className="pb-4"
+        heading={
+          <>
+            <h3 className="text-base font-extrabold text-[#0F172A]">
+              Upstream Certificate Authority API Health (BYO-CA Model)
+            </h3>
+            <InfoBubble
+              variant="info"
+              title="BYO-CA Model"
+              content="Tenants manage and pay for their own CA accounts directly with DigiCert, Sectigo, Entrust, or Let's Encrypt and configure encrypted API credentials in Tenant Portal. Super Admin monitors upstream CA driver health only."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          <span className="whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+            Direct Tenant Billing (Zero Reseller)
+          </span>
+        }
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {providers.map((ca) => (
           <div
             key={ca.id}
             className="p-5 rounded-2xl bg-[#F8FAFC] border border-slate-200/80 space-y-3"
           >
-            <div className="flex justify-between items-start gap-2">
-              <div className="font-extrabold text-sm text-[#0F172A]">{ca.name}</div>
+            <div className="flex flex-wrap justify-between items-start gap-2">
+              <div className="min-w-0 font-extrabold text-sm text-[#0F172A] break-words">{ca.name}</div>
               <StatusBadge variant="healthy" label={ca.status} />
             </div>
             <div>

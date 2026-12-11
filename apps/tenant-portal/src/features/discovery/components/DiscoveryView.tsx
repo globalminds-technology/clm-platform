@@ -31,7 +31,7 @@ export const DiscoveryView: React.FC<DiscoveryViewProps> = ({
   } = useDiscovery(onCertImported, gateways);
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-6">
       {/* Discovery Header */}
       <div className="pb-4 border-b border-slate-100 space-y-3">
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">

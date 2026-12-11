@@ -81,26 +81,24 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Zero-Trust Cryptographic Assurance Banner */}
-      <div className="bg-white rounded-[24px] soft-card p-4 mr-3 border-l-4 border-l-blue-600 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+      <div className="bg-white rounded-[24px] soft-card p-4 mr-0 sm:mr-3 border-l-4 border-l-blue-600 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3 min-w-0 sm:items-center">
+          <div className="h-9 w-9 shrink-0 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
             <Lock className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs font-extrabold text-[#0F172A]">Zero-Trust Edge Security Active</div>
             <div className="text-[11px] text-slate-500">
               Private keys are generated locally in your VPC (<code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700 font-mono">0600</code> permissions) and never leave your infrastructure.
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1">
-            0 Keys in Cloud DB
-          </span>
-        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 self-start whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 sm:self-auto">
+          0 Keys in Cloud DB
+        </span>
       </div>
 
-      <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-5">
+      <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-5">
         {/* Header with Title, View Toggles & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-4">
           <div>
@@ -118,7 +116,7 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded-lg transition-all cursor-pointer ${viewMode === 'table' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-800'
+                className={`p-2 rounded-lg transition-all cursor-pointer ${viewMode === 'table' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-800'
                   }`}
                 title="List / Table View"
               >
@@ -127,7 +125,7 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-800'
+                className={`p-2 rounded-lg transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm font-bold' : 'hover:text-slate-800'
                   }`}
                 title="Card Grid View"
               >

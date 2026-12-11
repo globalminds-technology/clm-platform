@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Receipt } from 'lucide-react';
-import { InfoBubble, StatusBadge } from '@clm/ui';
+import { CardHeaderRow, InfoBubble, StatusBadge } from '@clm/ui';
 
 interface BillingViewProps {
   billingOverview: any | null;
@@ -25,29 +25,33 @@ export const BillingView: React.FC<BillingViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 mr-3">
+    <div className="space-y-6 mr-0 sm:mr-3">
       <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-base font-bold text-slate-900">AWS Marketplace Metered Invoicing</h3>
-            <InfoBubble
-              variant="info"
-              title="AWS Marketplace Metered Invoicing"
-              content="Live metered usage computed from PostgreSQL certificates, online gateways, and paid CA orders, with persisted billing_invoices."
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="shrink-0"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={handleGenerate}
-            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            <Receipt className="w-3.5 h-3.5" />
-            <span>{isGenerating ? 'Generating...' : 'Generate Monthly Invoices'}</span>
-          </button>
-        </div>
+        <CardHeaderRow
+          heading={
+            <>
+              <h3 className="text-base font-bold text-slate-900">AWS Marketplace Metered Invoicing</h3>
+              <InfoBubble
+                variant="info"
+                title="AWS Marketplace Metered Invoicing"
+                content="Live metered usage computed from PostgreSQL certificates, online gateways, and paid CA orders, with persisted billing_invoices."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
+            </>
+          }
+          actions={
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={handleGenerate}
+              className="primary-gradient-btn whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <Receipt className="w-3.5 h-3.5 shrink-0" />
+              <span>{isGenerating ? 'Generating...' : 'Generate Monthly Invoices'}</span>
+            </button>
+          }
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">

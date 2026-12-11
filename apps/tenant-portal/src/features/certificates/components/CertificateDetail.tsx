@@ -121,7 +121,7 @@ const ManualDnsChallengeCard: React.FC<{
             setTimeout(() => setCopied(false), 2000);
             toast.success('TXT Value Copied', 'Paste into your DNS TXT record.');
           }}
-          className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+          className="absolute top-2.5 right-2.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
         >
           {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
           <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -218,9 +218,9 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           <div className="h-11 w-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 shadow-xs">
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-lg font-extrabold text-[#0F172A] tracking-tight">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-lg font-extrabold text-[#0F172A] tracking-tight break-all">
                 {selectedCert.domain}
               </h3>
               <StatusBadge
@@ -234,7 +234,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onDownloadPem(selectedCert)}
@@ -530,10 +530,10 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                         <button
                           type="button"
                           onClick={handleCopySha256}
-                          className="p-1 rounded-md hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+                          className="p-2 rounded-md hover:bg-slate-200/70 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
                           title="Copy SHA-256 fingerprint"
                         >
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-3.5 w-3.5" />
                         </button>
                       )}
                     </div>

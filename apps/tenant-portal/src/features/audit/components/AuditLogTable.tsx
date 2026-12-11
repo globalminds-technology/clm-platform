@@ -23,7 +23,7 @@ export const AuditLogTable: React.FC<AuditLogTableProps> = ({ logs }) => {
     : logs;
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-4">
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-4">
         <div className="pb-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
@@ -57,15 +57,15 @@ export const AuditLogTable: React.FC<AuditLogTableProps> = ({ logs }) => {
                   filteredLogs.map((log) => (
                     <div
                       key={log.id}
-                      className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between"
+                      className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <div className="h-8 w-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                           <Zap className="h-4 w-4" />
                         </div>
-                        <div>
-                          <div className="font-bold text-xs text-[#0F172A]">{log.action}</div>
-                          <div className="text-[11px] text-slate-500">
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-[#0F172A] break-words">{log.action}</div>
+                          <div className="text-[11px] text-slate-500 break-words">
                             {log.resourceType}
                             {(log.metadata as any)?.domain || (log.metadata as any)?.name
                               ? `: ${(log.metadata as any)?.domain || (log.metadata as any)?.name}`
@@ -73,8 +73,8 @@ export const AuditLogTable: React.FC<AuditLogTableProps> = ({ logs }) => {
                           </div>
                         </div>
                       </div>
-                      <div className="text-right text-[11px]">
-                        <div className="font-semibold text-slate-700">{log.actorEmail || log.actorType}</div>
+                      <div className="text-left text-[11px] sm:text-right">
+                        <div className="font-semibold text-slate-700 break-all">{log.actorEmail || log.actorType}</div>
                         <div className="text-slate-400">{new Date(log.timestamp).toLocaleString()}</div>
                       </div>
                     </div>

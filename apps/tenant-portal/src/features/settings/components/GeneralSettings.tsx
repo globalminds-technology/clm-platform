@@ -239,20 +239,20 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100 space-y-3">
-          <div className="font-bold text-slate-800 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Building className="h-4 w-4 text-blue-600" />
+          <div className="font-bold text-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <Building className="h-4 w-4 shrink-0 text-blue-600" />
               <span>Workspace Organization</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
                 {currentTenant?.tier}
               </span>
               {isRole(Role.SUPER_ADMIN, Role.TENANT_ADMIN) && (
                 <button
                   type="button"
                   onClick={handleOpenEdit}
-                  className="px-2 py-1 text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                  className="whitespace-nowrap rounded-lg px-2.5 py-2 text-[11px] font-semibold text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-800 cursor-pointer"
                 >
                   Edit Profile
                 </button>
@@ -261,13 +261,13 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
           </div>
 
           <div className="space-y-2 text-slate-600 pt-1">
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
-              <span className="text-slate-400">Company Legal Name (O)</span>
-              <span className="font-semibold text-slate-800">{currentTenant?.name}</span>
+            <div className="flex justify-between gap-3 border-b border-slate-100 pb-1.5">
+              <span className="shrink-0 text-slate-400">Company Legal Name (O)</span>
+              <span className="min-w-0 truncate text-right font-semibold text-slate-800">{currentTenant?.name}</span>
             </div>
-            <div className="flex justify-between border-b border-slate-100 pb-1.5">
-              <span className="text-slate-400">Workspace Slug</span>
-              <span className="font-mono">{currentTenant?.slug}</span>
+            <div className="flex justify-between gap-3 border-b border-slate-100 pb-1.5">
+              <span className="shrink-0 text-slate-400">Workspace Slug</span>
+              <span className="min-w-0 truncate text-right font-mono">{currentTenant?.slug}</span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-1.5">
               <span className="text-slate-400">Country Code (C)</span>

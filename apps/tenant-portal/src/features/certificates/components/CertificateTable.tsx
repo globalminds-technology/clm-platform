@@ -88,18 +88,24 @@ const CertificateRow: React.FC<CertificateRowProps> = ({
       }}
     >
       <div className="flex items-center gap-3 min-w-0 pr-2">
-        <input
-          type="checkbox"
-          checked={isSelected}
-          onChange={() => onSelect(cert)}
+        <label
+          className="-m-2 flex shrink-0 cursor-pointer items-center justify-center p-2"
           onClick={(e) => e.stopPropagation()}
-          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-        />
+        >
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={() => onSelect(cert)}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Select ${cert.domain}`}
+            className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+          />
+        </label>
         <div className="min-w-0">
           <div className="font-bold text-xs text-[#0F172A] truncate">
             {cert.domain}
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 gap-y-1 text-[11px] text-slate-400 mt-0.5">
             {cert.trackingMode === CertificateTrackingMode.MONITORED ? (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
                 <Radio className="h-2.5 w-2.5" /> Monitored
@@ -118,7 +124,7 @@ const CertificateRow: React.FC<CertificateRowProps> = ({
                 <Server className="h-2.5 w-2.5" /> Gateway
               </span>
             )}
-            <span className="truncate">
+            <span className="w-full min-w-0 truncate sm:w-auto sm:flex-1">
               {cert.issuer === cert.domain ? 'Self-Signed' : cert.issuer}
             </span>
           </div>

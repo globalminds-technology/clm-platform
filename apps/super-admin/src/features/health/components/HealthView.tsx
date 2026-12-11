@@ -1,6 +1,6 @@
 import React from 'react';
 import { Database, Cpu } from 'lucide-react';
-import { InfoBubble } from '@clm/ui';
+import { CardHeaderRow, InfoBubble } from '@clm/ui';
 import type { AdminFleetOverview } from '@clm/api-client';
 
 interface HealthViewProps {
@@ -14,24 +14,29 @@ export const HealthView: React.FC<HealthViewProps> = ({ overview }) => {
   const tenants = overview?.tenants;
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-5">
-      <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-base font-extrabold text-[#0F172A]">
-            Core Infrastructure &amp; Service Mesh Health
-          </h3>
-          <InfoBubble
-            variant="info"
-            title="Infrastructure Health"
-            content="Live PostgreSQL connection pool, query latency, RLS status, and cross-tenant fleet counts."
-            iconClassName="h-3.5 w-3.5 text-slate-400"
-            className="shrink-0"
-          />
-        </div>
-        <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
-          {db?.status === 'UP' ? 'All Systems Operational' : 'Checking Telemetry...'}
-        </span>
-      </div>
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-5">
+      <CardHeaderRow
+        className="pb-4"
+        heading={
+          <>
+            <h3 className="text-base font-extrabold text-[#0F172A]">
+              Core Infrastructure &amp; Service Mesh Health
+            </h3>
+            <InfoBubble
+              variant="info"
+              title="Infrastructure Health"
+              content="Live PostgreSQL connection pool, query latency, RLS status, and cross-tenant fleet counts."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          <span className="whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+            {db?.status === 'UP' ? 'All Systems Operational' : 'Checking Telemetry...'}
+          </span>
+        }
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-200/80 space-y-3">

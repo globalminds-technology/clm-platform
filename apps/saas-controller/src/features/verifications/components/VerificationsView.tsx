@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { StatusBadge, InfoBubble } from '@clm/ui';
+import { CardHeaderRow, StatusBadge, InfoBubble } from '@clm/ui';
 import type { Organization } from '../../../types';
 
 interface VerificationsViewProps {
@@ -16,19 +16,21 @@ export const VerificationsView: React.FC<VerificationsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-base font-bold text-slate-900">Enterprise Tenant Approvals</h3>
-            <InfoBubble
-              variant="info"
-              title="Enterprise Tenant Approvals"
-              content="Review and approve incoming customer workspaces requesting Dedicated VPC Gateways and Cloud KMS bindings. 4-Eyes approval workflow ensures compliance before provisioning."
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="shrink-0"
-            />
-          </div>
-        </div>
+      <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 space-y-4">
+        <CardHeaderRow
+          heading={
+            <>
+              <h3 className="text-base font-bold text-slate-900">Enterprise Tenant Approvals</h3>
+              <InfoBubble
+                variant="info"
+                title="Enterprise Tenant Approvals"
+                content="Review and approve incoming customer workspaces requesting Dedicated VPC Gateways and Cloud KMS bindings. 4-Eyes approval workflow ensures compliance before provisioning."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
+            </>
+          }
+        />
 
         {pending.length === 0 ? (
           <div className="p-8 text-center text-slate-400 text-xs font-medium">

@@ -103,13 +103,13 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
         </div>
 
         {/* Right: Filters & Cleanup button */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Status Filter Buttons */}
-          <div className="inline-flex p-1 bg-slate-100/80 rounded-xl text-xs font-bold text-slate-600">
+          <div className="inline-flex shrink-0 p-1 bg-slate-100/80 rounded-xl text-xs font-bold text-slate-600">
             <button
               type="button"
               onClick={() => setStatusFilter('ALL')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${statusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'hover:text-slate-900'
+              className={`px-3 py-2 rounded-lg whitespace-nowrap transition-all cursor-pointer ${statusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'hover:text-slate-900'
                 }`}
             >
               All ({gateways.length})
@@ -117,7 +117,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
             <button
               type="button"
               onClick={() => setStatusFilter('ONLINE')}
-              className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${statusFilter === 'ONLINE' ? 'bg-white text-emerald-700 shadow-sm' : 'hover:text-slate-900'
+              className={`px-3 py-2 rounded-lg whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${statusFilter === 'ONLINE' ? 'bg-white text-emerald-700 shadow-sm' : 'hover:text-slate-900'
                 }`}
             >
               <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
@@ -126,7 +126,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
             <button
               type="button"
               onClick={() => setStatusFilter('OFFLINE')}
-              className={`px-3 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${statusFilter === 'OFFLINE' ? 'bg-white text-rose-700 shadow-sm' : 'hover:text-slate-900'
+              className={`px-3 py-2 rounded-lg whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${statusFilter === 'OFFLINE' ? 'bg-white text-rose-700 shadow-sm' : 'hover:text-slate-900'
                 }`}
             >
               <span className="h-2 w-2 rounded-full bg-rose-500"></span>
@@ -140,10 +140,10 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
               type="button"
               onClick={() => setShowCleanOfflineConfirm(true)}
               disabled={isDeleting}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-all cursor-pointer shadow-sm disabled:opacity-50"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex shrink-0 items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer shadow-sm disabled:opacity-50"
               title="Delete all inactive/offline gateways"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
               <span>Clean Inactive ({offlineCount})</span>
             </button>
           )}

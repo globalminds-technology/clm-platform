@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, AlertTriangle, Sparkles, Cpu, ChevronRight } from 'lucide-react';
-import { InfoBubble } from '@clm/ui';
+import { CardHeaderRow, InfoBubble } from '@clm/ui';
 import type { CryptoPostureMetrics } from '../types';
 
 interface ExecutivePostureHeroProps {
@@ -59,28 +59,29 @@ export const ExecutivePostureHero: React.FC<ExecutivePostureHeroProps> = ({
   return (
     <div className="bg-white rounded-[24px] soft-card p-5 sm:p-6 border border-slate-100 flex flex-col justify-between space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
-                Certificate Security Report
-              </h3>
-              <InfoBubble
-                title="Certificate Security Report"
-                content="Live health score (0-100) across your certificates, checking upcoming expirations, auto-renewal protection, and encryption strength. Click any row to view matching certificates."
-                className="shrink-0"
-              />
+      <CardHeaderRow
+        className="pb-3.5"
+        heading={
+          <>
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+              <Sparkles className="h-5 w-5" />
             </div>
-          </div>
-        </div>
-        <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>
-          Grade {metrics.grade}
-        </span>
-      </div>
+            <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
+              Certificate Security Report
+            </h3>
+            <InfoBubble
+              title="Certificate Security Report"
+              content="Live health score (0-100) across your certificates, checking upcoming expirations, auto-renewal protection, and encryption strength. Click any row to view matching certificates."
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          <span className={`whitespace-nowrap px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>
+            Grade {metrics.grade}
+          </span>
+        }
+      />
 
       {/* Main Content Grid: Gauge on Left, Clickable Security Checks on Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">

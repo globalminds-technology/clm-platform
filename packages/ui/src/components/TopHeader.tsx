@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Search, Bell, ChevronDown, LogOut, User as UserIcon, Shield } from 'lucide-react';
 import { cn } from '../utils/cn';
+import { usePhoneLayout, useShortLandscape } from '../hooks/usePhoneLayout';
 import { OriginAwarePopover } from './OriginAwarePopover';
 
 export interface HeaderProfile {
@@ -49,6 +50,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onLogout,
   className,
 }) => {
+  const isPhone = usePhoneLayout();
+  const isShort = useShortLandscape();
   const profileMenu = profile ? (
     <div className="py-1 space-y-0.5 min-w-[180px]">
       <div className="px-3 py-2 border-b border-slate-100">
@@ -87,7 +90,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   return (
     <header
       className={cn(
-        'min-h-16 py-1 flex flex-wrap items-center justify-between gap-3 mb-4 pr-3 shrink-0',
+        'py-1 flex items-center justify-between pr-3 shrink-0',
+        isShort
+          ? 'min-h-12 flex-nowrap gap-2 mb-2'
+          : 'min-h-16 flex-wrap gap-3 mb-4',
         className,
       )}
     >
@@ -98,7 +104,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </div>
         )}
         <div className="min-w-0 flex items-center gap-2">
-          <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-[#0F172A] leading-tight">
+          <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-[#0F172A] leading-tight truncate">
             {mobileTitle ? (
               <>
                 <span className="lg:hidden">{mobileTitle}</span>
@@ -109,26 +115,39 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             )}
           </h2>
           {infoIcon}
-          {subtitle && (
+          {subtitle && !isShort && (
             <p className="text-xs text-slate-500 font-medium leading-snug">{subtitle}</p>
           )}
         </div>
       </div>
 
       {onSearchChange && (
-        <div className="relative order-3 basis-full lg:order-2 lg:basis-auto">
+        <div
+          className={cn(
+            'relative',
+            isShort ? 'order-2 w-40 shrink-0' : 'order-3 basis-full lg:order-2 lg:basis-auto',
+          )}
+        >
           <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
             placeholder={searchPlaceholder}
             value={searchValue}
             onChange={e => onSearchChange(e.target.value)}
-            className="w-full lg:w-56 xl:w-72 pl-9 pr-4 py-2 bg-white rounded-full text-xs border border-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs"
+            className={cn(
+              'pl-9 pr-4 py-2 bg-white rounded-full text-xs border border-slate-200 placeholder-slate-400 focus:outline-none focus:border-blue-600 shadow-xs',
+              isShort ? 'w-full' : 'w-full lg:w-56 xl:w-72',
+            )}
           />
         </div>
       )}
 
-      <div className="order-2 lg:order-3 flex items-center gap-2 sm:gap-3">
+      <div
+        className={cn(
+          'flex items-center gap-2 sm:gap-3',
+          isShort ? 'order-3' : 'order-2 lg:order-3',
+        )}
+      >
         <button
           className="h-9 w-9 rounded-full bg-white border border-slate-100 flex items-center justify-center text-slate-600 hover:text-slate-900 relative shadow-xs"
           title="Notifications"
@@ -140,8 +159,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           )}
         </button>
 
-        {profile && profileMenu && (
-          <div className="md:hidden">
+        {profile && profileMenu && isPhone && (
+          <div>
             <OriginAwarePopover placement="bottom" offset={8} width={230} content={profileMenu}>
               {({ ref, toggle }) => (
                 <button

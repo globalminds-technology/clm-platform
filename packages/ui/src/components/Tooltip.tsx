@@ -263,7 +263,7 @@ export const InfoBubble: React.FC<InfoBubbleProps> = ({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close"
-                className="-mr-1 shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                className="-mr-1 shrink-0 rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -286,7 +286,9 @@ export const InfoBubble: React.FC<InfoBubbleProps> = ({
         aria-expanded={open}
         aria-haspopup="dialog"
         className={cn(
-          'ml-1 inline-flex shrink-0 items-center justify-center rounded-full align-middle text-slate-400 outline-none transition-colors hover:text-blue-600 focus-visible:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/40',
+          // The visual icon stays 14px, but `before:` widens the tap target to ~30px
+          // without affecting layout, so it is thumb-reachable on phones.
+          "relative ml-1 inline-flex shrink-0 items-center justify-center rounded-full align-middle text-slate-400 outline-none transition-colors before:absolute before:-top-3 before:bottom-0 before:-left-3 before:right-0 before:content-[''] hover:text-blue-600 focus-visible:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/40",
           open && 'text-blue-600',
           iconClassName,
         )}

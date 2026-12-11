@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StatusBadge, InfoBubble } from '@clm/ui';
+import { CardHeaderRow, StatusBadge, InfoBubble } from '@clm/ui';
 import type { AdminOperationalAuditEntry } from '@clm/api-client';
 
 interface AuditTrailViewProps {
@@ -26,31 +26,35 @@ export const AuditTrailView: React.FC<AuditTrailViewProps> = ({ auditLogs }) => 
       : auditLogs.filter((log) => log.action === actionFilter);
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-base font-extrabold text-[#0F172A]">Operational Technical Audit Trail</h3>
-          <InfoBubble
-            variant="info"
-            title="Audit Trail"
-            content="PostgreSQL audit_logs filtered for operational fleet, gateway, deployment, and CA reseller events."
-            iconClassName="h-3.5 w-3.5 text-slate-400"
-            className="shrink-0"
-          />
-        </div>
-
-        <select
-          value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white focus:outline-none focus:border-blue-600"
-        >
-          {OP_EVENTS.map((ev) => (
-            <option key={ev} value={ev}>
-              {ev === 'ALL' ? 'All Operational Events' : ev}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-5">
+      <CardHeaderRow
+        className="pb-4"
+        heading={
+          <>
+            <h3 className="text-base font-extrabold text-[#0F172A]">Operational Technical Audit Trail</h3>
+            <InfoBubble
+              variant="info"
+              title="Audit Trail"
+              content="PostgreSQL audit_logs filtered for operational fleet, gateway, deployment, and CA reseller events."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          <select
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+            className="whitespace-nowrap px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white focus:outline-none focus:border-blue-600"
+          >
+            {OP_EVENTS.map((ev) => (
+              <option key={ev} value={ev}>
+                {ev === 'ALL' ? 'All Operational Events' : ev}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       {filtered.length === 0 ? (
         <div className="py-12 text-center text-xs font-semibold text-slate-400">

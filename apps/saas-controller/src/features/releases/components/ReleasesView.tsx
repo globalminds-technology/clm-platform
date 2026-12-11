@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, Download } from 'lucide-react';
-import { Modal, InfoBubble } from '@clm/ui';
+import { CardHeaderRow, Modal, InfoBubble } from '@clm/ui';
 import type { Release } from '../../../types';
 
 interface ReleasesViewProps {
@@ -25,27 +25,31 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-base font-bold text-slate-900">Gateway Version Release Manager</h3>
-            <InfoBubble
-              variant="info"
-              title="Gateway Version Release Manager"
-              content="Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts. Tracks adoption rates and SHA256 verification."
-              iconClassName="h-3.5 w-3.5 text-slate-400"
-              className="shrink-0"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowModal(true)}
-            className="primary-gradient-btn flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Publish New Version</span>
-          </button>
-        </div>
+      <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 space-y-4">
+        <CardHeaderRow
+          heading={
+            <>
+              <h3 className="text-base font-bold text-slate-900">Gateway Version Release Manager</h3>
+              <InfoBubble
+                variant="info"
+                title="Gateway Version Release Manager"
+                content="Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts. Tracks adoption rates and SHA256 verification."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
+            </>
+          }
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="primary-gradient-btn flex items-center gap-1.5 whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <span>Publish New Version</span>
+            </button>
+          }
+        />
 
         <div className="space-y-3">
           {releases.map((rel) => (

@@ -2,6 +2,7 @@ export * from './utils/cn';
 export * from './components/Button';
 export * from './components/Badge';
 export * from './components/Card';
+export * from './components/CardHeaderRow';
 export * from './components/StatusBadge';
 export * from './components/Sidebar';
 export * from './components/MobileNav';
@@ -18,4 +19,5 @@ export * from './components/AnimatedSelect';
 export * from './components/OriginAwarePopover';
 export * from './utils/motion';
 export * from './hooks/usePresence';
+export * from './hooks/usePhoneLayout';
 

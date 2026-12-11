@@ -138,7 +138,7 @@ export function Toast({ item }: ToastProps) {
         type="button"
         onClick={handleDismiss}
         aria-label="Close notification"
-        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0 -mr-1 -mt-0.5"
+        className="p-2 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors shrink-0 -mr-1 -mt-1"
       >
         <X className="h-4 w-4" />
       </button>

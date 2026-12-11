@@ -13,7 +13,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
   const [subTab, setSubTab] = useState<'POLICIES' | 'APPROVALS' | 'REPORTS'>('POLICIES');
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6">
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 mb-6 space-y-6">
       {/* Top Header & Sub-tab Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
         <div>
@@ -26,10 +26,10 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
         </div>
 
         {/* Sub-tab Navigation Pills */}
-        <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 self-start sm:self-auto">
           <button
             onClick={() => setSubTab('POLICIES')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`whitespace-nowrap px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               subTab === 'POLICIES'
                 ? 'bg-white text-blue-600 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -41,7 +41,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
 
           <button
             onClick={() => setSubTab('APPROVALS')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`whitespace-nowrap px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               subTab === 'APPROVALS'
                 ? 'bg-white text-blue-600 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -53,7 +53,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
 
           <button
             onClick={() => setSubTab('REPORTS')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`whitespace-nowrap px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               subTab === 'REPORTS'
                 ? 'bg-white text-blue-600 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'

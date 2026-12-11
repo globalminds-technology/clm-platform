@@ -164,10 +164,10 @@ export const DeployModal: React.FC<DeployModalProps> = ({
 
         {/* Pre-Flight Dry Run Button & Report */}
         <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-blue-600" />
+                <ShieldCheck className="h-4 w-4 text-blue-600 shrink-0" />
                 <span>Pre-Flight Syntax &amp; Safeguard Dry Run</span>
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
@@ -179,7 +179,7 @@ export const DeployModal: React.FC<DeployModalProps> = ({
               type="button"
               disabled={isRunningPreflight || gateways.length === 0}
               onClick={handleRunPreflight}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-blue-600 hover:text-blue-700 hover:border-blue-300 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-blue-600 hover:text-blue-700 hover:border-blue-300 shadow-2xs transition-colors flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
             >
               {isRunningPreflight ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />

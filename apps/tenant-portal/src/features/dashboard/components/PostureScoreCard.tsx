@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, AlertTriangle, TrendingUp, Sparkles } from 'lucide-react';
-import { InfoBubble } from '@clm/ui';
+import { CardHeaderRow, InfoBubble } from '@clm/ui';
 import type { CryptoPostureMetrics } from '../types';
 
 interface PostureScoreCardProps {
@@ -31,28 +31,29 @@ export const PostureScoreCard: React.FC<PostureScoreCardProps> = ({ metrics, onV
 
   return (
     <div className="bg-white rounded-[24px] soft-card p-6 border border-slate-100 flex flex-col justify-between">
-      <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
-                Cryptographic Posture Score
-              </h3>
-              <InfoBubble
-                title="Cryptographic Health & Posture"
-                content="Aggregated security index (0-100) assessing algorithm strength, days-to-expiration, revocation checks, and zero-touch auto-renewal coverage across all tenant endpoints."
-                className="shrink-0"
-              />
+      <CardHeaderRow
+        className="pb-4"
+        heading={
+          <>
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+              <Sparkles className="h-5 w-5" />
             </div>
-          </div>
-        </div>
-        <span className={`px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>
-          Grade {metrics.grade}
-        </span>
-      </div>
+            <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">
+              Cryptographic Posture Score
+            </h3>
+            <InfoBubble
+              title="Cryptographic Health & Posture"
+              content="Aggregated security index (0-100) assessing algorithm strength, days-to-expiration, revocation checks, and zero-touch auto-renewal coverage across all tenant endpoints."
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          <span className={`whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${badgeBg}`}>
+            Grade {metrics.grade}
+          </span>
+        }
+      />
 
       <div className="grid grid-cols-12 gap-6 items-center py-4">
         {/* Gauge Widget */}

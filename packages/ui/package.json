@@ -11,10 +11,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./phone-scale.css": "./dist/styles/phone-scale.css"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && mkdir -p dist/styles && cp src/styles/phone-scale.css dist/styles/phone-scale.css",
     "clean": "rimraf dist"
   },
   "dependencies": {

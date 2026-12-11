@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { InfoBubble, Modal } from '@clm/ui';
+import { CardHeaderRow, InfoBubble, Modal } from '@clm/ui';
 import type { PlanDefinition, SubscriptionTier } from '@clm/shared-types';
 
 interface SubscriptionsViewProps {
@@ -69,28 +69,32 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({ plans, onU
   };
 
   return (
-    <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-base font-bold text-slate-900">Commercial Packaging &amp; Plans (PostgreSQL)</h3>
-          <InfoBubble
-            variant="info"
-            title="Commercial Packaging & Plans"
-            content="Feature gates, certificate quota limits, and pricing tiers persisted in PostgreSQL plans table."
-            iconClassName="h-3.5 w-3.5 text-slate-400"
-            className="shrink-0"
-          />
-        </div>
-        {onCreatePlan && (
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
-          >
-            + Add Plan
-          </button>
-        )}
-      </div>
+    <div className="bg-white rounded-[28px] soft-card p-6 mr-0 sm:mr-3 space-y-6">
+      <CardHeaderRow
+        heading={
+          <>
+            <h3 className="text-base font-bold text-slate-900">Commercial Packaging &amp; Plans (PostgreSQL)</h3>
+            <InfoBubble
+              variant="info"
+              title="Commercial Packaging & Plans"
+              content="Feature gates, certificate quota limits, and pricing tiers persisted in PostgreSQL plans table."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
+          </>
+        }
+        actions={
+          onCreatePlan ? (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="primary-gradient-btn whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              + Add Plan
+            </button>
+          ) : undefined
+        }
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {plans.map((plan, idx) => {

@@ -15,7 +15,14 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
-import { Sidebar, TopHeader, InfoBubble, MobileNav, type SidebarNavItem } from '@clm/ui';
+import {
+  Sidebar,
+  TopHeader,
+  InfoBubble,
+  MobileNav,
+  usePhoneLayout,
+  type SidebarNavItem,
+} from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 
 export type AppTab =
@@ -59,6 +66,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 }) => {
   const { currentUser, currentTenant, logout, can } =
     useAuth();
+  const isPhone = usePhoneLayout();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const allNavItems: SidebarNavItem[] = [
@@ -209,7 +217,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   return (
-    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-2 sm:p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
+    <div className="min-h-dvh bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
       {/* 1. Collapsible Sidebar */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
@@ -242,7 +250,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Workspace */}
-      <main className="flex-1 flex flex-col min-w-0 pl-0 md:pl-5 pb-[calc(74px+env(safe-area-inset-bottom))] md:pb-0 overflow-y-auto transition-all duration-300 ease-in-out">
+      <main
+        className={`flex-1 flex flex-col min-w-0 overflow-y-auto transition-all duration-300 ease-in-out ${
+          isPhone ? 'pl-0 pb-[calc(74px+env(safe-area-inset-bottom))]' : 'pl-5 pb-0'
+        }`}
+      >
         <TopHeader
           icon={
             activeTab === 'dashboard' ? (
@@ -369,7 +381,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* Global Database Error Banner */}
         {dbError && (
-          <div className="mb-4 mr-3 p-4 bg-red-50 border-l-4 border-red-500 rounded-r-xl flex items-start justify-between shadow-sm">
+          <div className="mb-4 mr-0 p-4 bg-red-50 sm:mr-3 border-l-4 border-red-500 rounded-r-xl flex items-start justify-between shadow-sm">
             <div className="flex items-start gap-3">
               <ShieldAlert className="h-5 w-5 text-red-600 mt-0.5 shrink-0" />
               <div>
@@ -391,7 +403,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {currentTenant?.status === TenantStatus.REJECTED ? (
-          <div className="bg-white rounded-[28px] soft-card p-8 mr-3 mb-6 space-y-4 text-center">
+          <div className="bg-white rounded-[28px] soft-card p-8 mr-0 sm:mr-3 mb-6 space-y-4 text-center">
             <div className="h-12 w-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
               <AlertCircle className="h-6 w-6" />
             </div>

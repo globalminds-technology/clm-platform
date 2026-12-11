@@ -1,0 +1,57 @@
+/**
+ * CLM phone scale — spacing retune for handsets (< 640px).
+ *
+ * Why this exists
+ * ---------------
+ * The portals were designed at desktop density: cards carry `p-6` (24px) and
+ * sit in `space-y-6` stacks. On a 390px handset 24px of card gutter plus the
+ * shell inset leaves ~300px of usable width, so stats, tables and pills all
+ * argue for the same pixels.
+ *
+ * Retuning every card component by hand would mean editing ~100 call sites and
+ * they would drift apart again within a sprint. Tailwind's spacing utilities
+ * are emitted as plain, unlayered rules, so a stylesheet imported *after*
+ * `index.css` can retune them once, for every portal, from this single file.
+ *
+ * Scope: max-width 639px = Tailwind's `sm` breakpoint, i.e. phones only.
+ * Tablets and desktop keep the original density untouched.
+ *
+ * Contract
+ * --------
+ *   1. Card gutters     24px -> 16px
+ *   2. Card stack gaps  20/24px -> 12px
+ *   3. Grid gaps        20/24px -> 12px
+ *
+ * Anything that must keep desktop spacing on a phone should opt out with a
+ * `sm:` variant (e.g. `p-4 sm:p-6`), which this file never targets.
+ */
+
+@media (max-width: 639px) {
+  /* 1. Card gutters ------------------------------------------------------- */
+  .p-6,
+  .p-5 {
+    padding: 1rem;
+  }
+
+  .px-6 {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  /* Big empty-state shells stay a little airier than a dense card. */
+  .p-8 {
+    padding: 1.25rem;
+  }
+
+  /* 2. Vertical rhythm between stacked cards ------------------------------ */
+  .space-y-6 > :not([hidden]) ~ :not([hidden]),
+  .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.75rem;
+  }
+
+  /* 3. Grid gaps ---------------------------------------------------------- */
+  .gap-6,
+  .gap-5 {
+    gap: 0.75rem;
+  }
+}

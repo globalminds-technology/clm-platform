@@ -43,7 +43,7 @@ export const ProductSwitcher: React.FC<ProductSwitcherProps> = ({
             value={selectedProduct}
             onChange={setSelectedProduct}
             className="bg-slate-100 p-1 rounded-xl w-full flex-wrap lg:w-max"
-            buttonClassName="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap"
+            buttonClassName="px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap"
           />
         </div>
       </div>

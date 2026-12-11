@@ -67,7 +67,7 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
   const defaultCa = caIntegrations.find((c) => c.isDefault);
 
   return (
-    <div className="space-y-6 pb-12 pr-3">
+    <div className="space-y-6 pb-12 pr-0 sm:pr-3">
       {/* Top Header Card */}
       <div className="bg-white rounded-[28px] soft-card p-6 border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

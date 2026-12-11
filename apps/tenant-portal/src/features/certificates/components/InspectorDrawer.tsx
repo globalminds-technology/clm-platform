@@ -130,13 +130,13 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       description="Cryptographic chain, sticky CA binding, and Satellite Gateway delivery topology"
       width="xl"
       footer={
-        <div className="flex items-center justify-between w-full">
-          <span className="text-xs text-slate-400 font-mono">
+        <div className="flex items-center justify-between gap-3 w-full">
+          <span className="text-xs text-slate-400 font-mono truncate">
             SHA-256: {cert.fingerprintSha256.substring(0, 16)}...
           </span>
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 transition-colors"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 transition-colors shrink-0 whitespace-nowrap"
           >
             Close Inspector
           </button>
@@ -160,12 +160,12 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
         {/* 1. Sticky CA Binding Section */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-blue-600" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+              <Sparkles className="h-4 w-4 text-blue-600 shrink-0" />
               <span>Sticky Certificate Authority (CA) Binding</span>
             </h4>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-200">
               <Check className="h-3 w-3" /> Sticky Binding Active
             </span>
           </div>
@@ -174,20 +174,20 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             All future automated and manual renewals for <code className="text-blue-600 font-semibold">{cert.domain}</code> are permanently locked to this Certificate Authority to prevent domain verification drift.
           </p>
 
-          <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <BrandLogo type={logoType} className="w-9 h-9" />
-              <div>
-                <div className="text-xs font-extrabold text-slate-900 flex items-center gap-2">
+          <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-xl flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <BrandLogo type={logoType} className="w-9 h-9 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
                   <span>{caDisplayName}</span>
                   {boundCa?.isDefault && (
-                    <span className="text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.2 rounded font-bold">
+                    <span className="shrink-0 text-[9px] bg-blue-100 text-blue-700 px-1.5 py-0.2 rounded font-bold whitespace-nowrap">
                       Tenant Default
                     </span>
                   )}
                 </div>
                 <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                  Provider: <span className="font-mono text-slate-700">{boundCa?.provider || 'ACME / Custom CA'}</span>
+                  Provider: <span className="font-mono text-slate-700 break-all">{boundCa?.provider || 'ACME / Custom CA'}</span>
                 </div>
               </div>
             </div>
@@ -195,7 +195,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <button
               type="button"
               onClick={() => setIsChangingCa(!isChangingCa)}
-              className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1"
+              className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-white border border-slate-200 px-3 py-2 rounded-lg shadow-2xs hover:bg-slate-50 transition-colors flex items-center justify-center gap-1 shrink-0 whitespace-nowrap"
             >
               <span>{isChangingCa ? 'Cancel' : 'Change CA'}</span>
               <ChevronDown className="h-3.5 w-3.5" />
@@ -244,17 +244,17 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
         {/* 2. Satellite Gateway & Safe Deployment Topology */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-              <Server className="h-4 w-4 text-blue-600" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+              <Server className="h-4 w-4 text-blue-600 shrink-0" />
               <span>Satellite Gateway &amp; Safe Hot-Reload</span>
             </h4>
-            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded font-mono">
+            <span className="shrink-0 text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded font-mono whitespace-nowrap">
               Target: {cert.deploymentTargetType || 'NGINX'}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/60">
               <div className="text-slate-500 font-medium">Assigned Gateway</div>
               <div className="font-bold text-slate-800 mt-0.5 flex items-center gap-1.5">
@@ -280,12 +280,12 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
           {/* Auto-Renewal Threshold & Policy Control */}
           <div className="p-3 bg-slate-50/80 border border-slate-200/60 rounded-xl space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-blue-600" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5 min-w-0">
+                <Clock className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                 <span>Renewal Threshold (Days Before Expiry)</span>
               </label>
-              <span className="text-xs font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+              <span className="text-xs font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded shrink-0 whitespace-nowrap">
                 {renewThresholdDays} Days
               </span>
             </div>
@@ -298,13 +298,13 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               onChange={(e) => setRenewThresholdDays(parseInt(e.target.value, 10))}
               className="w-full accent-blue-600 cursor-pointer"
             />
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 min-w-0">
                 <input
                   type="checkbox"
                   checked={autoRenew}
                   onChange={(e) => setAutoRenew(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0"
                 />
                 <span>Enable Automated Zero-Touch Renewal &amp; Push</span>
               </label>
@@ -312,7 +312,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 type="button"
                 disabled={isSavingBinding}
                 onClick={handleSaveBindings}
-                className="text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white border border-slate-200 px-2.5 py-1 rounded-md shadow-2xs hover:bg-slate-50 transition-colors"
+                className="text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white border border-slate-200 px-3 py-2 rounded-md shadow-2xs hover:bg-slate-50 transition-colors shrink-0 whitespace-nowrap"
               >
                 {isSavingBinding ? 'Saving...' : 'Apply Policy'}
               </button>
@@ -343,25 +343,25 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             <span>Cryptographic Metadata &amp; Fingerprint</span>
           </h4>
           <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="text-slate-500">Key Algorithm</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Key Algorithm</span>
               <span className="font-mono font-bold text-slate-800">{cert.keyAlgorithm}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Serial Number</span>
-              <span className="font-mono text-slate-800">{cert.serialNumber}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Serial Number</span>
+              <span className="font-mono text-slate-800 text-right break-all">{cert.serialNumber}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Certificate Authority</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Certificate Authority</span>
               <span className="text-slate-800 font-semibold">{caDisplayName}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Valid From</span>
-              <span className="text-slate-700">{new Date(cert.notBefore).toUTCString()}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Valid From</span>
+              <span className="text-slate-700 text-right">{new Date(cert.notBefore).toUTCString()}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">Valid To</span>
-              <span className="text-slate-700">{new Date(cert.notAfter).toUTCString()}</span>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-500 shrink-0">Valid To</span>
+              <span className="text-slate-700 text-right">{new Date(cert.notAfter).toUTCString()}</span>
             </div>
           </div>
         </div>
@@ -384,7 +384,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               </pre>
               <button
                 onClick={handleCopyPem}
-                className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition-colors"
                 title="Copy PEM block"
               >
                 {copiedPem ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
