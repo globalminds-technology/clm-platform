@@ -3,22 +3,31 @@ import {
   Building2,
   CreditCard,
   Package,
-  FileCheck2,
   Briefcase,
   Zap,
   ShieldCheck,
   Layers,
   Plus,
 } from 'lucide-react';
-import { Sidebar, TopHeader } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
+import { useAuth } from '../../context/AuthContext';
 import type { TabType } from '../../types';
+import { Permission } from '@clm/shared-types';
+
+/** Owner tabs by permission: Operators run tenants and releases, Billing runs plans and invoices. */
+export const OWNER_TAB_PERMISSION: Record<TabType, Permission> = {
+  tenants: Permission.TENANT_MANAGE,
+  subscriptions: Permission.PLAN_MANAGE,
+  billing: Permission.PLATFORM_BILLING,
+  releases: Permission.RELEASE_MANAGE,
+  compliance: Permission.PLATFORM_ADMIN,
+};
 
 interface AppLayoutProps {
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
-  pendingCount: number;
   onOpenAddOrg: () => void;
   children: React.ReactNode;
 }
@@ -28,27 +37,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   setActiveTab,
   searchTerm,
   setSearchTerm,
-  pendingCount,
   onOpenAddOrg,
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const { currentUser, logout, can } = useAuth();
 
-  const navItems = [
+  const userName = currentUser
+    ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
+    : 'Business Ops Admin';
+  const userInitials = currentUser
+    ? `${currentUser.firstName?.[0] || ''}${currentUser.lastName?.[0] || ''}`.toUpperCase() ||
+      currentUser.email.slice(0, 2).toUpperCase()
+    : 'BO';
+
+  const navItems = ([
     {
       id: 'tenants',
       label: 'Organizations & RLS',
       icon: <Building2 className="h-5 w-5" />,
       active: activeTab === 'tenants',
       onClick: () => setActiveTab('tenants'),
-    },
-    {
-      id: 'verifications',
-      label: 'Verification Queue',
-      icon: <FileCheck2 className="h-5 w-5" />,
-      badge: pendingCount > 0 ? `${pendingCount}` : undefined,
-      active: activeTab === 'verifications',
-      onClick: () => setActiveTab('verifications'),
     },
     {
       id: 'subscriptions',
@@ -78,12 +87,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
     },
-  ];
+  ]).filter((item) => can(OWNER_TAB_PERMISSION[item.id as TabType]));
 
   const getHeaderTitle = () => {
     switch (activeTab) {
       case 'tenants': return 'Customer Organizations & Workspace Directory';
-      case 'verifications': return 'Security Verification Queue';
       case 'subscriptions': return 'Subscription Plans & Tier Quotas';
       case 'billing': return 'AWS Marketplace Metered Billing Service';
       case 'releases': return 'Gateway Daemon Binary Version Release Center';
@@ -91,15 +99,42 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
-  const getHeaderSubtitle = () => {
-    switch (activeTab) {
-      case 'tenants': return 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR';
-      case 'verifications': return 'Pending security review and compliance approval queue for new organizations';
-      case 'subscriptions': return 'Plan limits, certificate quotas, and gateway deployment entitlement tiers';
-      case 'billing': return 'Automated hourly usage metering sent to AWS Marketplace Metering Service';
-      case 'releases': return 'Publish official satellite gateway runtime updates with automated checksums';
-      case 'compliance': return 'Cross-tenant cryptographic governance, key residence certification, and SOC 2 / ISO 27001 packages';
-    }
+  const getHeaderInfoIcon = () => {
+    const infoMap: Record<TabType, { title: string; content: string }> = {
+      tenants: {
+        title: 'Customer Organizations & Workspace Directory',
+        content: 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR. Each tenant has isolated certificate inventory, gateway fleet, and billing.',
+      },
+      subscriptions: {
+        title: 'Subscription Plans & Tier Quotas',
+        content: 'Plan limits, certificate quotas, and gateway deployment entitlement tiers. Four tiers from Starter PAYG to Enterprise Plus with PQC readiness.',
+      },
+      billing: {
+        title: 'AWS Marketplace Metered Billing Service',
+        content: 'Automated hourly usage metering sent to AWS Marketplace Metering Service. Tracks overages, MRR, and volume across all active subscriptions.',
+      },
+      releases: {
+        title: 'Gateway Daemon Binary Version Release Center',
+        content: 'Publish official satellite gateway runtime updates with automated checksums. Tracks adoption rates and SHA256 verification across connected gateways.',
+      },
+      compliance: {
+        title: 'Global Legal, GDPR & SOC2 Regulatory Audit',
+        content: 'Cross-tenant cryptographic governance, key residence certification, and SOC 2 / ISO 27001 packages. Automated audit package export with cryptographic signatures.',
+      },
+    };
+
+    const info = infoMap[activeTab];
+    if (!info) return null;
+
+    return (
+      <InfoBubble
+        variant="info"
+        title={info.title}
+        content={info.content}
+        iconClassName="h-3.5 w-3.5 text-slate-400"
+        className="ml-1 shrink-0"
+      />
+    );
   };
 
   return (
@@ -112,36 +147,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         brandIcon={<Briefcase className="h-6 w-6" />}
         items={navItems}
         user={{
-          name: 'Business Ops Admin',
-          role: 'SAAS_CONTROLLER',
-          initials: 'BO',
+          name: userName,
+          role: currentUser?.role || 'SAAS_OPERATOR',
+          initials: userInitials,
+          email: currentUser?.email,
         }}
+        onLogout={logout}
       />
 
       {/* 2. Main Work Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2">
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto px-4 py-2 transition-all duration-300 ease-in-out">
         <TopHeader
           icon={<Layers className="h-5 w-5 text-emerald-600" />}
           title={getHeaderTitle()}
-          subtitle={getHeaderSubtitle()}
+          infoIcon={getHeaderInfoIcon()}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search organizations or releases..."
-          userInitials="BO"
+          userInitials={userInitials}
           actionButton={
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Port :3001
-              </span>
-              <button
-                type="button"
-                onClick={onOpenAddOrg}
-                className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Organization</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onOpenAddOrg}
+              className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Organization</span>
+            </button>
           }
         />
 

@@ -102,6 +102,14 @@ export class TenantsRepository {
         orgMetadata,
       };
 
+      const requestedTier = (dto as any).tier || SubscriptionTier.COMMUNITY;
+      const planRes = await client.query(
+        'SELECT max_certificates, max_gateways FROM plans WHERE tier = $1 LIMIT 1;',
+        [requestedTier],
+      );
+      const planMaxCerts = Number(planRes.rows[0]?.max_certificates) || 50;
+      const planMaxGateways = Number(planRes.rows[0]?.max_gateways) || 2;
+
       // 1. Insert Tenant with ACTIVE status immediately (no admin approval delay required)
       const tenantRes = await client.query(
         `INSERT INTO tenants (
@@ -112,9 +120,9 @@ export class TenantsRepository {
           dto.organizationName,
           dto.slug,
           TenantStatus.ACTIVE,
-          SubscriptionTier.COMMUNITY,
-          50,
-          2,
+          requestedTier,
+          planMaxCerts,
+          planMaxGateways,
           JSON.stringify(settings),
         ],
       );

@@ -1,3 +1,5 @@
+import { TenantContextService } from '../tenancy/tenant-context.service';
+import { ROLE_PERMISSIONS, Role as RoleEnum } from '@clm/shared-types';
 import {
   Controller,
   Post,
@@ -14,6 +16,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Response, Request } from 'express';
 import { AuthService, AuthResult } from './auth.service';
+import { clientIp } from '../../modules/security/security-events.service';
 import { SsoService } from './sso.service';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -25,8 +28,6 @@ import { TenantsService } from '../../modules/tenants/tenants.service';
 import { UsersService } from '../../modules/users/users.service';
 import {
   type RegisterTenantRequest,
-  type GatewayJumpTokenRequest,
-  type VerifyGatewayJumpTokenRequest,
 } from '@clm/shared-types';
 
 @ApiTags('Auth')
@@ -37,6 +38,7 @@ export class AuthController {
     private readonly ssoService: SsoService,
     private readonly tenantsService: TenantsService,
     private readonly usersService: UsersService,
+    private readonly tenantContext: TenantContextService,
   ) { }
 
   @Public()
@@ -82,9 +84,10 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid email or password' })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
-    const result = await this.authService.login(dto);
+    const result = await this.authService.login(dto, { ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
 
     // Set secure httpOnly cookie for refresh token per .coderabbit.yaml security rules
     res.cookie('clm_refresh_token', result.tokens.refreshToken, {
@@ -225,9 +228,17 @@ export class AuthController {
         // ignore
       }
     }
+    let enabledProducts: string[] = [];
+    if (user.tenantId) {
+      enabledProducts = await this.tenantContext
+        .withTenantContext(user.tenantId, async c => (await c.query(`SELECT product_code FROM tenant_products WHERE enabled ORDER BY product_code`)).rows.map(r => r.product_code))
+        .catch(() => []);
+    }
     return {
       user: fullUser,
       tenant,
+      enabledProducts,
+      permissions: ROLE_PERMISSIONS[(fullUser.role as RoleEnum)] ?? [],
     };
   }
 
@@ -237,31 +248,6 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Keycloak SSO configuration' })
   getKeycloakConfig() {
     return this.ssoService.getKeycloakConfig();
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('sso/gateway-jump-token')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Generate 1-click ephemeral SSO Jump Token to Gateway Portal (:8080)' })
-  @ApiResponse({ status: 200, description: 'Signed gateway jump token and redirect URL' })
-  async generateGatewayJumpToken(
-    @CurrentUser() user: any,
-    @Body() dto: GatewayJumpTokenRequest,
-  ) {
-    if (!user) {
-      throw new UnauthorizedException('Authentication required');
-    }
-    return this.ssoService.generateGatewayJumpToken(user, dto);
-  }
-
-  @Public()
-  @Post('sso/verify-gateway-token')
-  @ApiOperation({ summary: 'Verify gateway jump token from Gateway daemon edge console' })
-  @ApiResponse({ status: 200, description: 'Verified identity and gateway session token' })
-  async verifyGatewayJumpToken(
-    @Body() dto: VerifyGatewayJumpTokenRequest,
-  ) {
-    return this.ssoService.verifyGatewayJumpToken(dto);
   }
 }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, Star } from 'lucide-react';
 import { type CaIntegration, type CloudAccount } from '@clm/shared-types';
-import { InfoBubble, toast } from '@clm/ui';
+import { InfoBubble, toast, AnimatedPillTabs } from '@clm/ui';
 import { CATALOG_PROVIDERS, type ProviderCatalogItem, type IntegrationCategory } from '../types';
 import { IntegrationCard } from './IntegrationCard';
 import { ConnectCaModal } from './ConnectCaModal';
@@ -85,7 +85,7 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
         </div>
 
         {/* Stats Pills */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-xs font-bold text-slate-700">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
             <span>{caIntegrations.length} Connected Authorities</span>
@@ -113,121 +113,121 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 shadow-2xs">
-          {[
-            { id: 'ALL', label: `All (${CATALOG_PROVIDERS.length})` },
-            { id: 'PUBLIC_CA', label: `Public CAs (6)` },
-            { id: 'ACME', label: `ACME Directories (5)` },
-            { id: 'PRIVATE_CLOUD', label: `Others / Cloud (5)` },
-            { id: 'CONNECTED', label: `Connected (${caIntegrations.length})` },
-          ].map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setSelectedCategory(cat.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                selectedCategory === cat.id ? 'pill-tab-active' : 'pill-tab-inactive'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+        <AnimatedPillTabs
+          options={[
+            { value: 'ALL' as const, label: `All (${CATALOG_PROVIDERS.length})` },
+            { value: 'PUBLIC_CA' as const, label: `Public CAs (6)` },
+            { value: 'ACME' as const, label: `ACME Directories (5)` },
+            { value: 'PRIVATE_CLOUD' as const, label: `Others / Cloud (5)` },
+            { value: 'CONNECTED' as const, label: `Connected (${caIntegrations.length})` },
+          ]}
+          value={selectedCategory}
+          onChange={(v) => setSelectedCategory(v as any)}
+          className="bg-white border border-slate-200 shadow-2xs"
+        />
       </div>
 
       {/* 1. Public CA Integrations */}
-      {publicCAs.length > 0 && (
-        <div className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-              <span>Public CA Integrations</span>
-              <span className="text-[11px] font-normal text-slate-400 lowercase">({publicCAs.length} available)</span>
-            </h3>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-            {publicCAs.map((item) => (
-              <IntegrationCard
-                key={item.provider}
-                item={item}
-                connectedList={caIntegrations}
-                onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                onSetDefault={handleSetDefault}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+        {
+          publicCAs.length > 0 && (
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
+                  <span>Public CA Integrations</span>
+                  <span className="text-[11px] font-normal text-slate-400 lowercase">({publicCAs.length} available)</span>
+                </h3>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+                {publicCAs.map((item) => (
+                  <IntegrationCard
+                    key={item.provider}
+                    item={item}
+                    connectedList={caIntegrations}
+                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
+                    onSetDefault={handleSetDefault}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        }
 
       {/* 2. ACME Integrations */}
-      {acmeIntegrations.length > 0 && (
-        <div className="space-y-3.5 pt-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-              <span>ACME Integrations</span>
-              <span className="text-[11px] font-normal text-slate-400 lowercase">({acmeIntegrations.length} available)</span>
-            </h3>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-            {acmeIntegrations.map((item) => (
-              <IntegrationCard
-                key={item.provider}
-                item={item}
-                connectedList={caIntegrations}
-                onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                onSetDefault={handleSetDefault}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+        {
+          acmeIntegrations.length > 0 && (
+            <div className="space-y-3.5 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
+                  <span>ACME Integrations</span>
+                  <span className="text-[11px] font-normal text-slate-400 lowercase">({acmeIntegrations.length} available)</span>
+                </h3>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+                {acmeIntegrations.map((item) => (
+                  <IntegrationCard
+                    key={item.provider}
+                    item={item}
+                    connectedList={caIntegrations}
+                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
+                    onSetDefault={handleSetDefault}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        }
 
       {/* 3. Others (Enterprise, Cloud & Private PKI) */}
-      {privateAndCloudPKI.length > 0 && (
-        <div className="space-y-3.5 pt-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-              <span>Others (Enterprise, Cloud &amp; Private PKI)</span>
-              <span className="text-[11px] font-normal text-slate-400 lowercase">({privateAndCloudPKI.length} available)</span>
-            </h3>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-            {privateAndCloudPKI.map((item) => (
-              <IntegrationCard
-                key={item.provider}
-                item={item}
-                connectedList={caIntegrations}
-                onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                onSetDefault={handleSetDefault}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+        {
+          privateAndCloudPKI.length > 0 && (
+            <div className="space-y-3.5 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
+                  <span>Others (Enterprise, Cloud &amp; Private PKI)</span>
+                  <span className="text-[11px] font-normal text-slate-400 lowercase">({privateAndCloudPKI.length} available)</span>
+                </h3>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
+                {privateAndCloudPKI.map((item) => (
+                  <IntegrationCard
+                    key={item.provider}
+                    item={item}
+                    connectedList={caIntegrations}
+                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
+                    onSetDefault={handleSetDefault}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        }
 
-      {filteredProviders.length === 0 && (
-        <div className="p-12 text-center bg-white rounded-3xl border border-slate-100 soft-card space-y-3">
-          <div className="h-12 w-12 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center mx-auto">
-            <Search className="h-6 w-6" />
-          </div>
-          <h4 className="text-sm font-bold text-slate-800">No Integrations Matched "{searchQuery}"</h4>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            Try adjusting your search query or reset the filter pills above to view all 16 supported providers.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery('');
-              setSelectedCategory('ALL');
-            }}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
-          >
-            Reset Filters
-          </button>
-        </div>
-      )}
+        {
+          filteredProviders.length === 0 && (
+            <div className="p-12 text-center bg-white rounded-3xl border border-slate-100 soft-card space-y-3">
+              <div className="h-12 w-12 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center mx-auto">
+                <Search className="h-6 w-6" />
+              </div>
+              <h4 className="text-sm font-bold text-slate-800">No Integrations Matched "{searchQuery}"</h4>
+              <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                Try adjusting your search query or reset the filter pills above to view all supported providers.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedCategory('ALL');
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            </div>
+          )
+        }
 
       {/* Modal to Connect/Add credentials */}
       <ConnectCaModal

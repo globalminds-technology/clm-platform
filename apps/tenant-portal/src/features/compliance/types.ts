@@ -8,22 +8,6 @@ export interface CryptoPolicy {
   ruleValue: string;
 }
 
-export interface ApprovalRequest {
-  id: string;
-  domain: string;
-  environment: 'PRODUCTION' | 'STAGING' | 'DEVELOPMENT';
-  requesterEmail: string;
-  requesterRole: string;
-  requestedAt: string;
-  reason: string;
-  keyAlgorithm: string;
-  targetCa: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  approverEmail?: string;
-  reviewedAt?: string;
-  reviewNotes?: string;
-}
-
 export interface ComplianceCheckResult {
   id: string;
   standard: 'PCI_DSS_V4' | 'NIST_SP_800_52R2' | 'SOC2_TYPE2';

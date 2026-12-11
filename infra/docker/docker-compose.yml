@@ -11,6 +11,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-clm_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in infra/docker/.env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d:ro
@@ -35,25 +36,58 @@ services:
       timeout: 5s
       retries: 5
 
+  # Keycloak 26: realm `clm` with Organizations (one per tenant) brokering customer IdPs.
+  # Its tables live in their own schema (keycloak) of the same Postgres.
   keycloak:
-    image: quay.io/keycloak/keycloak:24.0.5
+    image: quay.io/keycloak/keycloak:26.0.7
     container_name: clm-keycloak
     restart: unless-stopped
-    command: start-dev --import-realm
+    command: start-dev --import-realm --features=organization
     environment:
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-clm_db}
+      KC_DB_SCHEMA: keycloak
       KC_DB_USERNAME: ${POSTGRES_USER:-postgres}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       KC_HEALTH_ENABLED: 'true'
       KC_METRICS_ENABLED: 'true'
       KC_HTTP_PORT: 8080
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://localhost:8085}
+      # placeholders used by realm-export.json
+      KC_BACKEND_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET}
+      KC_PORTAL_URL: ${PORTAL_URL:-http://localhost:3000}
+      KC_CONTROLLER_URL: ${ADMIN_URL:-http://localhost:3001}
     ports:
       - '8085:8080'
     volumes:
       - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Substation-facing hub (Go). Needs the dev PKI first:
+  #   cd apps/hub && go run ./cmd/hub dev-pki ../../infra/docker/hub-pki localhost,hub
+  # Start with:  docker compose --profile hub up -d hub
+  hub:
+    profiles: ['hub']
+    build:
+      context: ../..
+      dockerfile: apps/hub/Dockerfile
+    container_name: clm-hub
+    restart: unless-stopped
+    environment:
+      HUB_DATABASE_URL: postgres://${POSTGRES_APP_USER:-clm_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-clm_db}?sslmode=disable
+      HUB_TLS_CERT_FILE: /pki/server.crt
+      HUB_TLS_KEY_FILE: /pki/server.key
+      HUB_CA_CERT_FILE: /pki/ca.crt
+      HUB_CA_KEY_FILE: /pki/ca.key
+      HUB_JOB_SIGNING_KEY_FILE: /pki/job-signing.key
+    ports:
+      - '8443:8443'
+    volumes:
+      - ./hub-pki:/pki:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,19 +1,19 @@
 import React from 'react';
-import { ShieldCheck, Plus, Radio, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, Plus, Server, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { InfoBubble } from '@clm/ui';
 import type { CryptoPostureMetrics } from '../types';
 
 interface OutageSlaCardProps {
   metrics: CryptoPostureMetrics;
   onOpenAddCert: () => void;
-  onNavigateToDiscovery: () => void;
+  onNavigateToGateways: () => void;
   onNavigateToCerts: () => void;
 }
 
 export const OutageSlaCard: React.FC<OutageSlaCardProps> = ({
   metrics,
   onOpenAddCert,
-  onNavigateToDiscovery,
+  onNavigateToGateways,
   onNavigateToCerts,
 }) => {
   return (
@@ -32,8 +32,14 @@ export const OutageSlaCard: React.FC<OutageSlaCardProps> = ({
                 title="Zero-Outage Automated SLA"
                 content="Tracks enterprise uptime SLA. Measures automated background renewals executed without downtime or manual human intervention before TLS certificates expire."
               />
+              <InfoBubble
+                variant="info"
+                title="Autonomous Renewal Index"
+                content="Measures the reliability of automated background renewals executed without downtime or manual intervention before TLS certificates expire."
+                iconClassName="h-3.5 w-3.5 text-slate-400"
+                className="shrink-0"
+              />
             </div>
-            <p className="text-xs text-slate-500">Autonomous renewal reliability index</p>
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
@@ -83,11 +89,11 @@ export const OutageSlaCard: React.FC<OutageSlaCardProps> = ({
             <span>Request Certificate</span>
           </button>
           <button
-            onClick={onNavigateToDiscovery}
+            onClick={onNavigateToGateways}
             className="py-2 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
           >
-            <Radio className="h-3.5 w-3.5 text-blue-600" />
-            <span>Scan Subnets</span>
+            <Server className="h-3.5 w-3.5 text-blue-600" />
+            <span>Scan VPC</span>
           </button>
           <button
             onClick={onNavigateToCerts}

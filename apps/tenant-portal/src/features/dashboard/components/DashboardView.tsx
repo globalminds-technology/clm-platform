@@ -19,7 +19,6 @@ interface DashboardViewProps {
   currentTenant?: Tenant | null;
   onOpenAddCert: () => void;
   onNavigateToCerts: (filter?: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL') => void;
-  onNavigateToDiscovery: () => void;
   onNavigateToGateways: () => void;
 }
 
@@ -28,7 +27,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   gateways,
   onOpenAddCert,
   onNavigateToCerts,
-  onNavigateToDiscovery,
   onNavigateToGateways,
 }) => {
   // Compute real-time metrics strictly from database state
@@ -37,7 +35,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Expiring soon or critical certs (up to 5 items)
   const highRiskCerts = useMemo(() => {
     return certs
-      .filter((c) => c.status !== 'REVOKED')
+      .filter((c) => c.status !== 'REVOKED' && c.daysRemaining !== null)
       .sort((a, b) => (a.daysRemaining ?? 0) - (b.daysRemaining ?? 0))
       .slice(0, 5);
   }, [certs]);
@@ -52,13 +50,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <ExecutivePostureHero
                 metrics={metrics}
                 onViewCritical={() => onNavigateToCerts('CRITICAL')}
+                onNavigateToCerts={onNavigateToCerts}
               />
             </div>
             <div className="xl:col-span-5">
               <OperationsTrustHub
                 metrics={metrics}
                 onOpenAddCert={onOpenAddCert}
-                onNavigateToDiscovery={onNavigateToDiscovery}
+                onNavigateToGateways={onNavigateToGateways}
                 onNavigateToCerts={onNavigateToCerts}
               />
             </div>
@@ -83,7 +82,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             content="Priority queue of certificates approaching expiration. The autonomous engine triggers background CA renewals when certificates enter the renewal window."
                           />
                         </div>
-                        <p className="text-xs text-slate-500">Prioritized by days remaining until outage</p>
+                        <InfoBubble
+                          variant="info"
+                          title="Prioritized by Days Remaining"
+                          content="Certificates are sorted by days until expiration. The autonomous engine triggers background CA renewals when certificates enter the renewal window."
+                          iconClassName="h-3.5 w-3.5 text-slate-400"
+                          className="ml-1 shrink-0"
+                        />
                       </div>
                     </div>
                     <button
@@ -191,7 +196,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           content="On-premise or cloud agents maintaining an outbound mTLS tunnel. Gateways deploy certificates directly to NGINX, Apache, IIS, or AWS targets without inbound firewall openings."
                         />
                       </div>
-                      <p className="text-xs text-slate-500">Autonomous deployment fleet</p>
+                      <InfoBubble
+                        variant="info"
+                        title="Autonomous Deployment Fleet"
+                        content="Gateways self-provision and maintain persistent outbound mTLS tunnels to the control plane. No inbound firewall rules required."
+                        iconClassName="h-3.5 w-3.5 text-slate-400"
+                        className="ml-1 shrink-0"
+                      />
                     </div>
                   </div>
                   <button

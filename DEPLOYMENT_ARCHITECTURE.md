@@ -61,7 +61,11 @@ This guide outlines the end-to-end architecture to deploy the enterprise Certifi
 1. Provision a PostgreSQL 16 instance on **Neon.tech** or **Render**.
 2. Run database migration script:
    ```bash
-   psql -h <POSTGRES_HOST> -U postgres -d <DB_NAME> -f infra/docker/init-db/01-init-rls.sql
+   # 1. Create the unprivileged app role once (see infra/docker/init-db/01-create-app-role.sh)
+   # 2. Apply schema migrations with the schema-owner connection:
+   MIGRATION_DATABASE_URL=postgresql://... node apps/backend/dist/cli/migrate.js
+   # 3. Create the first platform super admin (prints a one-time password):
+   node apps/backend/dist/cli/create-super-admin.js --email you@company.com
    ```
 3. Copy the secure connection string (`postgresql://postgres:...@host:5432/db`).
 
@@ -78,9 +82,14 @@ This guide outlines the end-to-end architecture to deploy the enterprise Certifi
    NODE_ENV=production
    PORT=4000
    DATABASE_URL=postgresql://...
-   JWT_SECRET=production-secret-min-32-chars-long
-   JWT_REFRESH_SECRET=production-refresh-secret-min-32-chars
-   ENCRYPTION_MASTER_KEY=clm-master-aes256-production-key
+   # Required: backend refuses to start if any is missing, < 32 chars, or a published default.
+   # Generate each with: node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+   JWT_SECRET=<random, 32+ chars>
+   JWT_REFRESH_SECRET=<random, 32+ chars, different from JWT_SECRET>
+   ENCRYPTION_MASTER_KEY=<random, 32+ chars>
+   GATEWAY_SIGNING_KEY=<random, 32+ chars>
+   # Only during key rotation (see apps/backend/scripts/rotate-encryption-key.js):
+   # ENCRYPTION_MASTER_KEY_PREVIOUS=<old master key>
    SMTP_HOST=smtp.gmail.com
    SMTP_PORT=587
    SMTP_USER=bookmyevent2026@gmail.com

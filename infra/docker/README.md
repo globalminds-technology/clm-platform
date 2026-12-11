@@ -49,3 +49,19 @@ COMMIT;
 
 If a query executes without setting `app.tenant_id`, the RLS policy evaluates to false and returns 0 rows, completely preventing cross-tenant data leaks.
 
+
+## Substation hub (Go)
+
+Substations (the Go agent installed in customer networks) talk only to the hub,
+over outbound mTLS. To run it locally:
+
+```bash
+cd apps/hub
+go run ./cmd/hub dev-pki ../../infra/docker/hub-pki localhost,hub   # dev CA, server cert, job signing key
+cd ../../infra/docker
+docker compose --profile hub up -d hub                               # listens on :8443
+```
+
+Set `HUB_PUBLIC_URL` and `HUB_CA_CERT_FILE` for the backend so the portal's
+enrollment command points at the hub and pins its CA. The private keys in
+`hub-pki/` are development keys and are git-ignored.

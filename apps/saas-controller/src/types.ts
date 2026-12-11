@@ -4,8 +4,13 @@ export interface Organization {
   slug: string;
   tier: string;
   status: string;
+  maxCertificates?: number;
+  maxGateways?: number;
   activeCerts: number;
   activeGateways: number;
+  onlineGateways?: number;
+  paidCaOrders?: number;
+  billingChannel?: string;
   mrr: string;
   joinedAt: string;
 }
@@ -22,4 +27,4 @@ export interface Release {
 }
 
 export type ProductType = 'clm' | 'pqc' | 'cloud-sec';
-export type TabType = 'tenants' | 'verifications' | 'subscriptions' | 'billing' | 'releases' | 'compliance';
+export type TabType = 'tenants' | 'subscriptions' | 'billing' | 'releases' | 'compliance';

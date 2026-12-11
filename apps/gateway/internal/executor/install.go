@@ -1,0 +1,279 @@
+package executor
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/clm-platform/gateway/internal/identity"
+	"github.com/clm-platform/protocol"
+)
+
+type backup struct {
+	path    string
+	existed bool
+	data    []byte
+	mode    os.FileMode
+}
+
+// installCert: validate -> back up -> write atomically -> config test -> reload ->
+// verify -> on any failure restore the backups and reload again.
+func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayload, log Logger) (any, error) {
+	profileName := strings.ToUpper(p.Profile)
+	profile, ok := e.Cfg.Profiles[profileName]
+	if !ok {
+		return nil, fmt.Errorf("unknown execution profile %q", p.Profile)
+	}
+	leaf, chain, err := parseCerts(p.CertificatePem, p.ChainPem)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if now.After(leaf.NotAfter) {
+		return nil, fmt.Errorf("refusing to install: certificate expired at %s", leaf.NotAfter.UTC().Format(time.RFC3339))
+	}
+	keyPEM, key, err := e.Keys.PEM(p.KeyID)
+	if err != nil {
+		return nil, err
+	}
+	if !publicKeysEqual(key.Public(), leaf.PublicKey) {
+		return nil, errors.New("certificate does not match the private key held for keyId " + p.KeyID)
+	}
+	fp := sha256.Sum256(leaf.Raw)
+	fingerprint := hex.EncodeToString(fp[:])
+
+	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw})
+	var chainPEM []byte
+	for _, c := range chain {
+		chainPEM = append(chainPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})...)
+	}
+	switch profileName {
+	case "IIS", "WINDOWS_STORE", "MSSQL":
+		return e.installWindows(ctx, profileName, p, leaf, chain, key, fingerprint, log)
+	case "KUBERNETES":
+		return e.installKubernetes(ctx, profile, p, append(append([]byte{}, leafPEM...), chainPEM...), keyPEM, fingerprint, log)
+	}
+	mode := os.FileMode(0o640)
+	if p.FileMode != "" {
+		m, err := strconv.ParseUint(p.FileMode, 8, 32)
+		if err != nil || m&0o007 != 0 {
+			return nil, fmt.Errorf("fileMode %q is invalid (no world access allowed)", p.FileMode)
+		}
+		mode = os.FileMode(m)
+	}
+
+	// What to write. Without chainPath the certificate file holds the full chain.
+	type file struct {
+		path string
+		data []byte
+		mode os.FileMode
+	}
+	var files []file
+	certData := leafPEM
+	if p.ChainPath == "" {
+		certData = append(append([]byte{}, leafPEM...), chainPEM...)
+	}
+	if profileName == "TOMCAT" {
+		if p.KeystorePath == "" {
+			return nil, errors.New("keystorePath is required for TOMCAT")
+		}
+		ks, err := tomcatKeystore(profile, key, leaf, chain)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file{p.KeystorePath, ks, 0o600})
+	} else {
+		if p.CertPath != "" {
+			files = append(files, file{p.CertPath, certData, mode})
+		}
+		if p.KeyPath != "" {
+			files = append(files, file{p.KeyPath, keyPEM, 0o600})
+		}
+		if p.ChainPath != "" && len(chainPEM) > 0 {
+			files = append(files, file{p.ChainPath, chainPEM, mode})
+		}
+		if p.BundlePath != "" {
+			files = append(files, file{p.BundlePath, append(append([]byte{}, keyPEM...), certData...), 0o600})
+		}
+	}
+	if len(files) == 0 {
+		return nil, errors.New("no target paths given")
+	}
+	for i := range files {
+		clean, err := checkPath(e.Cfg.AllowedPaths, files[i].path)
+		if err != nil {
+			return nil, err
+		}
+		files[i].path = clean
+	}
+
+	// Back up current files.
+	var backups []backup
+	for _, f := range files {
+		b := backup{path: f.path}
+		if st, err := os.Stat(f.path); err == nil {
+			data, err := os.ReadFile(f.path)
+			if err != nil {
+				return nil, fmt.Errorf("backup %s: %w", f.path, err)
+			}
+			b.existed, b.data, b.mode = true, data, st.Mode().Perm()
+		}
+		backups = append(backups, b)
+	}
+	res := protocol.InstallCertResult{FingerprintSHA256: fingerprint}
+
+	rollback := func(cause error) (any, error) {
+		log("ERROR", "install failed, rolling back: "+cause.Error())
+		for _, b := range backups {
+			if b.existed {
+				_ = identity.WriteFileAtomic(b.path, b.data, b.mode)
+			} else {
+				_ = os.Remove(b.path)
+			}
+		}
+		res.RolledBack = true
+		if len(profile.Reload) > 0 {
+			if out, err := run(ctx, profile.Reload); err != nil {
+				log("ERROR", "reload after rollback failed: "+err.Error()+" "+out)
+			} else {
+				log("INFO", "previous certificate restored and service reloaded")
+			}
+		}
+		return res, cause
+	}
+
+	for _, f := range files {
+		if err := os.MkdirAll(dirOf(f.path), 0o750); err != nil {
+			return rollback(err)
+		}
+		if err := identity.WriteFileAtomic(f.path, f.data, f.mode); err != nil {
+			return rollback(fmt.Errorf("write %s: %w", f.path, err))
+		}
+		res.FilesWritten = append(res.FilesWritten, f.path)
+	}
+	log("INFO", fmt.Sprintf("wrote %d file(s) for %s (%s)", len(files), leaf.Subject.CommonName, profileName))
+
+	if len(profile.Test) > 0 {
+		if out, err := run(ctx, profile.Test); err != nil {
+			return rollback(fmt.Errorf("config test %q failed: %v %s", strings.Join(profile.Test, " "), err, out))
+		}
+		log("INFO", "config test passed: "+strings.Join(profile.Test, " "))
+	}
+	if len(profile.Reload) > 0 {
+		if out, err := run(ctx, profile.Reload); err != nil {
+			return rollback(fmt.Errorf("reload %q failed: %v %s", strings.Join(profile.Reload, " "), err, out))
+		}
+		res.Reloaded = true
+		log("INFO", "reloaded: "+strings.Join(profile.Reload, " "))
+	}
+	if p.VerifyHost != "" {
+		port := p.VerifyPort
+		if port == 0 {
+			port = 443
+		}
+		if err := verifyServed(ctx, p.VerifyHost, port, leaf.Subject.CommonName, fingerprint); err != nil {
+			return rollback(err)
+		}
+		res.Verified = true
+		log("INFO", fmt.Sprintf("verified: %s:%d serves the new certificate", p.VerifyHost, port))
+	}
+	return res, nil
+}
+
+func parseCerts(certPEM, chainPEM string) (*x509.Certificate, []*x509.Certificate, error) {
+	var all []*x509.Certificate
+	rest := []byte(certPEM + "\n" + chainPEM)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid certificate: %w", err)
+		}
+		all = append(all, c)
+	}
+	if len(all) == 0 {
+		return nil, nil, errors.New("certificatePem contains no certificate")
+	}
+	return all[0], all[1:], nil
+}
+
+func publicKeysEqual(a crypto.PublicKey, b any) bool {
+	type eq interface{ Equal(crypto.PublicKey) bool }
+	k, ok := a.(eq)
+	return ok && k.Equal(b)
+}
+
+func run(ctx context.Context, argv []string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	s := strings.TrimSpace(out.String())
+	if len(s) > 1000 {
+		s = s[:1000]
+	}
+	return s, err
+}
+
+// verifyServed checks over TLS that host:port now serves the certificate with this
+// fingerprint. Retries briefly while the service finishes reloading.
+func verifyServed(ctx context.Context, host string, port int, sni, fingerprint string) error {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	var last string
+	for i := 0; i < 10; i++ {
+		d := &tls.Dialer{Config: &tls.Config{ServerName: sni, InsecureSkipVerify: true}} // identity is checked by fingerprint below
+		dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		conn, err := d.DialContext(dctx, "tcp", addr)
+		cancel()
+		if err == nil {
+			certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
+			conn.Close()
+			if len(certs) > 0 {
+				sum := sha256.Sum256(certs[0].Raw)
+				got := hex.EncodeToString(sum[:])
+				if got == fingerprint {
+					return nil
+				}
+				last = "served fingerprint " + got[:16] + "… does not match"
+			}
+		} else {
+			last = err.Error()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("verification of %s failed: %s", addr, last)
+}
+
+func dirOf(p string) string {
+	i := strings.LastIndexAny(p, `/\`)
+	if i <= 0 {
+		return "/"
+	}
+	return p[:i]
+}

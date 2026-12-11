@@ -8,9 +8,8 @@ import {
   Lock,
   Eye,
 } from 'lucide-react';
-import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
+import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog } from '@clm/ui';
-import { GatewayDetailsModal } from './GatewayDetailsModal';
 
 interface GatewayTableProps {
   gateways: Gateway[];
@@ -19,25 +18,26 @@ interface GatewayTableProps {
   onDeleteGateway: (id: string, name: string) => Promise<void>;
   onDeleteOfflineGateways: () => Promise<void>;
   onViewCertificates: (gateway: Gateway) => void;
+  onViewDetails: (gateway: Gateway) => void;
   isDeleting: boolean;
 }
 
 export const GatewayTable: React.FC<GatewayTableProps> = ({
   gateways,
-  currentTenant,
+  currentTenant: _currentTenant,
   onOpenEnroll,
   onDeleteGateway,
   onDeleteOfflineGateways,
   onViewCertificates,
+  onViewDetails,
   isDeleting,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
-  const [selectedGatewayForDetails, setSelectedGatewayForDetails] = useState<Gateway | null>(null);
   const [showCleanOfflineConfirm, setShowCleanOfflineConfirm] = useState(false);
 
-  const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
+  const isPendingApproval = false;
 
   const offlineCount = gateways.filter((g) => g.status === GatewayStatus.OFFLINE).length;
   const onlineCount = gateways.filter((g) => g.status === GatewayStatus.ONLINE).length;
@@ -175,6 +175,12 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
               ) : (
                 filteredGateways.map((gw) => {
                   const isOnline = gw.status === GatewayStatus.ONLINE;
+                  const labels = (gw.labels as Record<string, any>) || {};
+                  const isProvisioning =
+                    !isOnline &&
+                    labels.provisionMode === 'AUTOMATED_CLOUDFORMATION' &&
+                    !gw.lastHeartbeatAt &&
+                    Date.now() - new Date(gw.createdAt).getTime() < 15 * 60 * 1000;
                   const certCount = gw.managedCertsCount ?? 0;
 
                   return (
@@ -187,15 +193,22 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                         <div className="flex items-center gap-3">
                           <div
                             className={`h-9 w-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${isOnline
-                                ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
-                                : 'bg-slate-100 text-slate-400'
+                              ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
+                              : 'bg-slate-100 text-slate-400'
                               }`}
                           >
                             <Server className="h-4.5 w-4.5" />
                           </div>
                           <div>
                             <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                              <span>{gw.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => onViewDetails(gw)}
+                                className="hover:text-blue-600 transition-colors cursor-pointer text-left"
+                                title="View Gateway Details"
+                              >
+                                {gw.name}
+                              </button>
                               {isOnline && (
                                 <span className="relative flex h-2 w-2" title="Actively Heartbeating">
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -213,8 +226,16 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         <StatusBadge
-                          variant={isOnline ? 'healthy' : 'critical'}
-                          label={gw.status}
+                          variant={isOnline ? 'healthy' : isProvisioning ? 'warning' : 'critical'}
+                          label={
+                            isOnline
+                              ? 'ONLINE'
+                              : (gw.labels as any)?.awsTerminationStatus === 'TERMINATED_IN_AWS'
+                                ? 'TERMINATED IN AWS'
+                                : isProvisioning
+                                  ? 'IN PROGRESS'
+                                  : gw.status
+                          }
                         />
                       </td>
 
@@ -278,7 +299,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedGatewayForDetails(gw)}
+                            onClick={() => onViewDetails(gw)}
                             className="p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                             title="View Gateway Details, Releases & Actions"
                           >
@@ -302,15 +323,6 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
           </table>
         </div>
       </div>
-
-      {/* Gateway Details & Release Inspector Modal */}
-      <GatewayDetailsModal
-        gateway={selectedGatewayForDetails}
-        isOpen={!!selectedGatewayForDetails}
-        onClose={() => setSelectedGatewayForDetails(null)}
-        onViewCertificates={onViewCertificates}
-        onDeleteGateway={(gw) => setGatewayToDelete(gw)}
-      />
 
       {/* Delete Single Gateway Confirmation Dialog */}
       <ConfirmDialog

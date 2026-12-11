@@ -1,6 +1,6 @@
-import { IsString, IsNotEmpty, IsArray, IsOptional, IsEnum } from 'class-validator';
+import { IsString, IsNotEmpty, IsArray, IsOptional, IsEnum, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DeployTargetType, type EnrollGatewayRequest } from '@clm/shared-types';
+import { DeployTargetType, GatewayEnvironment, GatewayLocationType, type EnrollGatewayRequest } from '@clm/shared-types';
 
 export class EnrollGatewayDto implements EnrollGatewayRequest {
   @ApiProperty({ description: 'Human-readable name for the gateway daemon', example: 'us-east-1-k8s-cluster' })
@@ -24,5 +24,26 @@ export class EnrollGatewayDto implements EnrollGatewayRequest {
   @IsEnum(DeployTargetType, { each: true })
   @IsOptional()
   targetTypesSupported?: DeployTargetType[];
-}
 
+  @ApiPropertyOptional({ enum: GatewayEnvironment, default: GatewayEnvironment.PROD })
+  @IsOptional()
+  @IsEnum(GatewayEnvironment)
+  environment?: GatewayEnvironment;
+
+  @ApiPropertyOptional({ enum: GatewayLocationType, default: GatewayLocationType.ON_PREM })
+  @IsOptional()
+  @IsEnum(GatewayLocationType)
+  locationType?: GatewayLocationType;
+
+  @ApiPropertyOptional({ example: 'ap-south-1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  region?: string;
+
+  @ApiPropertyOptional({ example: 'NTT DC1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  siteLabel?: string;
+}

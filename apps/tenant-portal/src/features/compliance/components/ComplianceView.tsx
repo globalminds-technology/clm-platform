@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, FileText, Sliders } from 'lucide-react';
 import { type Certificate } from '@clm/shared-types';
 import { CryptoPolicyList } from './CryptoPolicyList';
-import { ApprovalQueueTable } from './ApprovalQueueTable';
+import { ApprovalInbox } from '../../requests';
 import { ComplianceReportCard } from './ComplianceReportCard';
 
 interface ComplianceViewProps {
@@ -48,7 +48,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
             }`}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>4-Eyes Approvals</span>
+            <span>Approvals</span>
           </button>
 
           <button
@@ -67,7 +67,7 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({ certs }) => {
 
       {/* Sub-tab Content */}
       {subTab === 'POLICIES' && <CryptoPolicyList />}
-      {subTab === 'APPROVALS' && <ApprovalQueueTable />}
+      {subTab === 'APPROVALS' && <ApprovalInbox />}
       {subTab === 'REPORTS' && <ComplianceReportCard certs={certs} />}
     </div>
   );

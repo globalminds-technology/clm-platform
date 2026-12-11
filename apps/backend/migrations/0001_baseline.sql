@@ -1,0 +1,560 @@
+-- 0001_baseline: complete CLM schema.
+--
+-- Written to work on both a fresh database and an older database created by the
+-- previous init scripts / runtime bootstrap: tables are created if missing, then
+-- any missing columns are added. Columns added to an existing table are added
+-- without NOT NULL when they have no default (existing rows could not satisfy it).
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS citext;
+
+CREATE TABLE IF NOT EXISTS tenants (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(255) NOT NULL,
+  slug VARCHAR(100) UNIQUE NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+  tier VARCHAR(50) NOT NULL DEFAULT 'COMMUNITY',
+  max_certificates INT NOT NULL DEFAULT 50,
+  max_gateways INT NOT NULL DEFAULT 5,
+  aws_account_id VARCHAR(64),
+  aws_customer_identifier VARCHAR(255),
+  aws_product_code VARCHAR(255),
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  email CITEXT NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  first_name VARCHAR(100) NOT NULL,
+  last_name VARCHAR(100) NOT NULL,
+  role VARCHAR(50) NOT NULL DEFAULT 'DEVOPS_ENGINEER',
+  status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+  last_login_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_tenant_user_email UNIQUE (tenant_id, email)
+);
+
+CREATE TABLE IF NOT EXISTS gateways (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  name VARCHAR(255) NOT NULL,
+  hostname VARCHAR(255) NOT NULL,
+  ip_address VARCHAR(45) NOT NULL,
+  version VARCHAR(50) NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'OFFLINE',
+  target_types_supported TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  labels JSONB NOT NULL DEFAULT '{}'::jsonb,
+  credential_hash VARCHAR(128),
+  credential_issued_at TIMESTAMPTZ,
+  last_heartbeat_at TIMESTAMPTZ,
+  enrolled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS gateway_enrollment_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  gateway_id UUID REFERENCES gateways (id) ON DELETE CASCADE,
+  token_hash VARCHAR(255) NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email CITEXT NOT NULL,
+  token_hash VARCHAR(255) NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS cloud_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  provider VARCHAR(50) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  auth_type VARCHAR(50) NOT NULL DEFAULT 'ACCESS_KEY',
+  status VARCHAR(50) NOT NULL DEFAULT 'CONNECTED',
+  region VARCHAR(64),
+  aws_account_id VARCHAR(64),
+  aws_role_arn VARCHAR(255),
+  azure_tenant_id VARCHAR(255),
+  azure_client_id VARCHAR(255),
+  gcp_project_id VARCHAR(255),
+  encrypted_credentials TEXT NOT NULL,
+  encryption_iv VARCHAR(64) NOT NULL,
+  encryption_tag VARCHAR(64) NOT NULL,
+  masked_secret VARCHAR(64) NOT NULL,
+  last_sync_at TIMESTAMPTZ,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ca_integrations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  provider VARCHAR(64) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  account_email VARCHAR(255),
+  external_account_binding_id VARCHAR(255),
+  encrypted_credentials TEXT NOT NULL,
+  encryption_iv VARCHAR(64) NOT NULL,
+  encryption_tag VARCHAR(64) NOT NULL,
+  masked_secret VARCHAR(64) NOT NULL,
+  is_default BOOLEAN NOT NULL DEFAULT false,
+  status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS certificates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  domain VARCHAR(255) NOT NULL,
+  sans TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+  key_algorithm VARCHAR(50) NOT NULL DEFAULT 'RSA_2048',
+  tracking_mode VARCHAR(50) NOT NULL DEFAULT 'MANAGED_GATEWAY',
+  issuer VARCHAR(255) NOT NULL,
+  serial_number VARCHAR(128) NOT NULL,
+  fingerprint_sha256 VARCHAR(64) NOT NULL,
+  not_before TIMESTAMPTZ NOT NULL,
+  not_after TIMESTAMPTZ NOT NULL,
+  auto_renew BOOLEAN NOT NULL DEFAULT true,
+  renew_before_days INT NOT NULL DEFAULT 30,
+  gateway_id UUID REFERENCES gateways (id) ON DELETE SET NULL,
+  ca_integration_id UUID REFERENCES ca_integrations (id) ON DELETE SET NULL,
+  cloud_account_id UUID REFERENCES cloud_accounts (id) ON DELETE SET NULL,
+  deployment_target_type VARCHAR(50) DEFAULT 'GATEWAY',
+  revocation_reason VARCHAR(100),
+  revoked_at TIMESTAMPTZ,
+  last_renewed_at TIMESTAMPTZ,
+  certificate_pem TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS deploy_targets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  name VARCHAR(255) NOT NULL,
+  target_type VARCHAR(50) NOT NULL,
+  gateway_id UUID NOT NULL REFERENCES gateways (id) ON DELETE CASCADE,
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  auto_deploy BOOLEAN NOT NULL DEFAULT true,
+  last_deployed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS deployment_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  certificate_id UUID NOT NULL REFERENCES certificates (id) ON DELETE CASCADE,
+  deploy_target_id UUID NOT NULL REFERENCES deploy_targets (id) ON DELETE CASCADE,
+  action VARCHAR(50) NOT NULL,
+  status VARCHAR(50) NOT NULL,
+  error_message TEXT,
+  logs TEXT[] DEFAULT ARRAY[]::TEXT[],
+  executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS gateway_commands (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  gateway_id UUID NOT NULL REFERENCES gateways (id) ON DELETE CASCADE,
+  type VARCHAR(50) NOT NULL,
+  status VARCHAR(50) NOT NULL DEFAULT 'PENDING',
+  payload JSONB NOT NULL,
+  signature VARCHAR(512) NOT NULL,
+  error_message TEXT,
+  dispatched_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  actor_type VARCHAR(50) NOT NULL,
+  actor_id VARCHAR(255) NOT NULL,
+  actor_email VARCHAR(255),
+  action VARCHAR(100) NOT NULL,
+  resource_type VARCHAR(100) NOT NULL,
+  resource_id VARCHAR(255) NOT NULL,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ip_address VARCHAR(45),
+  user_agent TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS vendor_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vendor VARCHAR(64) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  tier VARCHAR(64) NOT NULL DEFAULT 'COMMERCIAL',
+  balance_cents BIGINT NOT NULL DEFAULT 0,
+  currency VARCHAR(16) NOT NULL DEFAULT 'USD',
+  api_endpoint TEXT NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'CONNECTED',
+  auto_refill BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ssl_vendor_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vendor_account_id UUID NOT NULL REFERENCES vendor_accounts (id) ON DELETE CASCADE,
+  tenant_id UUID REFERENCES tenants (id) ON DELETE SET NULL,
+  domain VARCHAR(255) NOT NULL,
+  order_type VARCHAR(64) NOT NULL DEFAULT 'PURCHASE',
+  amount_cents BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(32) NOT NULL DEFAULT 'COMPLETED',
+  external_order_id VARCHAR(255),
+  created_by VARCHAR(255),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS plans (
+  id VARCHAR(64) PRIMARY KEY,
+  tier VARCHAR(64) NOT NULL UNIQUE,
+  name VARCHAR(255) NOT NULL,
+  max_certificates INT NOT NULL DEFAULT 50,
+  max_gateways INT NOT NULL DEFAULT 2,
+  price_monthly INT NOT NULL DEFAULT 0,
+  features JSONB NOT NULL DEFAULT '[]'::jsonb,
+  effective_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS billing_invoices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  period_start TIMESTAMPTZ NOT NULL,
+  period_end TIMESTAMPTZ NOT NULL,
+  active_certs INT NOT NULL DEFAULT 0,
+  online_gateways INT NOT NULL DEFAULT 0,
+  paid_ca_orders INT NOT NULL DEFAULT 0,
+  amount_cents BIGINT NOT NULL DEFAULT 0,
+  status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+  aws_metering_record_id VARCHAR(255),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS gateway_releases (
+  id VARCHAR(64) PRIMARY KEY,
+  version VARCHAR(64) NOT NULL UNIQUE,
+  released_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  channel VARCHAR(64) NOT NULL DEFAULT 'STABLE_ENTERPRISE',
+  download_url TEXT NOT NULL DEFAULT '',
+  sha256 VARCHAR(128) NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  cve_patches JSONB NOT NULL DEFAULT '[]'::jsonb,
+  pqc_enabled BOOLEAN NOT NULL DEFAULT true,
+  adapters_added JSONB NOT NULL DEFAULT '[]'::jsonb,
+  adoption_rate VARCHAR(64) NOT NULL DEFAULT 'Rolling out (0%)',
+  min_supported_version VARCHAR(64) NOT NULL DEFAULT '1.0.0',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tenant_settings (
+  tenant_id UUID PRIMARY KEY REFERENCES tenants (id) ON DELETE CASCADE,
+  alert_recipient_email VARCHAR(255) NOT NULL DEFAULT '',
+  slack_webhook_url TEXT NOT NULL DEFAULT '',
+  alert_threshold_days INT NOT NULL DEFAULT 7,
+  crypto_policies JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS verified_domains (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  domain VARCHAR(255) NOT NULL,
+  verification_method VARCHAR(32) NOT NULL DEFAULT 'DNS_TXT',
+  verification_token VARCHAR(128) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+  verified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, domain)
+);
+
+CREATE TABLE IF NOT EXISTS discovery_jobs (
+  id TEXT PRIMARY KEY,
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  targets TEXT NOT NULL,
+  ports TEXT NOT NULL DEFAULT '443',
+  gateway TEXT NOT NULL DEFAULT 'INTERNET',
+  status TEXT NOT NULL DEFAULT 'IDLE',
+  last_run_at TIMESTAMPTZ,
+  installations_found INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS discovery_installations (
+  id TEXT PRIMARY KEY,
+  tenant_id UUID NOT NULL REFERENCES tenants (id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL,
+  domain TEXT NOT NULL,
+  issuer TEXT NOT NULL,
+  valid_until TIMESTAMPTZ NOT NULL,
+  days_remaining INTEGER NOT NULL DEFAULT 0,
+  gateway TEXT NOT NULL DEFAULT 'Internet Edge',
+  status TEXT NOT NULL DEFAULT 'UNMANAGED',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, endpoint)
+);
+
+-- Bring older databases up to the current column set
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS slug VARCHAR(100);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS tier VARCHAR(50) NOT NULL DEFAULT 'COMMUNITY';
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS max_certificates INT NOT NULL DEFAULT 50;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS max_gateways INT NOT NULL DEFAULT 5;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS aws_account_id VARCHAR(64);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS aws_customer_identifier VARCHAR(255);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS aws_product_code VARCHAR(255);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email CITEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) NOT NULL DEFAULT 'DEVOPS_ENGINEER';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS hostname VARCHAR(255);
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45);
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS version VARCHAR(50);
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'OFFLINE';
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS target_types_supported TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS labels JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS credential_hash VARCHAR(128);
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS credential_issued_at TIMESTAMPTZ;
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS last_heartbeat_at TIMESTAMPTZ;
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS enrolled_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS gateway_id UUID REFERENCES gateways (id) ON DELETE CASCADE;
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS token_hash VARCHAR(255);
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;
+ALTER TABLE gateway_enrollment_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS email CITEXT;
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS token_hash VARCHAR(255);
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;
+ALTER TABLE password_reset_tokens ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS provider VARCHAR(50);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS auth_type VARCHAR(50) NOT NULL DEFAULT 'ACCESS_KEY';
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'CONNECTED';
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS region VARCHAR(64);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS aws_account_id VARCHAR(64);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS aws_role_arn VARCHAR(255);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS azure_tenant_id VARCHAR(255);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS azure_client_id VARCHAR(255);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS gcp_project_id VARCHAR(255);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS encrypted_credentials TEXT;
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS encryption_iv VARCHAR(64);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS encryption_tag VARCHAR(64);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS masked_secret VARCHAR(64);
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS last_sync_at TIMESTAMPTZ;
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS error_message TEXT;
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE cloud_accounts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS provider VARCHAR(64);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS account_email VARCHAR(255);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS external_account_binding_id VARCHAR(255);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS encrypted_credentials TEXT;
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS encryption_iv VARCHAR(64);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS encryption_tag VARCHAR(64);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS masked_secret VARCHAR(64);
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS error_message TEXT;
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE ca_integrations ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS domain VARCHAR(255);
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS sans TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS key_algorithm VARCHAR(50) NOT NULL DEFAULT 'RSA_2048';
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS tracking_mode VARCHAR(50) NOT NULL DEFAULT 'MANAGED_GATEWAY';
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS issuer VARCHAR(255);
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS serial_number VARCHAR(128);
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS fingerprint_sha256 VARCHAR(64);
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS not_before TIMESTAMPTZ;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS not_after TIMESTAMPTZ;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS auto_renew BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS renew_before_days INT NOT NULL DEFAULT 30;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS gateway_id UUID REFERENCES gateways (id) ON DELETE SET NULL;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS ca_integration_id UUID REFERENCES ca_integrations (id) ON DELETE SET NULL;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS cloud_account_id UUID REFERENCES cloud_accounts (id) ON DELETE SET NULL;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS deployment_target_type VARCHAR(50) DEFAULT 'GATEWAY';
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS revocation_reason VARCHAR(100);
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS last_renewed_at TIMESTAMPTZ;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS certificate_pem TEXT;
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE certificates ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS target_type VARCHAR(50);
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS gateway_id UUID REFERENCES gateways (id) ON DELETE CASCADE;
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS auto_deploy BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS last_deployed_at TIMESTAMPTZ;
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE deploy_targets ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS certificate_id UUID REFERENCES certificates (id) ON DELETE CASCADE;
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS deploy_target_id UUID REFERENCES deploy_targets (id) ON DELETE CASCADE;
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS action VARCHAR(50);
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS status VARCHAR(50);
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS error_message TEXT;
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS logs TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE deployment_records ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS gateway_id UUID REFERENCES gateways (id) ON DELETE CASCADE;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS type VARCHAR(50);
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS status VARCHAR(50) NOT NULL DEFAULT 'PENDING';
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS payload JSONB;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS signature VARCHAR(512);
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS error_message TEXT;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+ALTER TABLE gateway_commands ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS actor_type VARCHAR(50);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS actor_id VARCHAR(255);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS actor_email VARCHAR(255);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS action VARCHAR(100);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS resource_type VARCHAR(100);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS resource_id VARCHAR(255);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS user_agent TEXT;
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS vendor VARCHAR(64);
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS tier VARCHAR(64) NOT NULL DEFAULT 'COMMERCIAL';
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS balance_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS currency VARCHAR(16) NOT NULL DEFAULT 'USD';
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS api_endpoint TEXT;
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'CONNECTED';
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS auto_refill BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE vendor_accounts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS vendor_account_id UUID REFERENCES vendor_accounts (id) ON DELETE CASCADE;
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE SET NULL;
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS domain VARCHAR(255);
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(64) NOT NULL DEFAULT 'PURCHASE';
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS amount_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'COMPLETED';
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS external_order_id VARCHAR(255);
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS created_by VARCHAR(255);
+ALTER TABLE ssl_vendor_orders ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS tier VARCHAR(64);
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS name VARCHAR(255);
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_certificates INT NOT NULL DEFAULT 50;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_gateways INT NOT NULL DEFAULT 2;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS price_monthly INT NOT NULL DEFAULT 0;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS features JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS effective_date TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS period_start TIMESTAMPTZ;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS period_end TIMESTAMPTZ;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS active_certs INT NOT NULL DEFAULT 0;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS online_gateways INT NOT NULL DEFAULT 0;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS paid_ca_orders INT NOT NULL DEFAULT 0;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS amount_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'PENDING';
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS aws_metering_record_id VARCHAR(255);
+ALTER TABLE billing_invoices ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS version VARCHAR(64);
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS released_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS channel VARCHAR(64) NOT NULL DEFAULT 'STABLE_ENTERPRISE';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS download_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS sha256 VARCHAR(128) NOT NULL DEFAULT '';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS summary TEXT NOT NULL DEFAULT '';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS cve_patches JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS pqc_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS adapters_added JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS adoption_rate VARCHAR(64) NOT NULL DEFAULT 'Rolling out (0%)';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS min_supported_version VARCHAR(64) NOT NULL DEFAULT '1.0.0';
+ALTER TABLE gateway_releases ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS alert_recipient_email VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS slack_webhook_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS alert_threshold_days INT NOT NULL DEFAULT 7;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS crypto_policies JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS domain VARCHAR(255);
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS verification_method VARCHAR(32) NOT NULL DEFAULT 'DNS_TXT';
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS verification_token VARCHAR(128);
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'PENDING';
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+ALTER TABLE verified_domains ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS targets TEXT;
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS ports TEXT NOT NULL DEFAULT '443';
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'INTERNET';
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'IDLE';
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS last_run_at TIMESTAMPTZ;
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS installations_found INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE discovery_jobs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS endpoint TEXT;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS domain TEXT;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS issuer TEXT;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS valid_until TIMESTAMPTZ;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS days_remaining INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'Internet Edge';
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'UNMANAGED';
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE discovery_installations ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_email ON password_reset_tokens (email);
+CREATE INDEX IF NOT EXISTS idx_ssl_vendor_orders_vendor ON ssl_vendor_orders (vendor_account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_billing_invoices_tenant ON billing_invoices (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_verified_domains_tenant ON verified_domains (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_discovery_jobs_tenant ON discovery_jobs (tenant_id);
+CREATE INDEX IF NOT EXISTS idx_discovery_installations_tenant ON discovery_installations (tenant_id);
+CREATE INDEX IF NOT EXISTS idx_certificates_tenant_not_after ON certificates (tenant_id, not_after);
+CREATE INDEX IF NOT EXISTS idx_gateway_commands_gateway_status ON gateway_commands (gateway_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_created ON audit_logs (tenant_id, created_at DESC);
+
+-- Audit logs are append-only
+CREATE OR REPLACE RULE no_update_audit_logs AS ON UPDATE TO audit_logs DO INSTEAD NOTHING;
+CREATE OR REPLACE RULE no_delete_audit_logs AS ON DELETE TO audit_logs DO INSTEAD NOTHING;

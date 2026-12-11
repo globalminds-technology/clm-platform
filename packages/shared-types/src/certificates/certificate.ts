@@ -10,11 +10,12 @@ export interface Certificate {
   keyAlgorithm: KeyAlgorithm;
   trackingMode?: CertificateTrackingMode;
   issuer: string;
-  serialNumber: string;
-  fingerprintSha256: string;
-  notBefore: string;
-  notAfter: string;
-  daysRemaining: number;
+  /** Null until the certificate has been issued or imported. */
+  serialNumber: string | null;
+  fingerprintSha256: string | null;
+  notBefore: string | null;
+  notAfter: string | null;
+  daysRemaining: number | null;
   autoRenew: boolean;
   renewBeforeDays: number;
   gatewayId?: string | null;
@@ -82,8 +83,8 @@ export interface ReprobeCertificateResponse {
   message: string;
   isUpdated: boolean;
   probedDomain: string;
-  previousDaysRemaining: number;
-  currentDaysRemaining: number;
+  previousDaysRemaining: number | null;
+  currentDaysRemaining: number | null;
   certificate: Certificate;
 }
 
@@ -94,7 +95,7 @@ export interface RenewalContextResponse {
   sans: string[];
   currentKeyAlgorithm: KeyAlgorithm;
   currentIssuer: string;
-  daysRemaining: number;
+  daysRemaining: number | null;
   organizationMetadata: {
     organizationName: string;
     department?: string;

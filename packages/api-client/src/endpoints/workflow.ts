@@ -1,0 +1,69 @@
+import { type HttpClient } from '../http';
+import type {
+  CertificateRequestDetail,
+  CertificateRequestSummary,
+  DomainEntry,
+  ImportCertificateRequest,
+  Product,
+  SubmitCertificateRequest,
+  UpsertProductRequest,
+} from '@clm/shared-types';
+
+/** Products, domain entries, certificate requests, approvals and placements (Phase 3). */
+export class WorkflowEndpoint {
+  constructor(private http: HttpClient) {}
+
+  listProducts(): Promise<Product[]> {
+    return this.http.get<Product[]>('products');
+  }
+  createProduct(data: UpsertProductRequest): Promise<Product> {
+    return this.http.post<Product>('products', data);
+  }
+  updateProduct(id: string, data: Partial<UpsertProductRequest>): Promise<Product> {
+    return this.http.patch<Product>(`products/${id}`, data);
+  }
+  deleteProduct(id: string): Promise<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`products/${id}`);
+  }
+
+  listDomainEntries(status?: 'ASSIGNED' | 'UNASSIGNED'): Promise<DomainEntry[]> {
+    return this.http.get<DomainEntry[]>('domain-entries', status ? { status } : undefined);
+  }
+  assignDomainEntry(id: string, productId: string): Promise<{ success: boolean }> {
+    return this.http.post(`domain-entries/${id}/assign`, { productId });
+  }
+
+  listRequests(params: { status?: string; inbox?: boolean } = {}): Promise<CertificateRequestSummary[]> {
+    const q: Record<string, string> = {};
+    if (params.status) q.status = params.status;
+    if (params.inbox) q.inbox = 'true';
+    return this.http.get<CertificateRequestSummary[]>('certificate-requests', q);
+  }
+  getRequest(id: string): Promise<CertificateRequestDetail> {
+    return this.http.get<CertificateRequestDetail>(`certificate-requests/${id}`);
+  }
+  submitRequest(data: SubmitCertificateRequest): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>('certificate-requests', data);
+  }
+  importCertificate(data: ImportCertificateRequest): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>('certificate-requests/import', data);
+  }
+  approve(id: string, comment?: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/approve`, { comment });
+  }
+  reject(id: string, comment: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/reject`, { comment });
+  }
+  cancel(id: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/cancel`, {});
+  }
+  assignProduct(id: string, productId: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/assign-product`, { productId });
+  }
+  applyPlacement(requestId: string, placementId: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/${requestId}/placements/${placementId}/apply`, {});
+  }
+  renewNow(certificateId: string): Promise<CertificateRequestDetail> {
+    return this.http.post<CertificateRequestDetail>(`certificate-requests/renewals/${certificateId}`, {});
+  }
+}

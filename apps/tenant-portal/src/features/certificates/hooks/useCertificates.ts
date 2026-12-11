@@ -52,6 +52,7 @@ export function useCertificates() {
 
       certs.forEach((cert) => {
         const days = cert.daysRemaining;
+        if (days === null) return; // not issued yet: no expiry to track
         if (cert.status === CertStatus.EXPIRED || days <= 7) {
           critical++;
         } else if (days <= 30) {
@@ -103,31 +104,16 @@ export function useCertificates() {
     };
 
     const handleDownloadPem = (cert: Certificate) => {
-      const pemContent = cert.certificatePem || `----- BEGIN CERTIFICATE-----
-      MIIEkjCCA3qgAwIBAgIU${cert.serialNumber?.replace(/[^a-zA-Z0-9]/g, '') || '3a9f1b2ce45d7089'} MA0GCSqGSIb3DQEBCwUA
-    MDgxCzAJBgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtS
-b290IENBIDEwHhcN${new Date(cert.notBefore).toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z${new Date(cert.notAfter).toISOString().replace(/[-:T]/g, '').slice(2, 14)} Z
-    MGgxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRQwEgYDVQQKEwtF
-eGFtcGxlIEluYzEXMBUGA1UEAxMO${btoa(cert.domain).slice(0, 16)}...
-    ----- END CERTIFICATE-----
-      ----- BEGIN CERTIFICATE-----
-        MIIB / jCCAYWgAwIBAgIUF1234567890abcdefMA0GCSqGSIb3DQEBCwUAMDgxCzAJ
-    BgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtJbnRlcm1l
-    ZGlhdGUgQ0EwHhcNMjIwMTAxMDAwMDAwWhcNMzIwMTAxMDAwMDAwWjA4MQswCQYD
-    ----- END CERTIFICATE-----
-# CLM X.509 Certificate Chain Bundle
-# Domain: ${cert.domain}
-# SANs: ${cert.sans?.join(', ') || cert.domain}
-# Issuer: ${cert.issuer}
-# Serial: ${cert.serialNumber}
-# SHA - 256 Fingerprint: ${cert.fingerprintSha256}
-# Valid: ${cert.notBefore} to ${cert.notAfter}
-    `;
+      if (!cert.certificatePem) {
+        toast.error('No Certificate Yet', `${cert.domain} has no issued certificate to download (status ${cert.status}).`);
+        return;
+      }
+      const pemContent = cert.certificatePem;
       const blob = new Blob([pemContent], { type: 'application/x-pem-file' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${cert.domain.replace(/[^a-zA-Z0-9.-]/g, '_')} -bundle.pem`;
+      a.download = `${cert.domain.replace(/[^a-zA-Z0-9.-]/g, '_')}-bundle.pem`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

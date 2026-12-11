@@ -1,3 +1,6 @@
+import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { PRODUCT_SCOPED_ROLES } from '@clm/shared-types';
+import { RequireProduct } from '../../shared/auth/product.decorator';
 import {
   Controller,
   Get,
@@ -11,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { NotFoundException as CertNotFound } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Role, type Certificate, type CertificateFilterParams, type LiveTlsProbeResult, type ZeroTrustAuditResponse } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
@@ -24,9 +28,22 @@ import { CreateCertificateDto } from './dto/create-certificate.dto';
 @ApiTags('Certificates')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@RequireProduct('CLM')
 @Controller('certificates')
 export class CertificatesController {
-  constructor(private readonly certificatesService: CertificatesService) { }
+  constructor(
+    private readonly certificatesService: CertificatesService,
+    private readonly tenantContext: TenantContextService,
+  ) { }
+
+  /** Cert Creators / Approvers see only certificates of products they belong to; null = no restriction. */
+  private async visibleIds(tenantId: string, user: any): Promise<Set<string> | null> {
+    if (!(PRODUCT_SCOPED_ROLES as string[]).includes(String(user?.role))) return null;
+    const rows = await this.tenantContext.withTenantContext(tenantId, async c =>
+      (await c.query(`SELECT c.id FROM certificates c JOIN product_members pm ON pm.product_id = c.product_id WHERE pm.user_id = $1`, [user.id])).rows,
+    );
+    return new Set(rows.map(r => r.id as string));
+  }
 
   @Post('probe')
   @HttpCode(HttpStatus.OK)
@@ -54,8 +71,11 @@ export class CertificatesController {
   async findAll(
     @CurrentTenant() tenantId: string,
     @Query() filters?: CertificateFilterParams,
+    @CurrentUser() user?: any,
   ): Promise<Certificate[]> {
-    return this.certificatesService.findAll(tenantId, filters);
+    const all = await this.certificatesService.findAll(tenantId, filters);
+    const visible = await this.visibleIds(tenantId, user);
+    return visible ? all.filter(c => visible.has(c.id)) : all;
   }
 
   @Get(':id')
@@ -66,7 +86,10 @@ export class CertificatesController {
   async findOne(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
+    @CurrentUser() user?: any,
   ): Promise<Certificate> {
+    const visible = await this.visibleIds(tenantId, user);
+    if (visible && !visible.has(id)) throw new CertNotFound('Certificate not found');
     return this.certificatesService.findById(tenantId, id);
   }
 
@@ -163,8 +186,12 @@ export class CertificatesController {
     @Body('gatewayId') gatewayId?: string,
     @Body('targetType') targetType?: string,
     @CurrentUser() user?: any,
+    @Body('installPaths') installPaths?: Record<string, string>,
+    @Body('notBefore') notBefore?: string,
+    @Body('verifyHost') verifyHost?: string,
+    @Body('verifyPort') verifyPort?: number,
   ) {
-    return this.certificatesService.deploy(tenantId, id, gatewayId, targetType, user);
+    return this.certificatesService.deploy(tenantId, id, gatewayId, targetType, user, { installPaths, notBefore, verifyHost, verifyPort });
   }
 
   @Patch(':id/binding')
@@ -179,6 +206,28 @@ export class CertificatesController {
     @CurrentUser() user?: any,
   ): Promise<Certificate> {
     return this.certificatesService.updateBinding(tenantId, id, body, user);
+  }
+
+  @Get(':id/manual-dns-challenge')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Get the DNS TXT challenge record required for manual domain validation' })
+  async getManualDnsChallenge(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.certificatesService.getManualDnsChallenge(tenantId, id);
+  }
+
+  @Post(':id/verify-manual-dns')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER)
+  @ApiOperation({ summary: 'Verify live DNS TXT record for a pending manual validation certificate' })
+  async verifyManualDns(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @CurrentUser() user?: any,
+  ) {
+    return this.certificatesService.verifyManualDns(tenantId, id, user);
   }
 
   @Get('zero-trust-audit')

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react';
-import { Modal, InfoBubble } from '@clm/ui';
+import { Modal, InfoBubble, toast } from '@clm/ui';
 import { type Certificate, type CaIntegration } from '@clm/shared-types';
 import { api } from '../../../config/api';
 
@@ -43,12 +43,27 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
     }
   };
 
+  const isInternalDomain = (domain: string) => {
+    const d = domain.toLowerCase();
+    return d.endsWith('.internal') || d.endsWith('.local') || d === 'localhost';
+  };
+  const isInternal = cert ? isInternalDomain(cert.domain) : false;
+
   useEffect(() => {
     if (isOpen && cert) {
       loadRenewalContext(cert);
-      setSelectedCaIntegrationId(cert.caIntegrationId || '');
+      const internal = isInternalDomain(cert.domain);
+      if (internal) {
+        const boundPrivateCa = caIntegrations.find(
+          (ca) => ca.id === cert.caIntegrationId && (ca.provider === 'VAULT' || ca.provider === 'AWS_PCA'),
+        );
+        setSelectedCaIntegrationId(boundPrivateCa?.id || '');
+      } else {
+        const defaultCa = caIntegrations.find((ca) => ca.isDefault);
+        setSelectedCaIntegrationId(cert.caIntegrationId || defaultCa?.id || '');
+      }
     }
-  }, [isOpen, cert]);
+  }, [isOpen, cert, caIntegrations]);
 
   if (!cert) return null;
 
@@ -57,11 +72,13 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
     try {
       const updated = await api.certificates.renew(cert.id, {
         keyAlgorithm: customKeyAlgorithm as any,
-        cloudAccountId: selectedCloudAccountId || undefined,
+        cloudAccountId: isInternal ? undefined : (selectedCloudAccountId || undefined),
         caIntegrationId: selectedCaIntegrationId || undefined,
       });
       onSuccess(updated);
       onClose();
+    } catch (err: any) {
+      toast.error('Renewal Failed', err?.message || 'Could not renew certificate.');
     } finally {
       setIsSubmitting(false);
     }
@@ -74,8 +91,10 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
         if (!isSubmitting) onClose();
       }}
       title={`Renew Certificate: ${cert.domain}`}
+      maxWidth="xl"
+      className="max-w-2xl"
     >
-      <div className="p-6 space-y-5">
+      <div className="pt-1 space-y-4">
         {isLoadingContext ? (
           <div className="py-12 flex flex-col items-center justify-center gap-3">
             <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
@@ -147,85 +166,104 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
               </div>
             </div>
 
-            {/* Connected Cloud Provider & DNS Validation */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center">
-                <span>Select Automated Cloud DNS Provider for Challenge</span>
-                <InfoBubble content="The DNS provider hosting this domain where the DNS-01 TXT record will be automatically published." />
-              </label>
-              {renewalContext.connectedCloudAccounts && renewalContext.connectedCloudAccounts.length > 0 ? (
-                <div className="space-y-2">
-                  {renewalContext.connectedCloudAccounts.map((acc: any) => (
-                    <label
-                      key={acc.id}
-                      className={`flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer transition-all ${
-                        selectedCloudAccountId === acc.id
-                          ? 'border-blue-600 bg-blue-50/50 text-blue-900 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <input
-                          type="radio"
-                          name="cloud_account_select"
-                          checked={selectedCloudAccountId === acc.id}
-                          onChange={() => setSelectedCloudAccountId(acc.id)}
-                          className="text-blue-600 focus:ring-blue-500"
-                        />
-                        <div>
-                          <span className="font-bold">{acc.name}</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">
-                            Provider: {acc.provider} &bull; Region: {acc.region || 'global'} &bull; Key: {acc.maskedSecret}
-                          </span>
+            {/* Connected Cloud Provider & DNS Validation (Public domains only) */}
+            {isInternal ? (
+              <div className="p-3.5 bg-indigo-50/70 border border-indigo-200/80 rounded-2xl text-xs text-indigo-950 space-y-1">
+                <div className="font-bold">Private VPC Domain Detected ({cert.domain})</div>
+                <p className="text-[11px] text-indigo-800/90 leading-relaxed">
+                  Public CAs like Let&apos;s Encrypt cannot issue <code className="bg-indigo-100 px-1 rounded">.internal</code> certificates. This renewal will be signed by <strong>CLM Internal Private CA</strong> (or your connected Vault / AWS Private CA) with no public DNS challenge needed.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center">
+                  <span>Select Automated Cloud DNS Provider for Challenge</span>
+                  <InfoBubble content="The DNS provider hosting this domain where the DNS-01 TXT record will be automatically published." />
+                </label>
+                {renewalContext.connectedCloudAccounts && renewalContext.connectedCloudAccounts.length > 0 ? (
+                  <div className="space-y-2">
+                    {renewalContext.connectedCloudAccounts.map((acc: any) => (
+                      <label
+                        key={acc.id}
+                        className={`flex items-center justify-between p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+                          selectedCloudAccountId === acc.id
+                            ? 'border-blue-600 bg-blue-50/50 text-blue-900 shadow-xs'
+                            : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="radio"
+                            name="cloud_account_select"
+                            checked={selectedCloudAccountId === acc.id}
+                            onChange={() => setSelectedCloudAccountId(acc.id)}
+                            className="text-blue-600 focus:ring-blue-500"
+                          />
+                          <div>
+                            <span className="font-bold">{acc.name}</span>
+                            <span className="text-[10px] text-slate-500 block font-mono">
+                              Provider: {acc.provider} &bull; Region: {acc.region || 'global'} &bull; Key: {acc.maskedSecret}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                        Auto DNS-01 Ready
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                  No cloud accounts connected yet. The renewal will proceed via HTTP-01 challenge fallback.
-                </div>
-              )}
-            </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 whitespace-nowrap shrink-0">
+                          Auto DNS-01 Ready
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+                    No cloud accounts connected yet. The renewal will proceed via HTTP-01 challenge fallback.
+                  </div>
+                )}
+              </div>
+            )}
 
-            {/* Certificate Authority Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
-                <span>Target Certificate Authority</span>
-                <InfoBubble content="Select which configured CA will issue this renewal. Free Community tier defaults to Let's Encrypt / ACME." />
-              </label>
-              <select
-                value={selectedCaIntegrationId}
-                onChange={e => setSelectedCaIntegrationId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-              >
-                <option value="">Let&apos;s Encrypt / ACME (Default Automated Issuance)</option>
-                {caIntegrations.map(ca => (
-                  <option key={ca.id} value={ca.id}>
-                    {ca.name} ({ca.provider}) {ca.isDefault ? '— Default Issuer' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Certificate Authority & Key Algorithm Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
+                  <span>Target Certificate Authority</span>
+                  <InfoBubble content="Select which CA will issue this renewal. Private .internal domains use CLM Internal Private CA or Vault/AWS PCA." />
+                </label>
+                <select
+                  value={selectedCaIntegrationId}
+                  onChange={e => setSelectedCaIntegrationId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
+                >
+                  {isInternal ? (
+                    <option value="">CLM Internal Private CA (Built-in for .internal / VPC)</option>
+                  ) : (
+                    <option value="">Let&apos;s Encrypt / ACME (Default Automated Issuance)</option>
+                  )}
+                  {caIntegrations.map(ca => {
+                    const isPublicCa = ca.provider !== 'VAULT' && ca.provider !== 'AWS_PCA';
+                    const disabledForInternal = isInternal && isPublicCa;
+                    return (
+                      <option key={ca.id} value={ca.id} disabled={disabledForInternal}>
+                        {ca.name} ({ca.provider})
+                        {disabledForInternal ? ' — Public domains only' : ca.isDefault ? ' — Default' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
 
-            {/* Key Algorithm Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
-                <span>Key Algorithm for New Key Pair</span>
-                <InfoBubble content="Cryptographic standard for the generated private key. RSA 2048 is recommended for broad web compatibility." />
-              </label>
-              <select
-                value={customKeyAlgorithm}
-                onChange={e => setCustomKeyAlgorithm(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-              >
-                <option value="RSA_2048">RSA 2048-bit (Standard High-Compatibility)</option>
-                <option value="RSA_4096">RSA 4096-bit (Military Grade / Financial)</option>
-              </select>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
+                  <span>Key Algorithm</span>
+                  <InfoBubble content="Cryptographic key size for the new private key. RSA 2048 is standard; RSA 4096 is for high-security compliance (both are free)." />
+                </label>
+                <select
+                  value={customKeyAlgorithm}
+                  onChange={e => setCustomKeyAlgorithm(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
+                >
+                  <option value="RSA_2048">RSA 2048-bit (Standard &amp; Fast)</option>
+                  <option value="RSA_4096">RSA 4096-bit (High-Security / Compliance)</option>
+                </select>
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">

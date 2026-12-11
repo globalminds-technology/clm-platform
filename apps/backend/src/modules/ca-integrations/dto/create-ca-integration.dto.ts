@@ -1,4 +1,4 @@
-import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CaProvider, type CreateCaIntegrationRequest } from '@clm/shared-types';
 
@@ -127,6 +127,11 @@ export class CreateCaIntegrationDto implements CreateCaIntegrationRequest {
   @IsString()
   @IsOptional()
   k8sNamespace?: string;
+
+  @ApiPropertyOptional({ description: 'Provider-specific settings for resellers / cloud issuers' })
+  @IsObject()
+  @IsOptional()
+  credentials?: Record<string, unknown>;
 
   @ApiPropertyOptional({ example: true, default: false })
   @IsBoolean()

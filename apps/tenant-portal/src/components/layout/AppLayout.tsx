@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ShieldCheck,
   FileText,
-  Radio,
   Server,
   Zap,
   Bell,
@@ -12,23 +11,25 @@ import {
   ShieldAlert,
   AlertCircle,
   LayoutDashboard,
+  Building2,
   Boxes,
-  ArrowLeft,
-} from 'lucide-react';
+  ArrowLeft, ClipboardCheck, Globe2 } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
-import { Sidebar, TopHeader } from '@clm/ui';
+import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 
 export type AppTab =
   | 'dashboard'
   | 'certificates'
   | 'add-certificate'
-  | 'discovery'
   | 'gateways'
+  | 'requests'
+  | 'issuance'
   | 'compliance'
   | 'integrations'
   | 'audit'
   | 'alerts'
+  | 'account'
   | 'settings';
 
 interface AppLayoutProps {
@@ -59,8 +60,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenAddCert,
   children,
 }) => {
-  const { currentUser, currentTenant, logout, can } =
+  const { currentUser, currentTenant, logout, can, hasProduct } =
     useAuth();
+  const clm = hasProduct('CLM');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const allNavItems = [
@@ -72,21 +74,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('dashboard'),
     },
     {
-      id: 'certificates',
-      label: 'Certificates',
-      icon: <FileText className="h-5 w-5" />,
-      active: activeTab === 'certificates',
-      onClick: () => setActiveTab('certificates'),
-    },
-    {
-      id: 'discovery',
-      label: 'Discovery & CT',
-      icon: <Radio className="h-5 w-5" />,
-      active: activeTab === 'discovery',
-      onClick: () => setActiveTab('discovery'),
-      hidden: !can('viewDiscovery'),
-    },
-    {
       id: 'gateways',
       label: 'Gateways',
       icon: <Server className="h-5 w-5" />,
@@ -95,12 +82,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('viewGateways'),
     },
     {
-      id: 'compliance',
-      label: 'Compliance & Policy',
-      icon: <ShieldCheck className="h-5 w-5" />,
-      active: activeTab === 'compliance',
-      onClick: () => setActiveTab('compliance'),
-      hidden: !can('viewCompliance'),
+      id: 'requests',
+      label: 'Requests & Approvals',
+      icon: <ClipboardCheck className="h-5 w-5" />,
+      active: activeTab === 'requests',
+      onClick: () => setActiveTab('requests'),
+      hidden: !clm,
+    },
+    {
+      id: 'issuance',
+      label: 'Issuance & ACME',
+      icon: <Globe2 className="h-5 w-5" />,
+      active: activeTab === 'issuance',
+      onClick: () => setActiveTab('issuance'),
+      hidden: !clm,
     },
     {
       id: 'integrations',
@@ -108,7 +103,32 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <Boxes className="h-5 w-5" />,
       active: activeTab === 'integrations',
       onClick: () => setActiveTab('integrations'),
-      hidden: !can('manageSettings'),
+      hidden: !clm || !can('manageSettings'),
+    },
+    {
+      id: 'compliance',
+      label: 'Compliance & Policy',
+      icon: <ShieldCheck className="h-5 w-5" />,
+      active: activeTab === 'compliance',
+      onClick: () => setActiveTab('compliance'),
+      hidden: !clm || !can('viewCompliance'),
+    },
+    {
+      id: 'certificates',
+      label: 'Certificates',
+      icon: <FileText className="h-5 w-5" />,
+      active: activeTab === 'certificates',
+      onClick: () => setActiveTab('certificates'),
+      hidden: !clm,
+    },
+    {
+      id: 'alerts',
+      label: 'Alerts',
+      icon: <Bell className="h-5 w-5" />,
+      active: activeTab === 'alerts',
+      badge: criticalCount > 0 ? `${criticalCount}` : undefined,
+      onClick: () => setActiveTab('alerts'),
+      hidden: !clm,
     },
     {
       id: 'audit',
@@ -119,12 +139,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('viewAudit'),
     },
     {
-      id: 'alerts',
-      label: 'Alerts',
-      icon: <Bell className="h-5 w-5" />,
-      active: activeTab === 'alerts',
-      badge: criticalCount > 0 ? `${criticalCount}` : undefined,
-      onClick: () => setActiveTab('alerts'),
+      id: 'account',
+      label: 'Account',
+      icon: <Building2 className="h-5 w-5" />,
+      active: activeTab === 'account',
+      onClick: () => setActiveTab('account'),
+      hidden: !can('manageSettings'),
     },
     {
       id: 'settings',
@@ -137,6 +157,72 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   ];
 
   const navItems = allNavItems.filter((item) => !item.hidden);
+
+  const getInfoIcon = (tab: AppTab) => {
+    const infoMap: Record<AppTab, { title: string; content: string }> = {
+      dashboard: {
+        title: 'Cryptographic Posture & Security',
+        content: 'Executive overview of cryptographic health, PQC readiness, and automated zero-outage SLA. All metrics are computed in real-time from the tenant PostgreSQL database.',
+      },
+      certificates: {
+        title: 'Certificates',
+        content: 'Manage, renew and monitor SSL certificates across your infrastructure. View expiry timelines, issuer details, and deployment status.',
+      },
+      'add-certificate': {
+        title: 'Issue Certificate',
+        content: 'Issue fresh production certificates with automated DCV, or via CLM Internal Private CA.',
+      },
+      gateways: {
+        title: 'Local Gateways',
+        content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+      },
+      issuance: {
+        title: 'Issuance & ACME',
+        content: 'DNS validation automation, orders with public CAs and clouds (cost, purchased from / issued by), cloud locations, and ACME keys for cert-manager and certbot.',
+      },
+      requests: {
+        title: 'Certificate Requests',
+        content: 'Request certificates, approve requests for your products, and place certificates on your substations (DC, DR, ...) now, on a schedule, or with the Apply button.',
+      },
+      compliance: {
+        title: 'Policy Governance & Compliance Audits',
+        content: 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.',
+      },
+      integrations: {
+        title: 'Integrations & Certificate Authorities',
+        content: 'Configure CA integrations, cloud accounts, and certificate automation workflows.',
+      },
+      audit: {
+        title: 'Activity Logs',
+        content: 'Immutable audit trail of certificate lifecycle events and gateway operations.',
+      },
+      alerts: {
+        title: 'Security Alerts',
+        content: 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.',
+      },
+      account: {
+        title: 'Account',
+        content: 'Organization, products per substation, company SSO, users & roles, plan & billing and security.',
+      },
+      settings: {
+        title: 'Tenant Settings',
+        content: 'Configure team access, RBAC permissions, and organization security.',
+      },
+    };
+
+    const info = infoMap[tab];
+    if (!info) return null;
+
+    return (
+      <InfoBubble
+        variant="info"
+        title={info.title}
+        content={info.content}
+        iconClassName="h-3.5 w-3.5 text-slate-400"
+        className="ml-1 shrink-0"
+      />
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F6FB] text-[#0F172A] flex p-3 font-sans selection:bg-blue-500/20 selection:text-blue-600">
@@ -172,7 +258,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       />
 
       {/* 2. Main Workspace */}
-      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto">
+      <main className="flex-1 flex flex-col min-w-0 pl-5 overflow-y-auto transition-all duration-300 ease-in-out">
         <TopHeader
           icon={
             activeTab === 'dashboard' ? (
@@ -183,12 +269,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Boxes className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'gateways' ? (
               <Server className="h-5 w-5 text-blue-600" />
-            ) : activeTab === 'discovery' ? (
-              <Radio className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'audit' ? (
               <Zap className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'alerts' ? (
               <Bell className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'account' ? (
+              <Building2 className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'settings' ? (
               <Settings className="h-5 w-5 text-blue-600" />
             ) : (
@@ -204,37 +290,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'
                     ? 'Local Gateways'
-                    : activeTab === 'discovery'
-                      ? 'Certificate Discovery & CT Surveillance'
-                      : activeTab === 'audit'
-                        ? 'Activity Logs'
-                        : activeTab === 'alerts'
-                          ? 'Security Alerts'
-                          : activeTab === 'settings'
-                            ? 'Tenant Settings'
-                            : activeTab === 'add-certificate'
-                              ? 'Add & Issue Certificate'
-                              : 'Certificates'
+                        : activeTab === 'audit'
+                          ? 'Activity Logs'
+                          : activeTab === 'alerts'
+                            ? 'Security Alerts'
+                            : activeTab === 'account'
+                              ? 'Account'
+                            : activeTab === 'settings'
+                              ? 'Tenant Settings'
+                              : activeTab === 'add-certificate'
+                                ? 'Issue Certificate'
+                                : 'Certificates'
           }
-          subtitle={
-            activeTab === 'dashboard'
-              ? 'Executive overview of cryptographic health, PQC readiness, and automated zero-outage SLA.'
-              : activeTab === 'compliance'
-                ? 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.'
-                : activeTab === 'gateways'
-                  ? 'Zero-trust agent daemons installed inside your VPC or on-prem networks.'
-                  : activeTab === 'discovery'
-                    ? 'Actively scan subnets, domains, and TLS endpoints to discover unmanaged certificates.'
-                    : activeTab === 'audit'
-                      ? 'Immutable audit trail of certificate lifecycle events and gateway operations.'
-                      : activeTab === 'alerts'
-                        ? 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.'
-                        : activeTab === 'settings'
-                          ? 'Configure team access, RBAC permissions, and organization security.'
-                          : activeTab === 'add-certificate'
-                            ? 'Issue fresh production certificates with automated DCV, or monitor live web host endpoints.'
-                            : 'Manage, renew and monitor SSL certificates across your infrastructure.'
-          }
+          infoIcon={getInfoIcon(activeTab)}
           searchValue={searchTerm}
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search certificates, domains, issuers..."
@@ -268,7 +336,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <ArrowLeft className="h-4 w-4 text-slate-500" />
                   <span>Back to Certificates</span>
                 </button>
-              ) : activeTab === 'dashboard' || activeTab === 'gateways' ? null : (
+              ) : activeTab !== 'certificates' ? null : (
                 can('addCert') ? (
                   <button
                     type="button"
@@ -276,7 +344,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                     className="primary-gradient-btn px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>Add Certificate</span>
+                    <span>Issue Certificate</span>
                   </button>
                 ) : null
               )}
