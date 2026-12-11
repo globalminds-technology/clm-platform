@@ -13,7 +13,7 @@ import {
   LayoutDashboard,
   Building2,
   Boxes,
-  ArrowLeft, ClipboardCheck, Globe2 } from 'lucide-react';
+  ArrowLeft, ClipboardCheck, Globe2, Network } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -22,6 +22,7 @@ export type AppTab =
   | 'dashboard'
   | 'certificates'
   | 'add-certificate'
+  | 'main-gateway'
   | 'gateways'
   | 'requests'
   | 'issuance'
@@ -74,8 +75,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('dashboard'),
     },
     {
+      id: 'main-gateway',
+      label: 'Main Gateway',
+      icon: <Network className="h-5 w-5" />,
+      active: activeTab === 'main-gateway',
+      onClick: () => setActiveTab('main-gateway'),
+      hidden: !can('viewGateways'),
+    },
+    {
       id: 'gateways',
-      label: 'Gateways',
+      label: 'Substations',
       icon: <Server className="h-5 w-5" />,
       active: activeTab === 'gateways',
       onClick: () => setActiveTab('gateways'),
@@ -173,8 +182,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         content: 'Issue fresh production certificates with automated DCV, or via CLM Internal Private CA.',
       },
       gateways: {
-        title: 'Local Gateways',
-        content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+        title: 'Substations',
+        content: 'Agents installed inside your data centres and clouds. They check the main gateway for jobs and run them locally.',
+      },
+      'main-gateway': {
+        title: 'Main Gateway',
+        content: 'One view of your certificates by location, expiries, where they were purchased, your plan, your substations and their heartbeat, and every scheduled job.',
       },
       issuance: {
         title: 'Issuance & ACME',
@@ -269,6 +282,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Boxes className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'gateways' ? (
               <Server className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'main-gateway' ? (
+              <Network className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'audit' ? (
               <Zap className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'alerts' ? (
@@ -289,7 +304,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 : activeTab === 'integrations'
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'
-                    ? 'Local Gateways'
+                    ? 'Substations'
+                  : activeTab === 'main-gateway'
+                    ? 'Main Gateway'
                         : activeTab === 'audit'
                           ? 'Activity Logs'
                           : activeTab === 'alerts'

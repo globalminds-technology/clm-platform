@@ -3,6 +3,7 @@ import { Toaster, toast } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout, type AppTab } from './components/layout/AppLayout';
 import { PublicHome, PublicAuth, SsoCallback, isSsoCallback, MarketplaceOnboarding, isMarketplaceOnboarding } from './features/public';
+import { MainGatewayView } from './features/main-gateway';
 import { DashboardView } from './features/dashboard';
 import { CertificatesView, AddCertificatePage, useCertificates } from './features/certificates';
 import { GatewaysView, useGateways } from './features/gateways';
@@ -32,6 +33,7 @@ function AuthenticatedApp() {
       (activeTab === 'audit' && !can('viewAudit')) ||
       (activeTab === 'compliance' && !can('viewCompliance')) ||
     (activeTab === 'gateways' && !can('viewGateways')) ||
+    (activeTab === 'main-gateway' && !can('viewGateways')) ||
       // CLM screens disappear when the tenant does not have CLM enabled
       (!hasProduct('CLM') && ['requests', 'issuance', 'integrations', 'compliance', 'certificates', 'alerts'].includes(activeTab));
 
@@ -168,6 +170,10 @@ function AuthenticatedApp() {
           currentTenant={currentTenant}
           onNavigateToIntegrations={() => setActiveTab('integrations')}
         />
+      )}
+
+      {activeTab === 'main-gateway' && (
+        <MainGatewayView onOpenSubstations={() => setActiveTab('gateways')} onOpenCertificates={() => setActiveTab('certificates')} />
       )}
 
       {activeTab === 'gateways' && (
