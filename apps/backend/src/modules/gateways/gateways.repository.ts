@@ -77,15 +77,14 @@ export class GatewaysRepository {
     cvePatches: string[];
     pqcEnabled: boolean;
     adaptersAdded: string[];
-    adoptionRate?: string;
     minSupportedVersion?: string;
   }): Promise<any> {
     return this.tenantContextService.withSystemContext(async (client) => {
       const res = await client.query(
         `INSERT INTO gateway_releases (
           id, version, released_at, channel, download_url, sha256, summary,
-          cve_patches, pqc_enabled, adapters_added, adoption_rate, min_supported_version
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12)
+          cve_patches, pqc_enabled, adapters_added, min_supported_version
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11)
         RETURNING *;`,
         [
           release.id,
@@ -98,7 +97,6 @@ export class GatewaysRepository {
           JSON.stringify(release.cvePatches || []),
           release.pqcEnabled,
           JSON.stringify(release.adaptersAdded || []),
-          null,
           release.minSupportedVersion || '1.0.0',
         ],
       );
