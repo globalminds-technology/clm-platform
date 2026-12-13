@@ -11,6 +11,9 @@ export const SAAS_USER_KEY = 'clm_saas_user';
 
 export const api = createApiClient({
   baseUrl: API_BASE_URL,
+  appId: 'saas',
+  // Access tokens last minutes; the client renews them from the httpOnly refresh cookie.
+  onTokenRefreshed: token => localStorage.setItem(SAAS_TOKEN_KEY, token),
   getAuthToken: () => localStorage.getItem(SAAS_TOKEN_KEY),
   onUnauthorized: () => {
     if (localStorage.getItem(SAAS_TOKEN_KEY)) {

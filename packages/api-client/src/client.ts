@@ -39,7 +39,7 @@ export interface ApiClient {
   account: AccountEndpoint;
   marketplace: MarketplaceEndpoint;
   security: SecurityEndpoint;
-  http?: HttpClient;
+  http: HttpClient;
   setDefaultHeaders?: (headers: Record<string, string>) => void;
 }
 
@@ -49,6 +49,8 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     getAuthToken: config.getAuthToken,
     onUnauthorized: config.onUnauthorized,
     defaultHeaders: config.defaultHeaders,
+    appId: config.appId,
+    onTokenRefreshed: config.onTokenRefreshed,
   });
 
   return {

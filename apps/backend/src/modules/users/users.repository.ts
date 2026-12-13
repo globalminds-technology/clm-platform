@@ -84,6 +84,11 @@ export class UsersRepository {
         [role, id, tenantId],
       );
       if (res.rows.length === 0) throw new Error('User not found');
+      // A new role means a new sign-in, so every screen reflects it.
+      await client.query(
+        `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'ROLE_CHANGED' WHERE user_id = $1 AND tenant_id = $2 AND revoked_at IS NULL`,
+        [id, tenantId],
+      );
       return this.mapRowToUser(res.rows[0]);
     });
   }
@@ -95,6 +100,12 @@ export class UsersRepository {
         [status, id, tenantId],
       );
       if (res.rows.length === 0) throw new Error('User not found');
+      if (status !== 'ACTIVE') {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'USER_' || $3 WHERE user_id = $1 AND tenant_id = $2 AND revoked_at IS NULL`,
+          [id, tenantId, String(status)],
+        );
+      }
       return this.mapRowToUser(res.rows[0]);
     });
   }

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Pool } from 'pg';
 import { runMigrations } from './migrator';
 import { createAdminPool } from './admin-pool';
+import { poolTarget } from './ssl';
 
 export const DATABASE_POOL = 'DATABASE_POOL';
 
@@ -31,19 +32,13 @@ export const DATABASE_POOL = 'DATABASE_POOL';
           databaseUrl ||
           `postgresql://${encodeURIComponent(appUser)}:${encodeURIComponent(appPass as string)}@${host}:${port}/${database}`;
 
-        const useSsl =
-          !!databaseUrl &&
-          !databaseUrl.includes('127.0.0.1') &&
-          !databaseUrl.includes('localhost');
-
         const pool = new Pool({
-          connectionString: primaryConn,
+          ...poolTarget(primaryConn, key => configService.get<string>(key)),
           max: 20,
           idleTimeoutMillis: 10000,
           connectionTimeoutMillis: 10000,
           keepAlive: true,
           keepAliveInitialDelayMillis: 10000,
-          ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
         });
 
         pool.on('error', err => {

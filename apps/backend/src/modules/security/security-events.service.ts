@@ -501,8 +501,10 @@ function isPrivate(ip: string): boolean {
 }
 
 /** Caller IP: first X-Forwarded-For hop (set by the platform proxy), else the socket. */
+/**
+ * Client IP as Express resolves it. X-Forwarded-For is honoured only for
+ * proxies trusted through TRUST_PROXY, so callers cannot spoof their address.
+ */
 export function clientIp(req: any): string | null {
-  const xff = req?.headers?.['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return (first || req?.ip || null)?.replace(/^::ffff:/, '') ?? null;
+  return (req?.ip || req?.socket?.remoteAddress || null)?.replace(/^::ffff:/, '') ?? null;
 }

@@ -26,7 +26,7 @@ import {
 } from '@clm/shared-types';
 import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
-import { API_BASE_URL } from '../../../config/api';
+import { api } from '../../../config/api';
 import { Role } from '@clm/shared-types';
 
 const ManualDnsChallengeCard: React.FC<{
@@ -41,10 +41,7 @@ const ManualDnsChallengeCard: React.FC<{
     let cancelled = false;
     const loadChallenge = async () => {
       try {
-        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-        const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/manual-dns-challenge`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const resp = await api.http.raw(`certificates/${cert.id}/manual-dns-challenge`);
         if (resp.ok && !cancelled) {
           const data = await resp.json();
           setChallenge(data);
@@ -62,13 +59,9 @@ const ManualDnsChallengeCard: React.FC<{
   const handleVerify = async () => {
     setIsVerifying(true);
     try {
-      const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-      const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/verify-manual-dns`, {
+      const resp = await api.http.raw(`certificates/${cert.id}/verify-manual-dns`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {

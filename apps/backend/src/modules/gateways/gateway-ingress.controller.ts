@@ -1,3 +1,4 @@
+import { SkipThrottle } from '@nestjs/throttler';
 import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus, NotFoundException, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import * as fs from 'fs';
@@ -34,6 +35,7 @@ export class IngressEnrollDto {
 }
 
 @ApiTags('Gateway Ingress')
+@SkipThrottle() // substations behind one NAT address poll often; they authenticate per request
 @Controller('ingress/gateway')
 export class GatewayIngressController {
   constructor(private readonly gatewaysService: GatewaysService) {}

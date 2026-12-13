@@ -10,6 +10,8 @@ import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import { CurrentTenant } from '../../shared/tenancy/current-tenant.decorator';
 import { CurrentUser } from '../../shared/auth/current-user.decorator';
 import { AuthService } from '../../shared/auth/auth.service';
+import { authAppOf, setAuthCookies } from '../../shared/auth/auth-cookies';
+import { clientIp } from '../security/security-events.service';
 import { MarketplaceService } from './marketplace.service';
 import { AwsMarketplaceClient } from './aws-marketplace.client';
 import { ChangeRequestDto, CompleteOnboardingDto, DimensionDto, UpdateChangeRequestDto } from './marketplace.dto';
@@ -49,9 +51,12 @@ export class MarketplacePublicController {
   @Public()
   @Post('onboarding/complete')
   @HttpCode(HttpStatus.CREATED)
-  async complete(@Body() dto: CompleteOnboardingDto) {
+  async complete(@Body() dto: CompleteOnboardingDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { tenant, adminUser } = await this.marketplace.completeOnboarding(dto);
-    return { tenant, user: adminUser, tokens: this.auth.createTokensForUser(adminUser) };
+    const app = authAppOf(req);
+    const tokens = await this.auth.createTokensForUser(adminUser, { app, ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
+    setAuthCookies(res, tokens, app);
+    return { tenant, user: adminUser, tokens };
   }
 
   /** SNS HTTPS subscription (subscription and entitlement topics). Body arrives as text/plain JSON. */

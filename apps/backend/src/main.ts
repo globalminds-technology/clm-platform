@@ -4,18 +4,22 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { assertProductionSafe, corsOrigins, trustProxySetting } from './shared/config/http';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  assertProductionSafe();
   const app = await NestFactory.create(AppModule);
 
   // Security Middleware
   app.use(helmet());
   app.use(cookieParser());
-  app.enableCors({
-    origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : true,
-    credentials: true,
-  });
+  // Behind a load balancer, trust only the configured proxy hops so client IPs
+  // (rate limits, security events) cannot be spoofed with X-Forwarded-For.
+  app.getHttpAdapter().getInstance().set('trust proxy', trustProxySetting(process.env.TRUST_PROXY));
+
+  // Only the listed portal origins may call the API with credentials.
+  app.enableCors({ origin: corsOrigins(), credentials: true });
 
   // ACME clients post JWS bodies as application/jose+json (RFC 8555 6.2).
   // eslint-disable-next-line @typescript-eslint/no-var-requires

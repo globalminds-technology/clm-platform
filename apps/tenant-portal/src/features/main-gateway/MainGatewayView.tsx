@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, CheckCircle2, XCircle, Cloud, Building, AlertTriangle, CalendarClock, ShoppingCart, Gauge } from 'lucide-react';
 import { toast } from '@clm/ui';
-import { API_BASE_URL } from '../../config/api';
+import { api } from '../../config/api';
 
 /**
  * The customer's Main Gateway: one screen for certificates by location, expiries, where
@@ -9,9 +9,8 @@ import { API_BASE_URL } from '../../config/api';
  * Actions stay on the Certificates and Substations pages; this page only shows.
  */
 
-const token = () => localStorage.getItem('clm_tenant_jwt') || localStorage.getItem('clm_access_token') || '';
 async function loadOverview(): Promise<any> {
-  const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/main-gateway/overview`, { headers: { Authorization: `Bearer ${token()}` } });
+  const res = await api.http.raw('main-gateway/overview');
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || `Request failed (${res.status})`);
   return res.json();
 }

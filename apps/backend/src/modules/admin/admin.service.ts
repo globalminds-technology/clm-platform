@@ -412,6 +412,12 @@ export class AdminService {
         throw new NotFoundException(`Tenant ${tenantId} not found`);
       }
       const r = res.rows[0];
+      if (['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'TENANT_' || $2 WHERE tenant_id = $1 AND revoked_at IS NULL`,
+          [tenantId, String(status)],
+        );
+      }
       return {
         id: r.id,
         name: r.name,

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, AlertTriangle, CheckCircle2, XCircle, Clock, X, Eye } from 'lucide-react';
 import { toast } from '@clm/ui';
 import { GatewayJobType } from '@clm/shared-types';
-import { API_BASE_URL, SAAS_TOKEN_KEY } from '../../config/api';
+import { api } from '../../config/api';
 
 /**
  * Main gateway (hub) monitoring for platform staff. View-only: customers own their jobs
@@ -12,9 +12,7 @@ import { API_BASE_URL, SAAS_TOKEN_KEY } from '../../config/api';
 async function get<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
   const qs = new URLSearchParams();
   Object.entries(params || {}).forEach(([k, v]) => v !== undefined && v !== '' && qs.set(k, String(v)));
-  const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/admin/hub/${path}${qs.toString() ? `?${qs}` : ''}`, {
-    headers: { Authorization: `Bearer ${localStorage.getItem(SAAS_TOKEN_KEY) || ''}` },
-  });
+  const res = await api.http.raw(`admin/hub/${path}${qs.toString() ? `?${qs}` : ''}`);
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.message || `Request failed (${res.status})`);
   return res.json();
 }

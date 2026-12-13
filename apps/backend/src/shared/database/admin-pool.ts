@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { poolTarget } from './ssl';
 
 type Get = (key: string) => string | undefined;
 
@@ -12,8 +13,7 @@ export function createAdminPool(get: Get = key => process.env[key], opts: { max?
   const max = opts.max ?? 2;
   const url = get('MIGRATION_DATABASE_URL') || get('DATABASE_URL');
   if (url) {
-    const local = url.includes('127.0.0.1') || url.includes('localhost');
-    return new Pool({ connectionString: url, max, ...(local ? {} : { ssl: { rejectUnauthorized: false } }) });
+    return new Pool({ ...poolTarget(url, get), max });
   }
   const user = get('POSTGRES_USER');
   const password = get('POSTGRES_PASSWORD');

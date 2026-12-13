@@ -172,6 +172,12 @@ export class TenantsRepository {
         [status, id],
       );
       if (res.rows.length === 0) return null;
+      if (['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'TENANT_' || $2 WHERE tenant_id = $1 AND revoked_at IS NULL`,
+          [id, String(status)],
+        );
+      }
       return this.mapRowToTenant(res.rows[0]);
     });
   }
