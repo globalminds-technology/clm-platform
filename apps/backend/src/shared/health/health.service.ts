@@ -1,8 +1,9 @@
-import { BeforeApplicationShutdown, Inject, Injectable, Logger } from '@nestjs/common';
+import { BeforeApplicationShutdown, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import { listMigrations, resolveMigrationsDir } from '../database/migrator';
 import { JobsService } from '../jobs/jobs.service';
+import { KeycloakClient } from '../../modules/identity/keycloak.client';
 
 export type ComponentState = 'UP' | 'DOWN' | 'DISABLED';
 
@@ -12,6 +13,8 @@ export interface Readiness {
   database: ComponentState;
   migrations: 'UP_TO_DATE' | 'PENDING' | 'UNKNOWN';
   jobs: ComponentState;
+  /** Company SSO (Keycloak). Optional: DOWN degrades, password sign-in still works. */
+  sso: ComponentState;
   shuttingDown: boolean;
   timestamp: string;
 }
@@ -34,6 +37,7 @@ export class HealthService implements BeforeApplicationShutdown {
   constructor(
     @Inject(DATABASE_POOL) private readonly pool: Pool,
     private readonly jobs: JobsService,
+    @Optional() private readonly keycloak?: KeycloakClient,
   ) {
     try {
       this.expectedMigrations = listMigrations(resolveMigrationsDir()).map(m => m.version);
@@ -66,13 +70,15 @@ export class HealthService implements BeforeApplicationShutdown {
       this.logger.warn(`Readiness: database check failed: ${err.message}`);
     }
     const jobs: ComponentState = !this.jobs.enabled ? 'DISABLED' : this.jobs.isRunning ? 'UP' : 'DOWN';
+    const sso: ComponentState = this.keycloak ? await this.keycloak.status() : 'DISABLED';
     const ready = !this.shuttingDown && database === 'UP' && migrations !== 'PENDING';
     return {
-      status: !ready ? 'NOT_READY' : jobs === 'DOWN' ? 'DEGRADED' : 'READY',
+      status: !ready ? 'NOT_READY' : jobs === 'DOWN' || sso === 'DOWN' ? 'DEGRADED' : 'READY',
       version: process.env.APP_VERSION || process.env.GIT_SHA || 'dev',
       database,
       migrations,
       jobs,
+      sso,
       shuttingDown: this.shuttingDown,
       timestamp: new Date().toISOString(),
     };

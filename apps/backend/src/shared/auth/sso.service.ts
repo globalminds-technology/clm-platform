@@ -11,7 +11,12 @@ export class SsoService {
   getKeycloakConfig(): KeycloakConfigResponse {
     return {
       realm: this.configService.get<string>('KEYCLOAK_REALM', 'clm'),
-      authServerUrl: this.configService.get<string>('KEYCLOAK_URL', 'http://localhost:8085'),
+      // Browsers sign in here, so this is the public address (KEYCLOAK_URL may be an internal one).
+      authServerUrl: (
+        this.configService.get<string>('KEYCLOAK_PUBLIC_URL') ||
+        this.configService.get<string>('KEYCLOAK_URL') ||
+        'http://localhost:8085'
+      ).replace(/\/$/, ''),
       clientIds: {
         superAdmin: 'clm-super-admin',
         saasController: 'clm-saas-controller',

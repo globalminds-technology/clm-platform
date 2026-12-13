@@ -81,6 +81,110 @@ jobs:
       - name: Unit and integration tests
         run: pnpm --filter @clm/backend test
 
+  sso:
+    name: Company SSO (Keycloak) and production Keycloak image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: clm_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d clm_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      KEYCLOAK_URL: http://localhost:8085
+      KEYCLOAK_REALM: clm
+      KEYCLOAK_ADMIN_CLIENT_ID: clm-backend
+      KEYCLOAK_TEST_ADMIN_USER: admin
+      PORTAL_URL: http://localhost:3000
+      KEYCLOAK_DB_PASSWORD: keycloak_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@clm/backend^..." run build
+      - name: Database roles (app + Keycloak)
+        run: |
+          sh infra/docker/init-db/01-create-app-role.sh
+          sh infra/docker/init-db/02-keycloak-role.sh
+        env:
+          PGHOST: 127.0.0.1
+          PGPASSWORD: postgres
+      - name: Generate per-run secrets
+        run: |
+          for k in JWT_SECRET JWT_REFRESH_SECRET ENCRYPTION_MASTER_KEY GATEWAY_SIGNING_KEY KEYCLOAK_ADMIN_CLIENT_SECRET KEYCLOAK_TEST_ADMIN_PASSWORD; do
+            v=$(openssl rand -base64 48 | tr -d '\n=+/')
+            echo "::add-mask::$v"
+            echo "$k=$v" >> "$GITHUB_ENV"
+          done
+      # Host network on 8085: Keycloak calls the customer realm at the same
+      # address the backend and the test browser use.
+      - name: Start Keycloak (realm import from infra/docker/keycloak)
+        run: |
+          docker run -d --name kc --network host \
+            -e KC_HTTP_PORT=8085 -e KC_HOSTNAME=http://localhost:8085 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KEYCLOAK_TEST_ADMIN_PASSWORD" \
+            -e KC_BACKEND_CLIENT_SECRET="$KEYCLOAK_ADMIN_CLIENT_SECRET" \
+            -e KC_PORTAL_URL=http://localhost:3000 -e KC_CONTROLLER_URL=http://localhost:3001 -e KC_ADMIN_URL=http://localhost:3002 \
+            -v "$PWD/infra/docker/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro" \
+            quay.io/keycloak/keycloak:26.0.7 start-dev --import-realm --features=organization
+          for i in $(seq 1 90); do
+            curl -fsS -o /dev/null http://localhost:8085/realms/clm/.well-known/openid-configuration && exit 0
+            sleep 2
+          done
+          docker logs kc | tail -50; exit 1
+      - name: SSO integration test
+        working-directory: apps/backend
+        run: node --test -r ./test/register.js test/integration/sso.test.ts
+      - name: Keycloak logs
+        if: failure()
+        run: docker logs kc | tail -200
+      - name: Production Keycloak image refuses incomplete settings
+        run: |
+          docker rm -f kc
+          docker build -f infra/keycloak/Dockerfile -t clm-keycloak:ci .
+          if docker run --rm clm-keycloak:ci > out.txt 2>&1; then cat out.txt; exit 1; fi
+          grep -q "missing required settings" out.txt
+          if docker run --rm -e KC_DB_URL=x -e KC_DB_USERNAME=x -e KC_DB_PASSWORD=x -e KC_HOSTNAME=http://id.example.test \
+               -e KC_BACKEND_CLIENT_SECRET="$KEYCLOAK_ADMIN_CLIENT_SECRET" -e KC_PORTAL_URL=https://app.example.test \
+               -e KC_CONTROLLER_URL=https://controller.example.test -e KC_ADMIN_URL=https://admin.example.test clm-keycloak:ci > out.txt 2>&1; then cat out.txt; exit 1; fi
+          grep -q "KC_HOSTNAME must be an https" out.txt
+      - name: Production Keycloak image starts on PostgreSQL with its own role
+        run: |
+          docker run -d --name kcprod --network host \
+            -e KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/clm_db -e KC_DB_USERNAME=keycloak -e KC_DB_PASSWORD="$KEYCLOAK_DB_PASSWORD" \
+            -e KC_HOSTNAME=https://id.example.test \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KEYCLOAK_TEST_ADMIN_PASSWORD" \
+            -e KC_BACKEND_CLIENT_SECRET="$KEYCLOAK_ADMIN_CLIENT_SECRET" \
+            -e KC_PORTAL_URL=https://app.example.test -e KC_CONTROLLER_URL=https://controller.example.test -e KC_ADMIN_URL=https://admin.example.test \
+            clm-keycloak:ci
+          for i in $(seq 1 90); do
+            curl -fsS http://localhost:9000/health/ready && break
+            sleep 2
+          done
+          curl -fsS http://localhost:9000/health/ready
+          issuer=$(curl -fsS http://localhost:8080/realms/clm/.well-known/openid-configuration | jq -r .issuer)
+          test "$issuer" = "https://id.example.test/realms/clm"
+          # The realm import used the production portal URLs, and no localhost.
+          tok=$(curl -fsS -d grant_type=client_credentials -d client_id=clm-backend -d client_secret="$KEYCLOAK_ADMIN_CLIENT_SECRET" \
+                http://localhost:8080/realms/clm/protocol/openid-connect/token | jq -r .access_token)
+          test -n "$tok" && test "$tok" != null
+          # Keycloak's tables live in its own schema, owned by its own role.
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d clm_db -tAc \
+            "SELECT count(*) FROM pg_tables WHERE schemaname='keycloak' AND tableowner='keycloak'" | grep -qv '^0$'
+      - name: Production Keycloak logs
+        if: failure()
+        run: docker logs kcprod 2>&1 | tail -200 || true
+
   e2e:
     name: End-to-end (Playwright)
     runs-on: ubuntu-latest

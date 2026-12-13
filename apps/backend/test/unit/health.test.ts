@@ -35,6 +35,15 @@ test('DEGRADED (still serving) when background jobs are enabled but stopped', as
   assert.equal((await h.readiness()).status, 'DEGRADED');
 });
 
+test('SSO: DISABLED without Keycloak, DEGRADED (still serving) when it is down', async () => {
+  const ok = pool(async () => ({ rows: versions }));
+  assert.equal((await new HealthService(ok, jobs(false, false)).readiness()).sso, 'DISABLED');
+  const up = await new HealthService(ok, jobs(false, false), { status: async () => 'UP' } as any).readiness();
+  assert.deepEqual([up.status, up.sso], ['READY', 'UP']);
+  const down = await new HealthService(ok, jobs(false, false), { status: async () => 'DOWN' } as any).readiness();
+  assert.deepEqual([down.status, down.sso], ['DEGRADED', 'DOWN']);
+});
+
 test('NOT_READY once shutdown starts, so the load balancer drains first', async () => {
   const h = new HealthService(pool(async () => ({ rows: versions })), jobs(false, false));
   delete process.env.SHUTDOWN_DRAIN_SECONDS;

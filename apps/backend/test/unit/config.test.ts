@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertProductionSafe, corsOrigins, trustProxySetting } from '../../src/shared/config/http';
+import { assertProductionSafe, corsOrigins, productionUrlProblems, trustProxySetting } from '../../src/shared/config/http';
 import { databaseSsl, isLocalDatabase, poolTarget, stripSslParams } from '../../src/shared/database/ssl';
 
 const getter = (o: Record<string, string>) => (k: string) => o[k];
@@ -13,10 +13,32 @@ test('CORS: exact origins only, required in production', () => {
   assert.ok(corsOrigins({}).includes('http://localhost:3000'), 'dev defaults outside production');
 });
 
+const PROD = { NODE_ENV: 'production', API_URL: 'https://api.example.com/api/v1', PORTAL_URL: 'https://app.example.com' };
+
 test('rate limits cannot be switched off in production', () => {
-  assert.throws(() => assertProductionSafe({ NODE_ENV: 'production', RATE_LIMIT_DISABLED: 'true' }), /RATE_LIMIT_DISABLED/);
+  assert.throws(() => assertProductionSafe({ ...PROD, RATE_LIMIT_DISABLED: 'true' }), /RATE_LIMIT_DISABLED/);
   assert.doesNotThrow(() => assertProductionSafe({ NODE_ENV: 'test', RATE_LIMIT_DISABLED: 'true' }));
-  assert.doesNotThrow(() => assertProductionSafe({ NODE_ENV: 'production' }));
+  assert.doesNotThrow(() => assertProductionSafe(PROD));
+});
+
+test('production refuses missing, http or localhost public URLs', () => {
+  assert.throws(() => assertProductionSafe({ NODE_ENV: 'production' }), /API_URL must be set.*PORTAL_URL must be set/);
+  assert.throws(() => assertProductionSafe({ ...PROD, API_URL: 'http://api.example.com/api/v1' }), /API_URL must use https/);
+  assert.throws(() => assertProductionSafe({ ...PROD, PORTAL_URL: 'https://localhost:3000' }), /PORTAL_URL must not point at localhost/);
+  assert.doesNotThrow(() => assertProductionSafe({ NODE_ENV: 'development' }), 'development keeps its localhost defaults');
+});
+
+test('production SSO: optional, but complete once configured', () => {
+  assert.deepEqual(productionUrlProblems(PROD), [], 'no Keycloak client: SSO off, nothing required');
+  const secret = 'x'.repeat(40);
+  const sso = { ...PROD, KEYCLOAK_ADMIN_CLIENT_ID: 'clm-backend', KEYCLOAK_ADMIN_CLIENT_SECRET: secret };
+  assert.match(productionUrlProblems(sso).join(), /KEYCLOAK_URL must be set/);
+  assert.match(productionUrlProblems({ ...sso, KEYCLOAK_URL: 'http://localhost:8085' }).join(), /KEYCLOAK_URL must not point at localhost/);
+  assert.match(productionUrlProblems({ ...sso, KEYCLOAK_URL: 'http://keycloak:8080' }).join(), /KEYCLOAK_PUBLIC_URL must use https/, 'browsers need https');
+  assert.deepEqual(productionUrlProblems({ ...sso, KEYCLOAK_URL: 'http://keycloak:8080', KEYCLOAK_PUBLIC_URL: 'https://id.example.com' }), [], 'internal http + public https is fine');
+  assert.deepEqual(productionUrlProblems({ ...sso, KEYCLOAK_URL: 'https://id.example.com' }), []);
+  assert.match(productionUrlProblems({ ...PROD, KEYCLOAK_ADMIN_CLIENT_ID: 'clm-backend', KEYCLOAK_URL: 'https://id.example.com' }).join(), /must be set together/);
+  assert.match(productionUrlProblems({ ...sso, KEYCLOAK_ADMIN_CLIENT_SECRET: 'short', KEYCLOAK_URL: 'https://id.example.com' }).join(), /at least 32/);
 });
 
 test('trust proxy: off by default, hop count or CIDR list when set', () => {

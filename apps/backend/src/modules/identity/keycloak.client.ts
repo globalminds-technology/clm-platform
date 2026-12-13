@@ -300,6 +300,27 @@ export class KeycloakClient {
     throw new Error('Unknown ID token signing key');
   }
 
+  private statusCache: { at: number; state: 'UP' | 'DOWN' } | null = null;
+
+  /**
+   * SSO state for the readiness probe: DISABLED when no client is configured,
+   * otherwise whether the service account can sign in (cached for 30s so the
+   * probe does not hit Keycloak on every call).
+   */
+  async status(): Promise<'UP' | 'DOWN' | 'DISABLED'> {
+    if (!this.configured) return 'DISABLED';
+    if (this.statusCache && Date.now() - this.statusCache.at < 30_000) return this.statusCache.state;
+    let state: 'UP' | 'DOWN' = 'DOWN';
+    try {
+      await Promise.race([this.token(), new Promise((_, reject) => setTimeout(() => reject(new Error('Keycloak check timed out')), 2_000))]);
+      state = 'UP';
+    } catch (e: any) {
+      this.logger.warn(`Keycloak unavailable: ${e.message}`);
+    }
+    this.statusCache = { at: Date.now(), state };
+    return state;
+  }
+
   async ping(): Promise<boolean> {
     try {
       await this.token();

@@ -24,15 +24,14 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost:3000/*",
-        "${KC_PORTAL_URL:http://localhost:3000}/*"
+        "${KC_PORTAL_URL}/*"
       ],
       "webOrigins": [
         "+"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "${KC_PORTAL_URL}/*"
       },
       "defaultClientScopes": [
         "basic",
@@ -80,15 +79,14 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost:3001/*",
-        "${KC_CONTROLLER_URL:http://localhost:3001}/*"
+        "${KC_CONTROLLER_URL}/*"
       ],
       "webOrigins": [
         "+"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "+"
+        "post.logout.redirect.uris": "${KC_CONTROLLER_URL}/*"
       },
       "defaultClientScopes": [
         "basic",
@@ -136,13 +134,14 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
-        "http://localhost:3002/*"
+        "${KC_ADMIN_URL}/*"
       ],
       "webOrigins": [
         "+"
       ],
       "attributes": {
-        "pkce.code.challenge.method": "S256"
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${KC_ADMIN_URL}/*"
       },
       "defaultClientScopes": [
         "basic",
