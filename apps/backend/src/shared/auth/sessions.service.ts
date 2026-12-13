@@ -1,9 +1,10 @@
-import { Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, Optional, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as crypto from 'crypto';
 import { TenantContextService } from '../tenancy/tenant-context.service';
 import { getSecret } from '../config/secrets';
+import { onSessionsRevoked } from './session-revocations';
 import { SecurityEventsService } from '../../modules/security/security-events.service';
 
 /** Which portal a session belongs to; each keeps its own refresh cookie. */
@@ -48,7 +49,7 @@ export function durationSeconds(v: string | undefined, fallback: number): number
 }
 
 @Injectable()
-export class SessionsService {
+export class SessionsService implements OnModuleDestroy {
   private readonly logger = new Logger(SessionsService.name);
   /** Short per-instance cache of session checks; revocations made here clear it at once. */
   private readonly cache = new Map<string, CachedCheck>();
@@ -67,6 +68,19 @@ export class SessionsService {
     this.idleTtl = durationSeconds(config.get<string>('SESSION_IDLE_TIMEOUT'), 7 * 86400);
     this.absoluteTtl = durationSeconds(config.get<string>('SESSION_MAX_AGE'), 30 * 86400);
     this.cacheMs = Math.max(0, Number(config.get<string>('SESSION_CHECK_CACHE_SECONDS') ?? 15)) * 1000;
+    // Revocations written elsewhere (user/tenant status, role change) end cached sessions here at once.
+    this.stopListening = onSessionsRevoked(({ userId, tenantId }) => {
+      for (const [sid, hit] of this.cache) {
+        if (!hit.principal) continue;
+        if ((userId && hit.principal.id === userId) || (tenantId && hit.principal.tenantId === tenantId)) this.cache.delete(sid);
+      }
+    });
+  }
+
+  private readonly stopListening: () => void;
+
+  onModuleDestroy() {
+    this.stopListening();
   }
 
   /** Starts a session and returns its first token pair. */

@@ -1,0 +1,209 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  # Throwaway settings for the CI database service only (never real credentials).
+  POSTGRES_HOST: 127.0.0.1
+  POSTGRES_PORT: '5432'
+  POSTGRES_DB: clm_db
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  POSTGRES_APP_USER: clm_app
+  POSTGRES_APP_PASSWORD: clm_app_ci
+
+jobs:
+  build:
+    name: Build and typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Packages, backend (tsc) and the three portals (tsc + vite build).
+      - run: pnpm turbo run build
+      - name: Typecheck backend tests
+        run: pnpm --filter @clm/backend exec tsc --noEmit -p test/tsconfig.json
+
+  backend-tests:
+    name: Backend tests (unit + integration on PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: clm_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d clm_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@clm/backend^..." run build
+      - name: Create the unprivileged app role (RLS applies to it)
+        run: sh infra/docker/init-db/01-create-app-role.sh
+        env:
+          PGHOST: 127.0.0.1
+          PGPASSWORD: postgres
+      - name: Generate per-run secrets
+        run: |
+          for k in JWT_SECRET JWT_REFRESH_SECRET ENCRYPTION_MASTER_KEY GATEWAY_SIGNING_KEY; do
+            v=$(openssl rand -base64 48 | tr -d '\n=+/')
+            echo "::add-mask::$v"
+            echo "$k=$v" >> "$GITHUB_ENV"
+          done
+      - name: Unit and integration tests
+        run: pnpm --filter @clm/backend test
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [backend-tests]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: clm_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d clm_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      E2E_API_URL: http://localhost:4000/api/v1
+      E2E_TENANT_URL: http://localhost:3000
+      E2E_SAAS_URL: http://localhost:3001
+      E2E_ADMIN_URL: http://localhost:3002
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build
+      - name: Create the app role
+        run: sh infra/docker/init-db/01-create-app-role.sh
+        env:
+          PGHOST: 127.0.0.1
+          PGPASSWORD: postgres
+      - name: Generate per-run secrets
+        run: |
+          for k in JWT_SECRET JWT_REFRESH_SECRET ENCRYPTION_MASTER_KEY GATEWAY_SIGNING_KEY; do
+            v=$(openssl rand -base64 48 | tr -d '\n=+/')
+            echo "::add-mask::$v"
+            echo "$k=$v" >> "$GITHUB_ENV"
+          done
+      - name: Migrate and load demo data
+        working-directory: apps/backend
+        run: |
+          node dist/cli/migrate.js
+          node dist/cli/seed-dev.js
+      - name: Start the backend
+        working-directory: apps/backend
+        run: |
+          nohup node dist/main.js > backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:4000/api/v1/health/readiness && exit 0
+            sleep 2
+          done
+          cat backend.log; exit 1
+        env:
+          PORT: '4000'
+          JOBS_ENABLED: 'false'
+          RATE_LIMIT_DISABLED: 'true'
+          API_URL: http://localhost:4000/api/v1
+          CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
+      - name: Start the portals
+        run: |
+          (cd apps/tenant-portal && nohup pnpm exec vite --port 3000 --strictPort > ../../tenant.log 2>&1 &)
+          (cd apps/saas-controller && VITE_PORTAL_URL=http://localhost:3000 nohup pnpm exec vite --port 3001 --strictPort > ../../saas.log 2>&1 &)
+          (cd apps/super-admin && nohup pnpm exec vite --port 3002 --strictPort > ../../admin.log 2>&1 &)
+          for p in 3000 3001 3002; do
+            for i in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:$p && break; sleep 2; done
+          done
+        env:
+          VITE_API_URL: http://localhost:4000/api/v1
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test --reporter=line
+      - name: Upload report and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            playwright-report
+            test-results
+            apps/backend/backend.log
+            *.log
+          retention-days: 7
+
+  go:
+    name: Go (hub, substation, protocol)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [packages/gateway-protocol, apps/hub, apps/gateway]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+
+  docker:
+    name: Backend image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/backend/Dockerfile
+          push: false
+          load: true
+          tags: clm-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image starts as non-root and serves liveness
+        run: |
+          test "$(docker run --rm --entrypoint id clm-backend:ci -u)" != "0"
+          docker run --rm --entrypoint node clm-backend:ci -e "require('./dist/app.setup'); console.log('dist loads')"

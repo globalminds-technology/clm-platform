@@ -1,0 +1,23 @@
+# Keep the build context small and free of secrets.
+**/node_modules
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+.git
+.env
+**/.env
+**/.env.*
+!**/.env.example
+test-results
+playwright-report
+docs
+scratch
+ref images
+*.pdf
+*.png
+*.jpg
+*.svg
+*.pptx
+*.docx
+apps/gateway/gateway-src.tar.gz
+infra/docker/hub-pki

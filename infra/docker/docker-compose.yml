@@ -92,6 +92,35 @@ services:
       postgres:
         condition: service_healthy
 
+  # Backend API from its production image (apps/backend/Dockerfile).
+  # Secrets come from infra/docker/.env (see .env.example). Start with:
+  #   docker compose --profile app up -d --build backend
+  backend:
+    profiles: ['app']
+    build:
+      context: ../..
+      dockerfile: apps/backend/Dockerfile
+    container_name: clm-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      DATABASE_URL: ''
+      MIGRATION_DATABASE_URL: ''
+      NODE_ENV: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3002}
+    ports:
+      - '4000:4000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/v1/health/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:

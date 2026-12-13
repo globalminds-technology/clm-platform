@@ -2,6 +2,7 @@ import { Injectable, Inject, NotFoundException, BadRequestException } from '@nes
 import { Pool } from 'pg';
 import { DATABASE_POOL } from '../../shared/database/database.module';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { GatewaysRepository } from '../gateways/gateways.repository';
 import { GatewaysService } from '../gateways/gateways.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -399,7 +400,7 @@ export class AdminService {
       throw new BadRequestException('Invalid tenant status. Allowed values: ACTIVE, SUSPENDED, DEACTIVATED');
     }
 
-    return this.tenantContextService.withSystemContext(async (client) => {
+    const updated = await this.tenantContextService.withSystemContext(async (client) => {
       const res = await client.query(
         `UPDATE tenants
          SET status = $1,
@@ -428,6 +429,8 @@ export class AdminService {
         maxGateways: Number(r.max_gateways),
       };
     });
+    if (['SUSPENDED', 'DEACTIVATED'].includes(status)) notifySessionsRevoked({ tenantId });
+    return updated;
   }
 
   async getBillingOverview() {
