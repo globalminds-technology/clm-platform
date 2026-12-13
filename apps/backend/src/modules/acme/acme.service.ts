@@ -13,6 +13,7 @@ import { DnsService } from '../issuance/dns/dns.service';
 import { IssuerOrdersService, type IssuedCertificate } from '../issuance/issuer-orders.service';
 import { isValidDnsName } from '../workflow/names';
 import { AcmeProblem, b64u, fromB64u, jwkThumbprint, parseJws, publicJwk, verifyEab, verifyJws, type JwsHeader } from './acme-jws';
+import { hasCertificateRoom } from '../../shared/tenancy/quota';
 
 x509.cryptoProvider.set(crypto.webcrypto as any);
 
@@ -447,6 +448,9 @@ export class AcmeService implements OnModuleInit {
     const cn = names.find(n => !n.startsWith('*.')) ?? names[0]!;
 
     const certificateId = await this.tenantContext.withTenantContext(tenantId, async c => {
+      if (!(await hasCertificateRoom(c, tenantId))) {
+        throw new AcmeProblem('unauthorized', 'Certificate limit of your plan reached. Revoke unused certificates or upgrade the plan.', 403);
+      }
       const r = await c.query(
         `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, product_id, auto_renew)
          VALUES ($1, $2, $3, 'AWAITING_CA_VERIFICATION', $4, 'ACME_CLIENT', 'Pending issuance', $5, false) RETURNING id`,
@@ -522,9 +526,27 @@ export class AcmeService implements OnModuleInit {
     const byKey = v.jwk && jwkThumbprint(v.jwk) === jwkThumbprint(new crypto.X509Certificate(fromB64u(v.payload.certificate)).publicKey.export({ format: 'jwk' }) as any);
     if (!byAccount && !byKey) throw new AcmeProblem('unauthorized', 'Not authorized to revoke this certificate', 403);
     if (found.status === 'REVOKED') throw new AcmeProblem('alreadyRevoked', 'Certificate is already revoked');
+    const reasonNames: Record<number, string> = { 0: 'UNSPECIFIED', 1: 'KEY_COMPROMISE', 3: 'AFFILIATION_CHANGED', 4: 'SUPERSEDED', 5: 'CESSATION_OF_OPERATION', 9: 'PRIVILEGE_WITHDRAWN' };
+    const reasonCode = Number(v.payload.reason ?? 0);
+    if (!(reasonCode in reasonNames)) throw new AcmeProblem('badRevocationReason', 'Unsupported revocation reason');
+    const pem = new crypto.X509Certificate(fromB64u(v.payload.certificate)).toString();
+    const internal = await this.internalCa.isIssuedByInternalCa(found.tenant_id, pem);
     await this.tenantContext.withTenantContext(found.tenant_id, c =>
-      c.query(`UPDATE certificates SET status = 'REVOKED', revoked_at = NOW(), updated_at = NOW() WHERE id = $1`, [found.certificate_id]),
+      c.query(
+        `UPDATE certificates SET status = 'REVOKED', revoked_at = COALESCE(revoked_at, NOW()), revocation_reason = $2, auto_renew = false,
+                ca_revocation_status = $3, ca_revocation_detail = $4, updated_at = NOW()
+          WHERE id = $1`,
+        [
+          found.certificate_id,
+          reasonNames[reasonCode],
+          internal ? 'PUBLISHED' : 'ACTION_REQUIRED',
+          internal
+            ? 'Revoked through ACME; on the internal CA CRL and OCSP.'
+            : 'Revoked through ACME in CLM; also revoke it at the issuing CA, which still lists it as valid.',
+        ],
+      ),
     );
+    if (internal) await this.internalCa.invalidateCrl(found.tenant_id);
     await this.audit(found.tenant_id, AuditAction.CERT_REVOKED, found.certificate_id, { via: 'ACME', reason: v.payload.reason ?? 0 });
     return { status: 200 };
   }

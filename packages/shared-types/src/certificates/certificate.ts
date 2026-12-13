@@ -24,6 +24,9 @@ export interface Certificate {
   deploymentTargetType?: string;
   revocationReason?: string | null;
   revokedAt?: string | null;
+  /** After revoking: PUBLISHED (internal CA CRL/OCSP) or ACTION_REQUIRED (revoke at the public CA too). */
+  caRevocationStatus?: 'PUBLISHED' | 'ACTION_REQUIRED' | 'NOT_ISSUED' | null;
+  caRevocationDetail?: string | null;
   deployTargetCount: number;
   lastRenewedAt?: string | null;
   certificatePem?: string | null;

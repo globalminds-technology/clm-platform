@@ -9,6 +9,12 @@ export interface SchedulerExecutionStats {
   isEngineActive: boolean;
 }
 
+export interface TestAlertResult {
+  message: string;
+  email: { sent: boolean; recipients: string[]; detail: string };
+  chat: { sent: boolean; kind: 'SLACK' | 'TEAMS' | null; detail: string };
+}
+
 export class SchedulerEndpoint {
   constructor(private http: HttpClient) {}
 
@@ -20,11 +26,9 @@ export class SchedulerEndpoint {
     return this.http.post<SchedulerExecutionStats>('lifecycle-scheduler/evaluate-now', {});
   }
 
-  sendTestAlert(targetEmail?: string): Promise<{ success: boolean; message: string; recipient: string }> {
-    return this.http.post<{ success: boolean; message: string; recipient: string }>(
-      'lifecycle-scheduler/send-test-alert',
-      { targetEmail },
-    );
+  /** Sends a test through the alert settings; pass the form values to test before saving. */
+  sendTestAlert(form: { recipientEmail?: string; webhookUrl?: string } = {}): Promise<TestAlertResult> {
+    return this.http.post<TestAlertResult>('lifecycle-scheduler/send-test-alert', form);
   }
 }
 

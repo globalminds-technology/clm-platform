@@ -4,6 +4,7 @@ import { CertificatesService } from './certificates.service';
 import { CertificatesRepository } from './certificates.repository';
 import { CaDriverService } from './ca-driver.service';
 import { InternalCaService } from './internal-ca.service';
+import { PkiController } from './pki.controller';
 import { TenancyModule } from '../../shared/tenancy/tenancy.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { CryptoModule } from '../../shared/crypto/crypto.module';
@@ -24,7 +25,7 @@ import { DnsModule } from '../issuance/dns/dns.module';
     forwardRef(() => GatewaysModule),
     CaIntegrationsModule,
   ],
-  controllers: [CertificatesController],
+  controllers: [CertificatesController, PkiController],
   providers: [CertificatesService, CertificatesRepository, CaDriverService, InternalCaService],
   exports: [CertificatesService, CertificatesRepository, CaDriverService, InternalCaService],
 })

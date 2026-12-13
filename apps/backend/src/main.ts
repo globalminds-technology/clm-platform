@@ -34,6 +34,12 @@ async function bootstrap() {
     return snsParser(req, res, next);
   });
 
+  // OCSP requests are binary DER (RFC 6960).
+  const ocspParser = require('express').raw({ type: ['application/ocsp-request'], limit: '16kb' });
+  app.use('/api/v1/pki', function ocspRawBody(req: any, res: any, next: any) {
+    return ocspParser(req, res, next);
+  });
+
   // Global Route Prefix
   app.setGlobalPrefix('api/v1');
 

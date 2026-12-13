@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { parseRecipients, validateChatWebhook } from '../../shared/notify/webhooks';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Role, TenantStatus, type Tenant } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
@@ -77,9 +78,16 @@ export class TenantsController {
           : existing.crypto_policies
         : {};
 
-      const nextEmail = body.alertRecipientEmail ?? existing?.alert_recipient_email ?? '';
-      const nextSlack = body.slackWebhookUrl ?? existing?.slack_webhook_url ?? '';
+      const nextEmail =
+        body.alertRecipientEmail !== undefined
+          ? parseRecipients(String(body.alertRecipientEmail)).join(', ')
+          : existing?.alert_recipient_email ?? '';
+      const nextSlack =
+        body.slackWebhookUrl !== undefined ? await validateChatWebhook(String(body.slackWebhookUrl)) : existing?.slack_webhook_url ?? '';
       const nextThreshold = body.alertThresholdDays ?? existing?.alert_threshold_days ?? 7;
+      if (!Number.isInteger(Number(nextThreshold)) || Number(nextThreshold) < 1 || Number(nextThreshold) > 90) {
+        throw new BadRequestException('Alert threshold must be a whole number of days between 1 and 90');
+      }
       const nextPolicies = body.cryptoPolicies
         ? { ...existingPolicies, ...body.cryptoPolicies }
         : existingPolicies;

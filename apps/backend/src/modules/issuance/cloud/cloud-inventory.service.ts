@@ -8,6 +8,7 @@ import { CryptoService } from '../../../shared/crypto/crypto.service';
 import { JobsService } from '../../../shared/jobs/jobs.service';
 import { AuditLogsService } from '../../audit-logs/audit-logs.service';
 import { awsCredentials, azureToken, gcpToken, http, normalizeGcp, ociRequest, pemCerts } from './cloud-auth';
+import { hasCertificateRoom } from '../../../shared/tenancy/quota';
 
 export const QUEUE_CLOUD_INVENTORY = 'cloud-inventory-sync';
 
@@ -147,6 +148,10 @@ export class CloudInventoryService implements OnModuleInit {
       let cert = (await c.query(`SELECT id FROM certificates WHERE fingerprint_sha256 = $1 ORDER BY created_at LIMIT 1`, [fingerprint])).rows[0];
       let isNew = false;
       if (!cert) {
+        if (!(await hasCertificateRoom(c, tenantId))) {
+          this.logger.warn(`Tenant ${tenantId}: certificate limit reached, not adding ${cn} found in ${f.provider}`);
+          return false;
+        }
         cert = (
           await c.query(
             `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, issued_by, purchased_from,

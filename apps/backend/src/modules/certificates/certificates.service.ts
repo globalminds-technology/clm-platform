@@ -25,6 +25,7 @@ import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { CaDriverService, CaPendingVerificationError } from './ca-driver.service';
+import { InternalCaService } from './internal-ca.service';
 import { GatewaysService } from '../gateways/gateways.service';
 import { GatewayJobsService } from '../gateways/gateway-jobs.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
@@ -45,6 +46,7 @@ export class CertificatesService {
     @Inject(forwardRef(() => GatewayJobsService))
     private readonly gatewayJobsService: GatewayJobsService,
     private readonly caIntegrationsService: CaIntegrationsService,
+    private readonly internalCa: InternalCaService,
   ) { }
 
   async probeLive(domain: string, port = 443, timeoutMs = 8000): Promise<LiveTlsProbeResult> {
@@ -395,6 +397,8 @@ export class CertificatesService {
     if (!updated) {
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
     }
+    const outcome = await this.publishRevocation(tenantId, existing);
+    const result = (await this.certificatesRepository.setCaRevocation(tenantId, id, outcome.status, outcome.detail)) ?? updated;
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
@@ -408,10 +412,31 @@ export class CertificatesService {
         serialNumber: existing.serialNumber,
         reason: dto?.reason || 'UNSPECIFIED',
         comments: dto?.comments,
+        caRevocation: outcome.status,
       },
     });
 
-    return updated;
+    return result;
+  }
+
+  /**
+   * Makes the revocation visible to clients where CLM can: certificates from the
+   * tenant's internal CA go on its CRL and OCSP. Public CA certificates cannot be
+   * revoked from here (CLM holds neither the private key nor the issuing CA
+   * account), so the tenant is told to revoke in the CA's console.
+   */
+  private async publishRevocation(tenantId: string, cert: Certificate): Promise<{ status: 'PUBLISHED' | 'ACTION_REQUIRED' | 'NOT_ISSUED'; detail: string }> {
+    if (!cert.certificatePem) {
+      return { status: 'NOT_ISSUED', detail: 'No certificate was issued, so there is nothing to revoke at a CA.' };
+    }
+    if (await this.internalCa.isIssuedByInternalCa(tenantId, cert.certificatePem)) {
+      await this.internalCa.invalidateCrl(tenantId);
+      return { status: 'PUBLISHED', detail: 'Listed on the internal CA revocation list (CRL) and reported as revoked by its OCSP responder.' };
+    }
+    return {
+      status: 'ACTION_REQUIRED',
+      detail: `Also revoke it at ${cert.issuer || 'the issuing CA'}: CLM has stopped renewing and deploying it, but browsers and servers still trust it until the CA revokes it.`,
+    };
   }
 
   async deploy(
@@ -514,6 +539,14 @@ export class CertificatesService {
   }
 
   async delete(tenantId: string, id: string, actor?: { id: string; email?: string }): Promise<void> {
+    const cert = await this.findById(tenantId, id);
+    // An unexpired internal-CA certificate must stay on the CRL, so it is revoked
+    // and kept (it can be deleted once it has expired) instead of disappearing.
+    const unexpired = !cert.notAfter || new Date(cert.notAfter).getTime() > Date.now();
+    if (unexpired && (await this.internalCa.isIssuedByInternalCa(tenantId, cert.certificatePem))) {
+      if (cert.status !== CertStatus.REVOKED) await this.revoke(tenantId, id, { reason: 'CESSATION_OF_OPERATION', comments: 'Deleted' }, actor);
+      return;
+    }
     const success = await this.certificatesRepository.delete(tenantId, id);
     if (!success) {
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
@@ -526,6 +559,7 @@ export class CertificatesService {
       action: AuditAction.CERT_REVOKED,
       resourceType: 'CERTIFICATE',
       resourceId: id,
+      metadata: { domain: cert.domain, deleted: true },
     });
   }
 

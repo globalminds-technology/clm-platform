@@ -292,6 +292,21 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
         </div>
       </div>
 
+      {isRevoked && selectedCert.caRevocationStatus && selectedCert.caRevocationStatus !== 'NOT_ISSUED' && (
+        <div
+          role="status"
+          className={`p-3.5 rounded-2xl border text-xs ${selectedCert.caRevocationStatus === 'PUBLISHED'
+              ? 'bg-emerald-50 border-emerald-100 text-emerald-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+        >
+          <p className="font-bold">
+            {selectedCert.caRevocationStatus === 'PUBLISHED' ? 'Revocation published' : 'Action needed at the certificate authority'}
+          </p>
+          <p className="mt-0.5">{selectedCert.caRevocationDetail}</p>
+        </div>
+      )}
+
       {/* 4 Summary Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div

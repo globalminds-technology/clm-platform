@@ -6,6 +6,7 @@ import {
   type Gateway,
   type GatewayCommand,
 } from '@clm/shared-types';
+import { assertGatewayQuota, hasCertificateRoom } from '../../shared/tenancy/quota';
 
 /** "3 of 12 gateways (25%)", from live gateway versions. */
 function adoptionLabel(onVersion: number, total: number): string {
@@ -166,17 +167,7 @@ export class GatewaysRepository {
           throw new ForbiddenException('Gateway enrollment is locked. Organization workspace is suspended.');
         }
 
-        const gwCountRes = await client.query(
-          'SELECT COUNT(*) FROM gateways WHERE tenant_id = $1;',
-          [tenantId],
-        );
-        const currentGwCount = parseInt(gwCountRes.rows[0].count, 10) || 0;
-        const maxGateways = Number(tenantRow?.effective_max_gateways) || 2;
-        if (currentGwCount >= maxGateways) {
-          throw new ForbiddenException(
-            `Gateway quota limit reached (${currentGwCount}/${maxGateways}). Your ${tenantRow?.tier || 'COMMUNITY'} plan allows up to ${maxGateways} gateway(s). Please upgrade your subscription plan.`,
-          );
-        }
+        await assertGatewayQuota(client, tenantId);
 
         const res = await client.query(
           `INSERT INTO gateways (
@@ -342,7 +333,7 @@ export class GatewaysRepository {
             WHERE id = $10 AND tenant_id = $11; `,
             [sans, status, keyAlgorithm, cert.issuer, serialNumber, fingerprint, notBefore.toISOString(), notAfter.toISOString(), gatewayId, existing.rows[0].id, tenantId],
           );
-        } else {
+        } else if (await hasCertificateRoom(client, tenantId)) {
           await client.query(
             `INSERT INTO certificates(
               tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer,

@@ -63,36 +63,22 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   const [approvingCertId, setApprovingCertId] = useState<string | null>(null);
 
   const handleSendTestAlert = async () => {
-    if (!alertRecipientEmail.trim()) {
-      toast.error('Recipient Required', 'Please enter a valid recipient email address.');
-      return;
-    }
     setIsSendingTestAlert(true);
     try {
-      if ((api as any).http) {
-        await (api as any).http.post('alerts/test', { recipientEmail: alertRecipientEmail.trim() });
+      const res = await api.scheduler.sendTestAlert({
+        recipientEmail: alertRecipientEmail.trim(),
+        webhookUrl: slackWebhookUrl.trim(),
+      });
+      const anySent = res.email.sent || res.chat.sent;
+      if (anySent && (res.email.sent || !res.email.recipients.length) && (res.chat.sent || !res.chat.kind)) {
+        toast.success('Test Alert Sent', res.message);
+      } else if (anySent) {
+        toast.warning('Test Alert Partly Sent', res.message);
       } else {
-        const backendUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
-        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-        const resp = await fetch(`${backendUrl.replace(/\/$/, '')}/alerts/test`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ recipientEmail: alertRecipientEmail.trim() }),
-        });
-        if (!resp.ok) {
-          const errBody = await resp.json().catch(() => ({}));
-          throw new Error(errBody.message || `SMTP test failed (${resp.status})`);
-        }
+        toast.error('Test Alert Not Sent', res.message);
       }
-      toast.success(
-        'Test Alert Sent',
-        `Dispatched TLS verification test alert to ${alertRecipientEmail.trim()}.`
-      );
     } catch (err: any) {
-      toast.error('Alert Failed', err.message || 'Could not send test alert via SMTP.');
+      toast.error('Alert Failed', err.message || 'Could not send the test alert.');
     } finally {
       setIsSendingTestAlert(false);
     }
@@ -108,7 +94,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       });
       toast.success(
         'Alert Policy Saved',
-        `Urgent alerts configured for <= ${alertThresholdDays} days remaining in PostgreSQL.`
+        `First alert at ${alertThresholdDays} days before expiry, then at 14, 7, 3 and 1 days.`
       );
     } catch (err: any) {
       toast.error('Save Failed', err?.message || 'Could not persist alert preferences.');
@@ -414,16 +400,16 @@ return (
         <div className="space-y-4 text-xs">
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Primary Alert Email Recipient
+              Alert Email Recipients
             </label>
             <div className="relative">
               <Mail className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-3" />
               <input
-                type="email"
+                type="text"
                 value={alertRecipientEmail}
                 onChange={(e) => setAlertRecipientEmail(e.target.value)}
                 disabled={!canManagePolicy}
-                placeholder="admin@yourcompany.com"
+                placeholder="secops@yourcompany.com, admin@yourcompany.com"
                 className={`w-full pl-9 pr-3 py-2 rounded-xl border font-mono text-xs ${!canManagePolicy
                   ? 'bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed'
                   : 'bg-slate-50 border-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-hidden'
@@ -432,19 +418,19 @@ return (
             </div>
             <p className="text-[10px] text-slate-400 mt-1">
               {canManagePolicy
-                ? 'Dispatches critical X.509 expiry alerts using the configured Gmail SMTP credentials.'
+                ? 'Up to 5 addresses, comma-separated. Empty: alerts go to the organization admins.'
                 : 'Centrally configured by Tenant Administrator / Security Lead.'}
             </p>
           </div>
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Urgent Warning Trigger Threshold
+              First Alert (days before expiry)
             </label>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { label: '24 Hours', days: 1 },
                 { label: '7 Days', days: 7 },
+                { label: '14 Days', days: 14 },
                 { label: '30 Days', days: 30 },
               ].map((opt) => (
                 <button
@@ -480,7 +466,7 @@ return (
                 }`}
             />
             <p className="text-[10px] text-slate-400 mt-1">
-              Optional webhook endpoint for real-time channel incident alerts.
+              Optional. Slack incoming webhook or Teams webhook; gets expiry, renewal-failure and security alerts.
             </p>
           </div>
 
