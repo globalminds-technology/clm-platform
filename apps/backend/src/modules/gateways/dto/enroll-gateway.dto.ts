@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsArray, IsOptional, IsEnum, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsArray, IsOptional, IsEnum, MaxLength, IsUUID } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DeployTargetType, GatewayEnvironment, GatewayLocationType, type EnrollGatewayRequest } from '@clm/shared-types';
 
@@ -46,4 +46,9 @@ export class EnrollGatewayDto implements EnrollGatewayRequest {
   @IsString()
   @MaxLength(128)
   siteLabel?: string;
+
+  @ApiPropertyOptional({ description: 'Main gateway that will serve this substation; omit for the shared one' })
+  @IsOptional()
+  @IsUUID()
+  mainGatewayId?: string;
 }

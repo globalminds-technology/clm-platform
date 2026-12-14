@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, CheckCircle2, XCircle, Cloud, Building, AlertTriangle, CalendarClock, ShoppingCart, Gauge } from 'lucide-react';
 import { toast } from '@clm/ui';
 import { api } from '../../config/api';
+import { MainGatewaysPanel, MoveSubstationModal } from './MainGatewaysPanel';
 
 /**
  * The customer's Main Gateway: one screen for certificates by location, expiries, where
@@ -60,6 +61,8 @@ const Bar: React.FC<{ used: number; max?: number | null }> = ({ used, max }) => 
 export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenCertificates?: () => void }> = ({ onOpenSubstations, onOpenCertificates }) => {
   const [o, setO] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [moving, setMoving] = useState<any>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -107,11 +110,13 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
             )}
           </div>
         </div>
-        <button type="button" onClick={load} disabled={loading}
+        <button type="button" onClick={() => { load(); setReloadKey((k) => k + 1); }} disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white cursor-pointer disabled:opacity-50">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      <MainGatewaysPanel onChanged={load} reloadKey={reloadKey} />
 
       {/* Certificates */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -206,7 +211,7 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
         </div>
         <table className="w-full text-xs">
           <thead className="text-left text-slate-500 border-b border-slate-200">
-            <tr><th className="py-2 pr-3">Name</th><th className="pr-3">Environment</th><th className="pr-3">Location</th><th className="pr-3">Version</th><th className="pr-3">Health</th><th className="pr-3">Last heartbeat</th><th className="pr-3">Certificates</th><th>Pending jobs</th></tr>
+            <tr><th className="py-2 pr-3">Name</th><th className="pr-3">Environment</th><th className="pr-3">Location</th><th className="pr-3">Main gateway</th><th className="pr-3">Version</th><th className="pr-3">Health</th><th className="pr-3">Last heartbeat</th><th className="pr-3">Certificates</th><th className="pr-3">Pending jobs</th><th></th></tr>
           </thead>
           <tbody>
             {subs.map((g) => (
@@ -214,17 +219,24 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
                 <td className="py-2 pr-3 font-semibold">{g.name}</td>
                 <td className="pr-3">{g.environment}</td>
                 <td className="pr-3">{[LOCATION_LABEL[g.locationType] || g.locationType, g.region || g.siteLabel].filter(Boolean).join(' · ')}</td>
+                <td className="pr-3">{g.mainGatewayName}</td>
                 <td className="pr-3">{g.version || '—'}</td>
                 <td className="pr-3"><Badge s={g.enrolled ? g.healthState : 'NOT_ENROLLED'} /></td>
                 <td className="pr-3">{ago(g.lastPollAt)}</td>
                 <td className="pr-3">{g.certificates}</td>
-                <td>{g.pendingJobs}</td>
+                <td className="pr-3">{g.pendingJobs}</td>
+                <td>
+                  <button type="button" onClick={() => setMoving({ id: g.id, name: g.name, mainGatewayId: g.mainGatewayId ?? null })}
+                    className="text-xs text-blue-600 font-semibold cursor-pointer">Move</button>
+                </td>
               </tr>
             ))}
-            {subs.length === 0 && <tr><td colSpan={8} className="py-6 text-center text-slate-400">No substations yet. Register one on the Substations page.</td></tr>}
+            {subs.length === 0 && <tr><td colSpan={10} className="py-6 text-center text-slate-400">No substations yet. Register one on the Substations page.</td></tr>}
           </tbody>
         </table>
       </div>
+
+      <MoveSubstationModal substation={moving} onClose={() => setMoving(null)} onMoved={load} />
 
       {/* Scheduled jobs */}
       <div className={card}>

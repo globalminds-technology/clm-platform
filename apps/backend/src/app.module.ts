@@ -28,6 +28,7 @@ import { AcmeModule } from './modules/acme/acme.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { HubMonitorModule } from './modules/hub-monitor/hub-monitor.module';
+import { MainGatewaysModule } from './modules/main-gateways/main-gateways.module';
 import { DomainsModule } from './modules/domains/domains.module';
 import { AccountModule } from './modules/account/account.module';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
@@ -68,6 +69,7 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
     DiscoveryModule,
     AdminModule,
     HubMonitorModule,
+    MainGatewaysModule,
     DomainsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ClmThrottlerGuard }],

@@ -68,10 +68,12 @@ export class TenantMainGatewayService {
       const substations = await q(
         `SELECT g.id, g.name, g.environment, g.location_type AS "locationType", g.region, g.site_label AS "siteLabel",
                 g.version, g.health_state AS "healthState", g.last_poll_at AS "lastPollAt",
+                g.main_gateway_id AS "mainGatewayId", COALESCE(mg.name, 'Shared main gateway') AS "mainGatewayName",
                 (g.client_cert_fingerprint IS NOT NULL) AS enrolled,
                 (SELECT COUNT(DISTINCT p.certificate_id)::int FROM certificate_placements p WHERE p.gateway_id = g.id) AS certificates,
                 (SELECT COUNT(*)::int FROM gateway_jobs j WHERE j.gateway_id = g.id AND j.status IN ('SCHEDULED','DELIVERED')) AS "pendingJobs"
-           FROM gateways g WHERE g.agent_kind = 'SUBSTATION'
+           FROM gateways g LEFT JOIN main_gateways mg ON mg.id = g.main_gateway_id
+          WHERE g.agent_kind = 'SUBSTATION'
           ORDER BY CASE g.health_state WHEN 'OFFLINE' THEN 0 WHEN 'MISSED' THEN 1 WHEN 'LATE' THEN 2 ELSE 3 END, g.name`);
 
       const jobs = (await q(
@@ -95,6 +97,7 @@ export class TenantMainGatewayService {
 
       const plan = (await q(
         `SELECT t.tier, p.name, p.max_certificates AS "maxCertificates", p.max_gateways AS "maxGateways",
+                COALESCE(t.max_main_gateways, p.max_main_gateways, 0) AS "maxMainGateways",
                 (SELECT COUNT(*)::int FROM certificates WHERE status NOT IN ('REVOKED')) AS "usedCertificates",
                 (SELECT COUNT(*)::int FROM gateways WHERE agent_kind = 'SUBSTATION') AS "usedSubstations"
            FROM tenants t

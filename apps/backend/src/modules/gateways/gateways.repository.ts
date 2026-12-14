@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import {
   GatewayStatus,
@@ -6,7 +6,7 @@ import {
   type Gateway,
   type GatewayCommand,
 } from '@clm/shared-types';
-import { assertGatewayQuota, hasCertificateRoom } from '../../shared/tenancy/quota';
+import { assertGatewayQuota, hasCertificateRoom, mainGatewaySubstationCap } from '../../shared/tenancy/quota';
 
 /** "3 of 12 gateways (25%)", from live gateway versions. */
 function adoptionLabel(onVersion: number, total: number): string {
@@ -152,6 +152,7 @@ export class GatewaysRepository {
       locationType?: string;
       region?: string;
       siteLabel?: string;
+      mainGatewayId?: string | null;
     },
   ): Promise<Gateway> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
@@ -172,8 +173,8 @@ export class GatewaysRepository {
         const res = await client.query(
           `INSERT INTO gateways (
           tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels,
-          environment, location_type, region, site_label
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12)
+          environment, location_type, region, site_label, main_gateway_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12, $13)
         RETURNING *;`,
           [
             tenantId,
@@ -188,6 +189,7 @@ export class GatewaysRepository {
             data.locationType ?? null,
             data.region ?? null,
             data.siteLabel ?? null,
+            data.mainGatewayId ?? null,
           ],
         );
         // New substations run every enabled product that runs on substations.
@@ -210,6 +212,36 @@ export class GatewaysRepository {
          WHERE id = $2 AND tenant_id = $3;`,
         [JSON.stringify(labelsPatch), gatewayId, tenantId],
       );
+    });
+  }
+
+  /**
+   * The main gateway a substation will use, checked inside the tenant's scope: it must be
+   * ACTIVE and below the per-gateway substation cap. Returns its hub URL and hosting.
+   */
+  async resolveMainGateway(
+    tenantId: string,
+    mainGatewayId: string,
+    excludeGatewayId?: string,
+  ): Promise<{ id: string; hosting: string; publicUrl: string; substations: number }> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const r = (
+        await client.query(
+          `SELECT mg.id, mg.hosting, mg.status, mg.public_url,
+                  (SELECT COUNT(*)::int FROM gateways g WHERE g.main_gateway_id = mg.id AND g.id IS DISTINCT FROM $2) AS substations
+             FROM main_gateways mg WHERE mg.id = $1`,
+          [mainGatewayId, excludeGatewayId ?? null],
+        )
+      ).rows[0];
+      if (!r) throw new NotFoundException('Main gateway not found');
+      if (r.status !== 'ACTIVE' || !r.public_url) {
+        throw new BadRequestException('That main gateway is not active yet. Pick an active main gateway or the shared one.');
+      }
+      const cap = mainGatewaySubstationCap();
+      if (r.substations >= cap) {
+        throw new ForbiddenException(`That main gateway already serves ${r.substations} substations (limit ${cap}). Pick another main gateway.`);
+      }
+      return { id: r.id, hosting: r.hosting, publicUrl: r.public_url, substations: r.substations };
     });
   }
 
@@ -468,6 +500,7 @@ export class GatewaysRepository {
       locationType: row.location_type,
       region: row.region ?? null,
       siteLabel: row.site_label ?? null,
+      mainGatewayId: row.main_gateway_id ?? null,
       os: row.os ?? null,
       pollIntervalSec: row.poll_interval_sec,
       healthState: row.health_state,

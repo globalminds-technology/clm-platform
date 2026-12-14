@@ -64,7 +64,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL, cfg.MainGatewayID)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -80,7 +80,10 @@ func run(log *slog.Logger) error {
 	apiServer := &api.Server{
 		Store: st, PKI: authority, Log: log, ClientCertTTL: cfg.ClientCertTTL, MaxJobsPerPoll: cfg.MaxJobsPerPoll,
 	}
-	go heartbeat(ctx, log, st, apiServer, authority, serverCert, cfg.ListenAddr)
+	go heartbeat(ctx, log, st, apiServer, authority, serverCert, cfg.ListenAddr, cfg.MainGatewayID)
+	if cfg.SetupToken != "" {
+		go registerOnPrem(ctx, log, cfg, version)
+	}
 
 	srv := &http.Server{
 		Addr:    cfg.ListenAddr,
@@ -121,13 +124,14 @@ func run(log *slog.Logger) error {
 
 // heartbeat publishes this hub's health to hub_instances every 30 seconds so the
 // SaaS Controller can show it (a row older than 2 minutes = hub down).
-func heartbeat(ctx context.Context, log *slog.Logger, st *store.Store, srv *api.Server, a *pki.Authority, serverCert tls.Certificate, addr string) {
+func heartbeat(ctx context.Context, log *slog.Logger, st *store.Store, srv *api.Server, a *pki.Authority, serverCert tls.Certificate, addr, mainGatewayID string) {
 	host, _ := os.Hostname()
 	pub := a.SigningPublicKey()
 	sum := sha256.Sum256(pub)
 	info := store.HubInfo{
 		InstanceID: host + addr, Hostname: host, ListenAddr: addr, Version: version, StartedAt: time.Now(),
 		CACertExpiresAt: a.CACert.NotAfter, SigningKeyFingerprint: hex.EncodeToString(sum[:]),
+		MainGatewayID: mainGatewayID,
 	}
 	if leaf, err := x509.ParseCertificate(serverCert.Certificate[0]); err == nil {
 		info.ServerCertExpiresAt = leaf.NotAfter

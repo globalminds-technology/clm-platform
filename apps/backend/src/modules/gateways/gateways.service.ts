@@ -140,9 +140,10 @@ export class GatewaysService {
     tenantId: string,
     dto: EnrollGatewayDto,
   ): Promise<EnrollmentTokenResponse> {
-    const rawToken = this.cryptoService.generateSecureToken(32);
-    const tokenHash = this.hashEnrollmentToken(rawToken);
-    const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
+    // A substation can be pointed at one of the tenant's own main gateways; it must be ACTIVE.
+    const hub = dto.mainGatewayId
+      ? await this.gatewaysRepository.resolveMainGateway(tenantId, dto.mainGatewayId)
+      : null;
 
     const createdGateway = await this.gatewaysRepository.create(tenantId, {
       name: dto.name,
@@ -152,41 +153,52 @@ export class GatewaysService {
       locationType: dto.locationType,
       region: dto.region,
       siteLabel: dto.siteLabel,
+      mainGatewayId: hub?.id ?? null,
     });
-    const gatewayId = createdGateway.id;
+    return this.issueEnrollmentToken(tenantId, createdGateway.id, hub);
+  }
 
-    await this.gatewaysRepository.saveEnrollmentToken(
-      tenantId,
-      gatewayId,
-      tokenHash,
-      expiresAt,
-    );
+  /**
+   * A fresh one-time enrollment token and install commands for an existing substation row,
+   * aimed at its main gateway (or the shared hub). Used when a substation moves.
+   */
+  async issueEnrollmentToken(
+    tenantId: string,
+    gatewayId: string,
+    hub: { hosting: string; publicUrl: string } | null,
+  ): Promise<EnrollmentTokenResponse> {
+    const rawToken = this.cryptoService.generateSecureToken(32);
+    const tokenHash = this.hashEnrollmentToken(rawToken);
+    const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
+    await this.gatewaysRepository.saveEnrollmentToken(tenantId, gatewayId, tokenHash, expiresAt);
 
     const encodedToken = Buffer.from(`${tenantId}:${gatewayId}:${rawToken}`).toString('base64url');
-
+    const token = `clm_enroll_${encodedToken}`;
+    // Shared and dedicated hubs use our hub CA, so the installer pins it. An on-prem hub
+    // is the customer's own; its CA is theirs.
+    const hubUrl = hub?.publicUrl || process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
+    const pin = !hub || hub.hosting !== 'ON_PREM';
     return {
       tokenId: `tok_${this.cryptoService.generateSecureToken(8)}`,
       gatewayId,
-      token: `clm_enroll_${encodedToken}`,
-      installCommand: this.substationInstallCommand(`clm_enroll_${encodedToken}`),
-      installCommandWindows: this.substationInstallCommandWindows(`clm_enroll_${encodedToken}`),
+      token,
+      installCommand: this.substationInstallCommand(token, hubUrl, pin),
+      installCommandWindows: this.substationInstallCommandWindows(token, hubUrl, pin),
       expiresAt: expiresAt.toISOString(),
     };
   }
 
   /** One-line installer for the Go substation; pins the hub CA by SHA-256 when it is configured. */
-  private substationInstallCommand(token: string): string {
+  private substationInstallCommand(token: string, hub: string, pin = true): string {
     const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
-    const hub = process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
-    const caPin = this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    const caPin = pin && this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
     return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}`;
   }
 
   /** Windows (elevated PowerShell): installs the substation as the CertFlowSubstation service. */
-  private substationInstallCommandWindows(token: string): string {
+  private substationInstallCommandWindows(token: string, hub: string, pin = true): string {
     const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
-    const hub = process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
-    const caPin = this.hubCaPem() ? ` -HubCaSha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    const caPin = pin && this.hubCaPem() ? ` -HubCaSha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
     return `& ([scriptblock]::Create((irm ${api}/ingress/gateway/install.ps1))) -Hub ${hub} -Token ${token} -CaUrl ${api}/ingress/gateway/hub-ca.pem${caPin}`;
   }
 

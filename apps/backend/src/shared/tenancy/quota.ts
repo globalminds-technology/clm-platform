@@ -74,3 +74,34 @@ export async function assertGatewayQuota(client: PoolClient, tenantId: string): 
   }
   return q;
 }
+
+/** Safety cap: substations one main gateway may serve (MAIN_GATEWAY_SUBSTATION_CAP, default 500). */
+export function mainGatewaySubstationCap(): number {
+  const n = Number(process.env.MAIN_GATEWAY_SUBSTATION_CAP);
+  return Number.isInteger(n) && n > 0 ? n : 500;
+}
+
+/** Main gateway statuses that hold a slot. */
+export const LIVE_MAIN_GATEWAY_STATUSES = ['REQUESTED', 'PROVISIONING', 'AWAITING_SETUP', 'ACTIVE'];
+
+/**
+ * Owned main gateways included in the plan (tenant override first, then the plan).
+ * `used` counts live gateways, except add-on requests still waiting for approval.
+ * Locked like the other quotas so two requests cannot both take the last slot.
+ */
+export async function mainGatewayQuota(client: PoolClient, tenantId: string): Promise<QuotaUse & { status: string }> {
+  await lock(client, 'main_gateways', tenantId);
+  const r = (
+    await client.query(
+      `SELECT t.tier, t.status,
+              COALESCE(t.max_main_gateways, p.max_main_gateways, 0) AS max,
+              (SELECT COUNT(*) FROM main_gateways m
+                WHERE m.tenant_id = t.id AND m.status = ANY($2::text[])
+                  AND NOT (m.status = 'REQUESTED' AND m.is_addon)) AS used
+         FROM tenants t LEFT JOIN plans p ON p.tier = t.tier
+        WHERE t.id = $1`,
+      [tenantId, LIVE_MAIN_GATEWAY_STATUSES],
+    )
+  ).rows[0];
+  return { used: Number(r?.used ?? 0), max: Number(r?.max ?? 0), tier: r?.tier || 'COMMUNITY', status: r?.status || 'ACTIVE' };
+}

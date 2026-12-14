@@ -3,6 +3,7 @@ import { Server, RefreshCw, AlertTriangle, CheckCircle2, XCircle, Clock, X, Eye 
 import { toast } from '@clm/ui';
 import { GatewayJobType } from '@clm/shared-types';
 import { api } from '../../config/api';
+import { CustomerMainGateways } from './CustomerMainGateways';
 
 /**
  * Main gateway (hub) monitoring for platform staff. View-only: customers own their jobs
@@ -126,13 +127,15 @@ export const MainGatewayView: React.FC = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <p className="text-xs text-slate-500 flex items-center gap-1.5">
-          <Eye className="h-3.5 w-3.5" /> View only. Customers manage their own jobs in the Tenant Portal. Job contents and keys are never shown here.
+          <Eye className="h-3.5 w-3.5" /> Job monitoring is view only. Customers manage their own jobs in the Tenant Portal. Job contents and keys are never shown here.
         </p>
         <button type="button" onClick={loadAll} disabled={loading}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white cursor-pointer disabled:opacity-50">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      <CustomerMainGateways />
 
       {/* 1. Hub status */}
       <div className={card}>

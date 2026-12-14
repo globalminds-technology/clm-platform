@@ -16,9 +16,14 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
-type Store struct{ pool *pgxpool.Pool }
+// Store is scoped to one main gateway: mainGatewayID "" is the shared hub and sees only
+// substations without a main gateway; otherwise only that main gateway's substations.
+type Store struct {
+	pool          *pgxpool.Pool
+	mainGatewayID string
+}
 
-func Open(ctx context.Context, url string) (*Store, error) {
+func Open(ctx context.Context, url, mainGatewayID string) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
@@ -33,7 +38,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, mainGatewayID: mainGatewayID}, nil
 }
 
 func (s *Store) Close() { s.pool.Close() }
@@ -66,7 +71,8 @@ func (s *Store) GatewayByFingerprint(ctx context.Context, fp string) (*Gateway, 
 		}
 		return tx.QueryRow(ctx,
 			`SELECT id, tenant_id, poll_interval_sec, prefetch_window_days, client_cert_expires_at
-			   FROM gateways WHERE client_cert_fingerprint = $1 AND agent_kind = 'SUBSTATION'`, fp,
+			   FROM gateways WHERE client_cert_fingerprint = $1 AND agent_kind = 'SUBSTATION'
+			    AND main_gateway_id IS NOT DISTINCT FROM NULLIF($2, '')::uuid`, fp, s.mainGatewayID,
 		).Scan(&g.ID, &g.TenantID, &g.PollIntervalSec, &g.PrefetchWindowDays, &g.CertExpiresAt)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -108,8 +114,11 @@ func (s *Store) Enroll(ctx context.Context, e Enrollment, issue func() (fp, seri
 			        client_cert_expires_at = $4, hostname = $5, ip_address = $6, version = $7, os = $8,
 			        status = 'ONLINE', health_state = 'HEALTHY', last_poll_at = NOW(), last_heartbeat_at = NOW(),
 			        credential_hash = NULL, enrolled_at = NOW(), updated_at = NOW()
-			  WHERE id = $1 RETURNING poll_interval_sec`,
-			e.GatewayID, fp, serial, expires, e.Hostname, e.IP, e.Version, e.OS).Scan(&pollSec)
+			  WHERE id = $1 AND main_gateway_id IS NOT DISTINCT FROM NULLIF($9, '')::uuid RETURNING poll_interval_sec`,
+			e.GatewayID, fp, serial, expires, e.Hostname, e.IP, e.Version, e.OS, s.mainGatewayID).Scan(&pollSec)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound // the substation belongs to another main gateway
+		}
 		if err != nil {
 			return err
 		}
