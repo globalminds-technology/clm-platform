@@ -116,6 +116,10 @@ export async function runMigrations(
         await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${r}`);
         // The app role must not alter migration history.
         await client.query(`REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM ${r}`);
+        // The job queue (pg-boss) runs on the app role and manages its own schema, so the
+        // app role must own it. It may have been created by another role (e.g. a managed
+        // database's owner role) before the runtime role switch.
+        await client.query(pgBossOwnershipStatement(appRole));
       }
     }
     return { applied, alreadyApplied: migrations.length - applied.length };
@@ -123,4 +127,40 @@ export async function runMigrations(
     await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});
     client.release();
   }
+}
+
+/** Hands the pg-boss schema and everything in it to the app role (no-op if absent or already owned). */
+export function pgBossOwnershipStatement(appRole: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
+  return `DO $$
+DECLARE o record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'pgboss') THEN RETURN; END IF;
+  IF pg_get_userbyid((SELECT nspowner FROM pg_namespace WHERE nspname = 'pgboss')) <> '${appRole}' THEN
+    EXECUTE 'ALTER SCHEMA pgboss OWNER TO "${appRole}"';
+  END IF;
+  FOR o IN SELECT c.oid::regclass AS name FROM pg_class c
+            WHERE c.relnamespace = 'pgboss'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+              AND pg_get_userbyid(c.relowner) <> '${appRole}' LOOP
+    EXECUTE format('ALTER TABLE %s OWNER TO "${appRole}"', o.name);
+  END LOOP;
+  FOR o IN SELECT c.oid::regclass AS name FROM pg_class c
+            WHERE c.relnamespace = 'pgboss'::regnamespace AND c.relkind = 'S'
+              AND pg_get_userbyid(c.relowner) <> '${appRole}' LOOP
+    BEGIN
+      EXECUTE format('ALTER SEQUENCE %s OWNER TO "${appRole}"', o.name);
+    EXCEPTION WHEN others THEN NULL; -- sequences owned by a table follow the table
+    END;
+  END LOOP;
+  FOR o IN SELECT t.oid::regtype AS name FROM pg_type t
+            WHERE t.typnamespace = 'pgboss'::regnamespace AND t.typtype IN ('e', 'd')
+              AND pg_get_userbyid(t.typowner) <> '${appRole}' LOOP
+    EXECUTE format('ALTER TYPE %s OWNER TO "${appRole}"', o.name);
+  END LOOP;
+  FOR o IN SELECT p.oid::regprocedure AS name FROM pg_proc p
+            WHERE p.pronamespace = 'pgboss'::regnamespace
+              AND pg_get_userbyid(p.proowner) <> '${appRole}' LOOP
+    EXECUTE format('ALTER ROUTINE %s OWNER TO "${appRole}"', o.name);
+  END LOOP;
+END $$`;
 }

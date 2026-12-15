@@ -45,9 +45,17 @@ export const DATABASE_POOL = 'DATABASE_POOL';
           logger.warn(`Idle PostgreSQL client error (handled): ${err.message}`);
         });
 
+        // Managed databases (Neon, RDS, ...) often hand out an owner role that bypasses
+        // Row-Level Security. The first statement on every new connection drops such a
+        // role to the unprivileged app role, so tenant isolation holds whichever role
+        // DATABASE_URL names. Queued before any caller query, so none runs unprotected.
+        const dropToAppRole = runtimeRoleStatement(appUser);
         pool.on('connect', client => {
           client.on('error', err => {
             logger.warn(`PostgreSQL client socket error (handled): ${err.message}`);
+          });
+          client.query(dropToAppRole).catch(err => {
+            logger.error(`Could not switch to the app role '${appUser}': ${err.message}`);
           });
         });
 
@@ -95,6 +103,7 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
         );
       }
       await this.verifyTenantIsolation(admin);
+      await this.verifyRuntimeRole();
     } finally {
       await admin.end().catch(() => {});
     }
@@ -126,8 +135,46 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
     this.logger.log('Tenant isolation verified: every tenant table has forced Row-Level Security.');
   }
 
+  /**
+   * Fail closed: refuse to start if runtime queries would run as a role that
+   * bypasses Row-Level Security (superuser or BYPASSRLS).
+   */
+  private async verifyRuntimeRole() {
+    const { rows } = await this.pool.query(
+      `SELECT current_user AS role, r.rolsuper OR r.rolbypassrls AS bypasses
+         FROM pg_roles r WHERE r.rolname = current_user`,
+    );
+    const role = rows[0]?.role;
+    if (!rows[0] || rows[0].bypasses) {
+      throw new Error(
+        `Refusing to start: runtime database role '${role}' bypasses Row-Level Security. ` +
+          `Point DATABASE_URL at the app role (${this.configService.get<string>('POSTGRES_APP_USER') || 'clm_app'}) or grant it to the role in DATABASE_URL.`,
+      );
+    }
+    this.logger.log(`Runtime queries run as '${role}', which is subject to Row-Level Security.`);
+  }
+
   async onApplicationShutdown() {
     this.logger.log('Draining PostgreSQL connection pool');
     await this.pool.end().catch(() => { });
   }
+}
+
+/**
+ * One statement, run first on every pooled connection: if the connected role bypasses
+ * Row-Level Security, switch to the app role (SET ROLE needs membership; superusers
+ * always have it). Raises when the role bypasses RLS and cannot switch.
+ */
+export function runtimeRoleStatement(appRole: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid POSTGRES_APP_USER: ${appRole}`);
+  return `DO $$
+BEGIN
+  IF (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+    IF pg_has_role(current_user, '${appRole}', 'MEMBER') THEN
+      EXECUTE 'SET ROLE ${appRole}';
+    ELSE
+      RAISE EXCEPTION 'role % bypasses Row-Level Security and is not a member of ${appRole}', current_user;
+    END IF;
+  END IF;
+END $$`;
 }
