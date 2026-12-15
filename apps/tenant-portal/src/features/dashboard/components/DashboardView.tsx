@@ -35,7 +35,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Expiring soon or critical certs (up to 5 items)
   const highRiskCerts = useMemo(() => {
     return certs
-      .filter((c) => c.status !== 'REVOKED')
+      .filter((c) => c.status !== 'REVOKED' && c.daysRemaining !== null)
       .sort((a, b) => (a.daysRemaining ?? 0) - (b.daysRemaining ?? 0))
       .slice(0, 5);
   }, [certs]);

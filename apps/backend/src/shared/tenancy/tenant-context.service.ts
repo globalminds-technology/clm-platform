@@ -1,12 +1,22 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient } from 'pg';
-import { DATABASE_POOL } from '../database/database.module';
+import { DATABASE_POOL, beginAsAppRole } from '../database/database.module';
 
 @Injectable()
 export class TenantContextService {
   private readonly logger = new Logger(TenantContextService.name);
 
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+  /** BEGIN plus SET LOCAL ROLE to the app role: RLS applies even when DATABASE_URL names a
+   *  role that bypasses it, and per transaction so it holds behind a transaction pooler. */
+  private readonly begin: string;
+
+  constructor(
+    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    config: ConfigService,
+  ) {
+    this.begin = beginAsAppRole(config.get<string>('POSTGRES_APP_USER') || 'clm_app');
+  }
 
   /**
    * Executes a database operation within an isolated transaction scoped to a specific tenant ID.
@@ -22,7 +32,7 @@ export class TenantContextService {
   ): Promise<T> {
     const client = await this.pool.connect();
     try {
-      await client.query('BEGIN;');
+      await client.query(this.begin);
 
       // Securely set the PostgreSQL session variable for this transaction
       await client.query('SELECT set_config($1, $2, true);', ['app.tenant_id', tenantId]);
@@ -48,7 +58,7 @@ export class TenantContextService {
   async withSystemContext<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
-      await client.query('BEGIN;');
+      await client.query(this.begin);
       await client.query("SELECT set_config('app.is_system', 'true', true);");
       const result = await operation(client);
       await client.query('COMMIT;');

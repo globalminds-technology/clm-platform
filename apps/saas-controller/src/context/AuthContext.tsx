@@ -1,19 +1,20 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Role, type User } from '@clm/shared-types';
+import { Role, hasPermission, isOwnerRole, type Permission, type User } from '@clm/shared-types';
 import { toast } from '@clm/ui';
-import { api, SAAS_TOKEN_KEY, SAAS_USER_KEY } from '../config/api';
+import { api, PORTAL_URL, SAAS_TOKEN_KEY, SAAS_USER_KEY } from '../config/api';
 
 interface AuthContextType {
   currentUser: User | null;
   isAuthLoaded: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  can: (permission: Permission) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const isAllowedRole = (role?: Role): boolean =>
-  role === Role.SAAS_OPERATOR || role === Role.SUPER_ADMIN;
+/** Platform staff only (Super Admin, Operator, Billing). Tenants use the Tenant Portal. */
+const isAllowedRole = (role?: Role): boolean => !!role && isOwnerRole(role);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -66,7 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!isAllowedRole(user.role)) {
-      throw new Error('Access denied: SAAS_OPERATOR or SUPER_ADMIN role is required.');
+      throw new Error(`The SaaS Controller is for platform staff. Manage your organization in the Tenant Portal (${PORTAL_URL}) under Account.`);
     }
 
     localStorage.setItem(SAAS_TOKEN_KEY, accessToken);
@@ -88,8 +89,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const can = useCallback((p: Permission) => !!currentUser && hasPermission(currentUser.role, p), [currentUser]);
+
   return (
-    <AuthContext.Provider value={{ currentUser, isAuthLoaded, login, logout }}>
+    <AuthContext.Provider value={{ currentUser, isAuthLoaded, login, logout, can }}>
       {children}
     </AuthContext.Provider>
   );

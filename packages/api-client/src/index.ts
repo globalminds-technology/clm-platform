@@ -13,5 +13,9 @@ export * from './endpoints/ca-integrations';
 export * from './endpoints/scheduler';
 export * from './endpoints/admin';
 export * from './endpoints/domains';
-export * from './mock/mock-client';
+export * from './endpoints/workflow';
+export * from './endpoints/issuance';
+export * from './endpoints/account';
+export * from './endpoints/marketplace';
+export * from './endpoints/security';
 

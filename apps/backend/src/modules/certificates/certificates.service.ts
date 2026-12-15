@@ -1,9 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import { parseCertificatePem } from './certificate-pem';
+import { Injectable, NotFoundException, BadRequestException, Inject, Logger, forwardRef } from '@nestjs/common';
 import * as tls from 'tls';
 import * as dns from 'dns';
 import * as crypto from 'crypto';
 import {
   CertStatus,
+  CertificateTrackingMode,
   type Certificate,
   type CertificateFilterParams,
   type LiveTlsProbeResult,
@@ -23,11 +25,15 @@ import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { CaDriverService, CaPendingVerificationError } from './ca-driver.service';
+import { InternalCaService } from './internal-ca.service';
 import { GatewaysService } from '../gateways/gateways.service';
+import { GatewayJobsService } from '../gateways/gateway-jobs.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
 
 @Injectable()
 export class CertificatesService {
+  private readonly logger = new Logger(CertificatesService.name);
+
   constructor(
     private readonly certificatesRepository: CertificatesRepository,
     private readonly auditLogsService: AuditLogsService,
@@ -37,7 +43,10 @@ export class CertificatesService {
     private readonly tenantsService: TenantsService,
     private readonly caDriverService: CaDriverService,
     private readonly gatewaysService: GatewaysService,
+    @Inject(forwardRef(() => GatewayJobsService))
+    private readonly gatewayJobsService: GatewayJobsService,
     private readonly caIntegrationsService: CaIntegrationsService,
+    private readonly internalCa: InternalCaService,
   ) { }
 
   async probeLive(domain: string, port = 443, timeoutMs = 8000): Promise<LiveTlsProbeResult> {
@@ -112,7 +121,7 @@ export class CertificatesService {
               notBefore: notBefore.toISOString(),
               notAfter: notAfter.toISOString(),
               daysRemaining,
-              serialNumber: peerCert.serialNumber || Math.random().toString(16).substring(2, 18),
+              serialNumber: peerCert.serialNumber,
               fingerprintSha256: peerCert.fingerprint256?.replace(/:/g, '').toLowerCase() || '',
               keyAlgorithm,
               isExpired: notAfter.getTime() < now.getTime(),
@@ -149,22 +158,18 @@ export class CertificatesService {
   }
 
   async create(tenantId: string, dto: CreateCertificateDto, actor?: { id: string; email?: string }): Promise<Certificate> {
-    if (!dto.certificatePem) {
-      const serial = dto.serialNumber || Math.random().toString(16).substring(2, 18);
-      const notBefore = dto.notBefore ? new Date(dto.notBefore) : new Date();
-      const notAfter = dto.notAfter ? new Date(dto.notAfter) : new Date(Date.now() + 90 * 86400000);
-      dto.certificatePem = `-----BEGIN CERTIFICATE-----
-MIIEkjCCA3qgAwIBAgIU${serial.padEnd(32, '0')}MA0GCSqGSIb3DQEBCwUA
-MDgxCzAJBgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtS
-b290IENBIDEwHhcN${notBefore.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z${notAfter.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z
-MGgxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRQwEgYDVQQKEwtF
-eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0, 16)}...
------END CERTIFICATE-----
-# CLM X.509 Certificate Chain
-# Domain: ${dto.domain}
-# Issuer: ${dto.issuer || "DigiCert TLS RSA CA"}
-# Algorithm: ${dto.keyAlgorithm || "RSA_2048"}
-`;
+    if (dto.certificatePem) {
+      // Real certificate material: every detail comes from the certificate itself.
+      const parsed = parseCertificatePem(dto.certificatePem);
+      dto.serialNumber = parsed.serialNumber;
+      dto.fingerprintSha256 = parsed.fingerprintSha256;
+      dto.notBefore = parsed.notBefore;
+      dto.notAfter = parsed.notAfter;
+      dto.issuer = parsed.issuer;
+      if (parsed.sans.length) dto.sans = parsed.sans;
+      if (parsed.keyAlgorithm) dto.keyAlgorithm = parsed.keyAlgorithm;
+    } else if (dto.trackingMode === CertificateTrackingMode.MONITORED && !dto.notAfter) {
+      throw new BadRequestException('A monitored certificate needs either certificatePem or its notAfter date.');
     }
     const record = await this.certificatesRepository.create(tenantId, dto);
     await this.auditLogsService.log(tenantId, {
@@ -289,7 +294,13 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
 
     // 5. If certificate has an enrolled Gateway assigned AND a real PEM was issued, dispatch automated deployment
     const deployablePem = issuedCert?.certificatePem || updated.certificatePem;
-    if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
+    const toSubstation =
+      !!updated.gatewayId && (await this.gatewayJobsService.agentKind(tenantId, updated.gatewayId)) === 'SUBSTATION';
+    if (toSubstation) {
+      // Substations hold their own keys; a centrally generated key is never pushed to them.
+      // Renewal for substation-held keys runs as GENERATE_CSR -> issue -> INSTALL_CERT (Phase 3).
+      this.logger.warn(`Auto-deploy of renewed ${updated.domain} skipped: target is a substation (key must be generated on the host)`);
+    } else if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
       try {
         await this.gatewaysService.dispatchDeployCommand(tenantId, updated.gatewayId, {
           certificateId: updated.id,
@@ -366,8 +377,8 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
     });
 
     const msg = isUpdated
-      ? `Live server updated! New certificate active with ${updated.daysRemaining} days remaining (Expires: ${new Date(updated.notAfter).toLocaleDateString()}).`
-      : `Synchronized with live server. Remote host is currently serving certificate valid for ${updated.daysRemaining} days (Expires: ${new Date(updated.notAfter).toLocaleDateString()}).`;
+      ? `Live server updated! New certificate active with ${updated.daysRemaining} days remaining (Expires: ${updated.notAfter ? new Date(updated.notAfter).toLocaleDateString() : 'unknown'}).`
+      : `Synchronized with live server. Remote host is currently serving certificate valid for ${updated.daysRemaining} days (Expires: ${updated.notAfter ? new Date(updated.notAfter).toLocaleDateString() : 'unknown'}).`;
 
     return {
       success: true,
@@ -386,6 +397,8 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
     if (!updated) {
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
     }
+    const outcome = await this.publishRevocation(tenantId, existing);
+    const result = (await this.certificatesRepository.setCaRevocation(tenantId, id, outcome.status, outcome.detail)) ?? updated;
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
@@ -399,10 +412,31 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
         serialNumber: existing.serialNumber,
         reason: dto?.reason || 'UNSPECIFIED',
         comments: dto?.comments,
+        caRevocation: outcome.status,
       },
     });
 
-    return updated;
+    return result;
+  }
+
+  /**
+   * Makes the revocation visible to clients where CLM can: certificates from the
+   * tenant's internal CA go on its CRL and OCSP. Public CA certificates cannot be
+   * revoked from here (CLM holds neither the private key nor the issuing CA
+   * account), so the tenant is told to revoke in the CA's console.
+   */
+  private async publishRevocation(tenantId: string, cert: Certificate): Promise<{ status: 'PUBLISHED' | 'ACTION_REQUIRED' | 'NOT_ISSUED'; detail: string }> {
+    if (!cert.certificatePem) {
+      return { status: 'NOT_ISSUED', detail: 'No certificate was issued, so there is nothing to revoke at a CA.' };
+    }
+    if (await this.internalCa.isIssuedByInternalCa(tenantId, cert.certificatePem)) {
+      await this.internalCa.invalidateCrl(tenantId);
+      return { status: 'PUBLISHED', detail: 'Listed on the internal CA revocation list (CRL) and reported as revoked by its OCSP responder.' };
+    }
+    return {
+      status: 'ACTION_REQUIRED',
+      detail: `Also revoke it at ${cert.issuer || 'the issuing CA'}: CLM has stopped renewing and deploying it, but browsers and servers still trust it until the CA revokes it.`,
+    };
   }
 
   async deploy(
@@ -411,8 +445,14 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
     targetGatewayId?: string,
     targetType?: string,
     actor?: { id: string; email?: string },
+    options: { installPaths?: Record<string, string>; notBefore?: string; verifyHost?: string; verifyPort?: number } = {},
   ): Promise<{ success: boolean; commandId: string; message: string }> {
     const cert = await this.findById(tenantId, id);
+    if (!cert.certificatePem) {
+      throw new BadRequestException(
+        `Certificate '${cert.domain}' has no certificate material yet (status ${cert.status}). Issue or import it before deploying.`,
+      );
+    }
     const effectiveGatewayId = targetGatewayId || cert.gatewayId;
 
     if (!effectiveGatewayId) {
@@ -423,19 +463,32 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(dto.domain).toString('base64').slice(0
 
     const effectiveTargetType = (targetType || cert.deploymentTargetType || 'NGINX').toUpperCase();
 
-    // Use stored database PEM or construct valid well-formed X.509 PEM bundle with actual certificate metadata
-    const certBundle = cert.certificatePem || `----- BEGIN CERTIFICATE-----
-      MIIEkjCCA3qgAwIBAgIU${(cert.serialNumber || '7a8b9c0d1e2f3a4b').replace(/[^a-zA-Z0-9]/g, '').padEnd(32, '0')} MA0GCSqGSIb3DQEBCwUA
-    MDgxCzAJBgNVBAYTAlVTMRQwEgYDVQQKEwtFeGFtcGxlIENBMRQwEgYDVQQDEwtS
-b290IENBIDEwHhcN${new Date(cert.notBefore).toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z${new Date(cert.notAfter).toISOString().replace(/[-:T]/g, '').slice(2, 14)} Z
-    MGgxCzAJBgNVBAYTAlVTMRMwEQYDVQQIEwpDYWxpZm9ybmlhMRQwEgYDVQQKEwtF
-eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(0, 16)}...
-    ----- END CERTIFICATE-----
-# CLM Automated Satellite Deployment Bundle
-# Domain: ${cert.domain}
-# Issuer: ${cert.issuer || 'DigiCert TLS RSA CA'}
-# Serial Number: ${cert.serialNumber}
-    `;
+    // Go substation: signed INSTALL_CERT job; the key never leaves the substation.
+    if ((await this.gatewayJobsService.agentKind(tenantId, effectiveGatewayId)) === 'SUBSTATION') {
+      const job = await this.gatewayJobsService.deployCertificate(
+        tenantId,
+        cert.id,
+        effectiveGatewayId,
+        { profile: effectiveTargetType === 'GATEWAY' ? 'NGINX' : effectiveTargetType, ...options },
+        actor,
+      );
+      await this.auditLogsService.log(tenantId, {
+        actorType: AuditActorType.USER,
+        actorId: actor?.id || 'system',
+        actorEmail: actor?.email || undefined,
+        action: AuditAction.CERT_DEPLOYED,
+        resourceType: 'CERTIFICATE',
+        resourceId: cert.id,
+        metadata: { domain: cert.domain, gatewayId: effectiveGatewayId, jobId: job.id, notBefore: job.notBefore, expiresAt: job.expiresAt },
+      });
+      return {
+        success: true,
+        commandId: job.id,
+        message: `Install job scheduled for ${cert.domain}. The substation picks it up on its next poll (runs at or after ${job.notBefore}, no later than ${job.expiresAt}).`,
+      };
+    }
+
+    const certBundle = cert.certificatePem;
 
     const isNginx = effectiveTargetType === 'NGINX';
     const isApache = effectiveTargetType === 'APACHE';
@@ -448,15 +501,15 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(
       targetConfig: {
         sslDir: '/etc/ssl/certs',
         certPath: isNginx
-          ? `/ etc / ssl / certs / ${cert.domain}.crt`
+          ? `/etc/ssl/certs/${cert.domain}.crt`
           : isApache
-            ? `/ etc / ssl / certs / ${cert.domain}.crt`
-            : `C: \\inetpub\\ssl\\${cert.domain}.crt`,
+            ? `/etc/ssl/certs/${cert.domain}.crt`
+            : `C:\\inetpub\\ssl\\${cert.domain}.crt`,
         keyPath: isNginx
-          ? `/ etc / ssl / private / ${cert.domain}.key`
+          ? `/etc/ssl/private/${cert.domain}.key`
           : isApache
-            ? `/ etc / ssl / private / ${cert.domain}.key`
-            : `C: \\inetpub\\ssl\\${cert.domain}.key`,
+            ? `/etc/ssl/private/${cert.domain}.key`
+            : `C:\\inetpub\\ssl\\${cert.domain}.key`,
         testCommand: isNginx ? 'nginx -t' : isApache ? 'apachectl configtest' : null,
         reloadCommand: isNginx ? 'nginx -s reload' : isApache ? 'systemctl reload apache2' : 'iisreset /restart',
         enforcePreFlight: true,
@@ -486,6 +539,14 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(
   }
 
   async delete(tenantId: string, id: string, actor?: { id: string; email?: string }): Promise<void> {
+    const cert = await this.findById(tenantId, id);
+    // An unexpired internal-CA certificate must stay on the CRL, so it is revoked
+    // and kept (it can be deleted once it has expired) instead of disappearing.
+    const unexpired = !cert.notAfter || new Date(cert.notAfter).getTime() > Date.now();
+    if (unexpired && (await this.internalCa.isIssuedByInternalCa(tenantId, cert.certificatePem))) {
+      if (cert.status !== CertStatus.REVOKED) await this.revoke(tenantId, id, { reason: 'CESSATION_OF_OPERATION', comments: 'Deleted' }, actor);
+      return;
+    }
     const success = await this.certificatesRepository.delete(tenantId, id);
     if (!success) {
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
@@ -498,6 +559,7 @@ eGFtcGxlIEluYzEXMBUGA1UEAxMO${Buffer.from(cert.domain).toString('base64').slice(
       action: AuditAction.CERT_REVOKED,
       resourceType: 'CERTIFICATE',
       resourceId: id,
+      metadata: { domain: cert.domain, deleted: true },
     });
   }
 

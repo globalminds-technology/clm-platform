@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Role, type User, type Tenant, TenantStatus } from '@clm/shared-types';
+import { Role, Permission, hasPermission, type User, type Tenant, TenantStatus } from '@clm/shared-types';
 import { api } from '../config/api';
 import { toast } from '@clm/ui';
 
@@ -25,6 +25,9 @@ interface AuthContextType {
   isCheckingStatus: boolean;
   isAuthLoaded: boolean;
   can: (action: TenantAction) => boolean;
+  /** Platform products enabled for the tenant (CLM, MONITORING). */
+  enabledProducts: string[];
+  hasProduct: (code: string) => boolean;
   isRole: (...roles: Role[]) => boolean;
 }
 
@@ -49,6 +52,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
 
+  const [enabledProducts, setEnabledProducts] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('clm_tenant_products') || '["CLM"]');
+    } catch {
+      return ['CLM'];
+    }
+  });
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
@@ -61,6 +71,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (res?.user) {
             setCurrentUser(res.user);
             localStorage.setItem('clm_tenant_user', JSON.stringify(res.user));
+          }
+          if (Array.isArray(res?.enabledProducts)) {
+            setEnabledProducts(res.enabledProducts);
+            localStorage.setItem('clm_tenant_products', JSON.stringify(res.enabledProducts));
           }
           if (res?.tenant) {
             setCurrentTenant(res.tenant);
@@ -93,10 +107,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
+    // End the session on the server too, so the refresh cookie cannot be reused.
+    void api.auth.logout().catch(() => undefined);
     localStorage.removeItem('clm_tenant_user');
     localStorage.removeItem('clm_tenant_org');
     localStorage.removeItem('clm_tenant_jwt');
     localStorage.removeItem('clm_access_token');
+    localStorage.removeItem('clm_tenant_products');
     setCurrentUser(null);
     setCurrentTenant(null);
     toast.info('Signed Out', 'You have been safely signed out.');
@@ -105,34 +122,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const can = useCallback(
     (action: TenantAction): boolean => {
       if (!currentUser?.role) return false;
-      const r = currentUser.role;
-      switch (action) {
-        case 'addCert':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER].includes(r);
-        case 'deploy':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER].includes(r);
-        case 'revoke':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD].includes(r);
-        case 'enrollGateway':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER].includes(r);
-        case 'manageTeam':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN].includes(r);
-        case 'manageSettings':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN].includes(r);
-        case 'managePolicy':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD].includes(r);
-        case 'viewAudit':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.AUDITOR].includes(r);
-        case 'viewCompliance':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.AUDITOR].includes(r);
-        case 'viewGateways':
-          return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER].includes(r);
-        default:
-          return false;
-      }
+      const need: Record<TenantAction, Permission> = {
+        addCert: Permission.CERTIFICATE_REQUEST,
+        deploy: Permission.CERTIFICATE_DEPLOY,
+        revoke: Permission.CERTIFICATE_REVOKE,
+        enrollGateway: Permission.GATEWAY_ENROLL,
+        manageTeam: Permission.USER_MANAGE,
+        manageSettings: Permission.ACCOUNT_MANAGE,
+        managePolicy: Permission.POLICY_MANAGE,
+        viewAudit: Permission.AUDIT_READ,
+        viewCompliance: Permission.AUDIT_READ,
+        viewGateways: Permission.GATEWAY_READ,
+      };
+      return hasPermission(currentUser.role, need[action]);
     },
     [currentUser?.role],
   );
+
+  const hasProduct = useCallback((code: string) => enabledProducts.includes(code), [enabledProducts]);
 
   const isRole = useCallback(
     (...roles: Role[]): boolean => {
@@ -173,6 +180,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isCheckingStatus,
         isAuthLoaded,
         can,
+        enabledProducts,
+        hasProduct,
         isRole,
       }}
     >
@@ -193,6 +202,7 @@ export const useAuth = () => {
         setCurrentUser: () => { },
         setCurrentTenant: () => { },
         logout: () => {
+          void api.auth.logout().catch(() => undefined);
           localStorage.removeItem('clm_tenant_user');
           localStorage.removeItem('clm_tenant_org');
           localStorage.removeItem('clm_tenant_jwt');
@@ -203,6 +213,8 @@ export const useAuth = () => {
         isCheckingStatus: false,
         isAuthLoaded: true,
         can: () => false,
+        enabledProducts: [] as string[],
+        hasProduct: () => false,
         isRole: () => false,
       };
     } catch {
@@ -216,6 +228,8 @@ export const useAuth = () => {
         isCheckingStatus: false,
         isAuthLoaded: false,
         can: () => false,
+        enabledProducts: [] as string[],
+        hasProduct: () => false,
         isRole: () => false,
       };
     }

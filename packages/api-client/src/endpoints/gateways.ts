@@ -11,6 +11,11 @@ import {
   type GatewayVersionRelease,
   type PublishGatewayReleaseRequest,
   type TriggerGatewayUpgradeResponse,
+  type GatewaySummary,
+  type GatewayJob,
+  type GatewayJobDetail,
+  type CreateDiscoveryJobRequest,
+  type UpdateGatewayPlacementRequest,
 } from '@clm/shared-types';
 
 export class GatewaysEndpoint {
@@ -66,6 +71,34 @@ export class GatewaysEndpoint {
 
   getCertificates(id: string): Promise<any[]> {
     return this.http.get<any[]>(`gateways/${id}/certificates`);
+  }
+
+  // Go substation (hub jobs)
+  getSummary(id: string): Promise<GatewaySummary> {
+    return this.http.get<GatewaySummary>(`gateways/${id}/summary`);
+  }
+
+  updatePlacement(id: string, data: UpdateGatewayPlacementRequest): Promise<GatewaySummary> {
+    return this.http.patch<GatewaySummary>(`gateways/${id}/placement`, data);
+  }
+
+  listJobs(id: string, filter: { status?: string; kind?: string; limit?: number } = {}): Promise<GatewayJob[]> {
+    const qs = new URLSearchParams(
+      Object.entries(filter).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]),
+    ).toString();
+    return this.http.get<GatewayJob[]>(`gateways/${id}/jobs${qs ? `?${qs}` : ''}`);
+  }
+
+  getJob(id: string, jobId: string): Promise<GatewayJobDetail> {
+    return this.http.get<GatewayJobDetail>(`gateways/${id}/jobs/${jobId}`);
+  }
+
+  cancelJob(id: string, jobId: string): Promise<GatewayJob> {
+    return this.http.post<GatewayJob>(`gateways/${id}/jobs/${jobId}/cancel`, {});
+  }
+
+  createDiscoveryJob(id: string, data: CreateDiscoveryJobRequest): Promise<GatewayJob[]> {
+    return this.http.post<GatewayJob[]>(`gateways/${id}/discovery-jobs`, data);
   }
 
   listReleases(): Promise<GatewayVersionRelease[]> {

@@ -21,6 +21,7 @@ import {
 import { Toaster, toast, PasswordInput } from '@clm/ui';
 import ShapeGrid from '../../../components/ShapeGrid/ShapeGrid';
 import { api } from '../../../config/api';
+import { startSso } from '../sso';
 
 interface PublicAuthProps {
   onBackToHome: () => void;
@@ -111,6 +112,32 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
   const [resetConfirmPassword, setResetConfirmPassword] = useState('');
   const [resetDevCodeHint, setResetDevCodeHint] = useState<string | null>(null);
   const [loginErrorHint, setLoginErrorHint] = useState(false);
+  // Company SSO: which IdP owns the typed email's domain (home-IdP discovery)
+  const [ssoInfo, setSsoInfo] = useState<{ sso: boolean; passwordAllowed: boolean; idpName?: string } | null>(null);
+  const [ssoBusy, setSsoBusy] = useState(false);
+  useEffect(() => {
+    if (authMode !== 'signin' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(authEmail.trim())) {
+      setSsoInfo(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      api.auth.ssoDiscover({ email: authEmail.trim() }).then(setSsoInfo).catch(() => setSsoInfo(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [authEmail, authMode]);
+
+  const continueWithSso = async () => {
+    setSsoBusy(true);
+    try {
+      const redirected = await startSso(authEmail.trim(), 'tenant-portal');
+      if (!redirected) toast.error('No company sign-in', 'Your email domain is not linked to a company identity provider.');
+    } catch (err: any) {
+      toast.error('Single sign-on unavailable', err?.message || 'Could not start company sign-in.');
+    } finally {
+      setSsoBusy(false);
+    }
+  };
+  const passwordHidden = !!ssoInfo?.sso && !ssoInfo.passwordAllowed;
 
   // Debounced check email uniqueness on registration
   useEffect(() => {
@@ -143,6 +170,10 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authMode === 'signin' && passwordHidden) {
+      await continueWithSso();
+      return;
+    }
     setIsSubmittingAuth(true);
 
     try {
@@ -737,6 +768,24 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                         />
                       </div>
 
+                      {ssoInfo?.sso && (
+                        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                          <p className="text-[11px] text-blue-900">
+                            <strong>{authEmail.split('@')[1]}</strong> signs in with <strong>{ssoInfo.idpName || 'your company identity provider'}</strong>.
+                            {!ssoInfo.passwordAllowed && ' Password sign-in is turned off for your organization.'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={continueWithSso}
+                            disabled={ssoBusy}
+                            className="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                          >
+                            {ssoBusy ? 'Redirecting...' : `Continue with ${ssoInfo.idpName || 'company SSO'}`}
+                          </button>
+                        </div>
+                      )}
+
+                      {!passwordHidden && (
                       <div className="space-y-1.5">
                         <PasswordInput
                           label="Password *"
@@ -761,6 +810,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                           }}
                         />
                       </div>
+                      )}
                     </div>
 
                     {loginErrorHint && (

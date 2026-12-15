@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { DeployTargetType, type Gateway } from '@clm/shared-types';
+import type { Gateway } from '@clm/shared-types';
 import { toast } from '@clm/ui';
 import { api } from '../../../config/api';
 
@@ -7,7 +7,6 @@ export function useGateways() {
   const [gateways, setGateways] = useState<Gateway[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
-  const [isSimulatingHandshake, setIsSimulatingHandshake] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedGatewayForCerts, setSelectedGatewayForCerts] = useState<Gateway | null>(null);
   const [gatewayCerts, setGatewayCerts] = useState<any[]>([]);
@@ -69,38 +68,6 @@ export function useGateways() {
     setShowEnrollModal(true);
   };
 
-  const handleSimulateHandshake = async (token?: string) => {
-    if (!token) return;
-    setIsSimulatingHandshake(true);
-    try {
-      const backendUrl = (import.meta as any).env?.VITE_API_URL || 'http://localhost:4000/api/v1';
-      const cleanUrl = backendUrl.replace(/\/$/, '');
-      const resp = await fetch(`${cleanUrl}/ingress/gateway/enroll`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token,
-          hostname: 'gw-satellite-vpc-01.internal',
-          ipAddress: '10.0.1.42',
-          version: '1.4.2',
-          targetTypesSupported: [DeployTargetType.AWS_ACM, DeployTargetType.NGINX],
-        }),
-      });
-
-      if (!resp.ok) {
-        throw new Error('Handshake rejected by backend control plane');
-      }
-
-      toast.success('Gateway Enrolled & Online', 'Zero-trust satellite gateway daemon successfully handshaked.');
-      setShowEnrollModal(false);
-      await fetchGateways();
-    } catch (err: any) {
-      toast.error('Handshake Failed', err.message || 'Could not complete handshake.');
-    } finally {
-      setIsSimulatingHandshake(false);
-    }
-  };
-
   return {
     gateways,
     setGateways,
@@ -108,14 +75,12 @@ export function useGateways() {
     isDeleting,
     showEnrollModal,
     setShowEnrollModal,
-    isSimulatingHandshake,
     selectedGatewayForCerts,
     setSelectedGatewayForCerts,
     gatewayCerts,
     isLoadingCerts,
     fetchGateways,
     handleOpenEnrollModal,
-    handleSimulateHandshake,
     handleDeleteGateway,
     handleDeleteOfflineGateways,
     loadGatewayCerts,

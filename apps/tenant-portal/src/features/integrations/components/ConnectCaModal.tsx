@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { CaProvider, type CreateCaIntegrationRequest, type CloudAccount } from '@clm/shared-types';
+import { CaProvider, ISSUER_CREDENTIAL_FIELDS, type CreateCaIntegrationRequest, type CloudAccount } from '@clm/shared-types';
+
+/** Issuers whose settings form comes from ISSUER_CREDENTIAL_FIELDS. */
+const GENERIC_PROVIDERS: string[] = [CaProvider.NAMECHEAP, CaProvider.GODADDY, CaProvider.GLOBALSIGN, CaProvider.AWS_ACM, CaProvider.GCP_CERTIFICATE_MANAGER, CaProvider.OCI_CERTIFICATES];
 import { Modal, PasswordInput, toast } from '@clm/ui';
 import { type ProviderCatalogItem } from '../types';
 import { BrandLogo } from './BrandLogos';
@@ -52,6 +55,9 @@ export const ConnectCaModal: React.FC<ConnectCaModalProps> = ({
   const [k8sClusterUrl, setK8sClusterUrl] = useState('');
   const [k8sNamespace, setK8sNamespace] = useState('cert-manager');
 
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const genericFields = selectedProvider && GENERIC_PROVIDERS.includes(selectedProvider.provider) ? ISSUER_CREDENTIAL_FIELDS[selectedProvider.provider] ?? [] : [];
+
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -82,6 +88,7 @@ export const ConnectCaModal: React.FC<ConnectCaModalProps> = ({
       setMscaTemplateName('WebServerEnterprise');
       setK8sClusterUrl('');
       setK8sNamespace('cert-manager');
+      setExtra({});
 
       if (selectedProvider.provider === CaProvider.CUSTOM_ACME) {
         setAcmeUrl('https://acme.internal.corp/directory');
@@ -125,6 +132,9 @@ const handleSubmit = async (e: React.FormEvent) => {
       k8sClusterUrl: k8sClusterUrl.trim() || undefined,
       k8sNamespace: k8sNamespace.trim() || undefined,
       isDefault,
+      ...(genericFields.length
+        ? { credentials: Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== '')) }
+        : {}),
     };
 
     await api.caIntegrations.create(payload);
@@ -268,9 +278,59 @@ return (
       )}
 
       {/* 3. GlobalSign, GoDaddy, The SSL Store, emSign */}
-      {(selectedProvider.provider === CaProvider.GLOBALSIGN ||
-        selectedProvider.provider === CaProvider.GODADDY ||
-        selectedProvider.provider === CaProvider.THE_SSL_STORE ||
+      {genericFields.length > 0 && (
+        <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+          {genericFields.map((f) => (
+            <div key={f.key}>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                {f.label}
+                {f.optional && <span className="font-normal text-slate-400"> (optional)</span>}
+              </label>
+              {f.key === 'cloudAccountId' ? (
+                <select
+                  required={!f.optional}
+                  value={extra[f.key] ?? ''}
+                  onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                >
+                  <option value="">Select a cloud account</option>
+                  {cloudAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.provider})
+                    </option>
+                  ))}
+                </select>
+              ) : f.multiline ? (
+                <textarea
+                  required={!f.optional}
+                  rows={4}
+                  value={extra[f.key] ?? ''}
+                  onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[11px] bg-white font-mono"
+                  placeholder="-----BEGIN ...-----"
+                />
+              ) : f.secret ? (
+                <PasswordInput
+                  value={extra[f.key] ?? ''}
+                  onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}
+                  placeholder="••••••••••••"
+                  required={!f.optional}
+                />
+              ) : (
+                <input
+                  type="text"
+                  required={!f.optional}
+                  value={extra[f.key] ?? ''}
+                  onChange={(e) => setExtra({ ...extra, [f.key]: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-mono"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(selectedProvider.provider === CaProvider.THE_SSL_STORE ||
         selectedProvider.provider === CaProvider.EMSIGN) && (
           <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
             <div>

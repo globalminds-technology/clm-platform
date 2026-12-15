@@ -8,10 +8,22 @@ import {
   ShieldCheck,
   Layers,
   Plus,
+  Server,
 } from 'lucide-react';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
 import type { TabType } from '../../types';
+import { Permission } from '@clm/shared-types';
+
+/** Owner tabs by permission: Operators run tenants and releases, Billing runs plans and invoices. */
+export const OWNER_TAB_PERMISSION: Record<TabType, Permission> = {
+  tenants: Permission.TENANT_MANAGE,
+  gateway: Permission.TENANT_MANAGE, // Operators and Super Admin, view only
+  subscriptions: Permission.PLAN_MANAGE,
+  billing: Permission.PLATFORM_BILLING,
+  releases: Permission.RELEASE_MANAGE,
+  compliance: Permission.PLATFORM_ADMIN,
+};
 
 interface AppLayoutProps {
   activeTab: TabType;
@@ -31,7 +43,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
 }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const { currentUser, logout } = useAuth();
+  const { currentUser, logout, can } = useAuth();
 
   const userName = currentUser
     ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email
@@ -41,13 +53,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       currentUser.email.slice(0, 2).toUpperCase()
     : 'BO';
 
-  const navItems = [
+  const navItems = ([
     {
       id: 'tenants',
       label: 'Organizations & RLS',
       icon: <Building2 className="h-5 w-5" />,
       active: activeTab === 'tenants',
       onClick: () => setActiveTab('tenants'),
+    },
+    {
+      id: 'gateway',
+      label: 'Main Gateway',
+      icon: <Server className="h-5 w-5" />,
+      active: activeTab === 'gateway',
+      onClick: () => setActiveTab('gateway'),
     },
     {
       id: 'subscriptions',
@@ -77,11 +96,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
     },
-  ];
+  ]).filter((item) => can(OWNER_TAB_PERMISSION[item.id as TabType]));
 
   const getHeaderTitle = () => {
     switch (activeTab) {
       case 'tenants': return 'Customer Organizations & Workspace Directory';
+      case 'gateway': return 'Main Gateway (Hub), Substations & Job Queue';
       case 'subscriptions': return 'Subscription Plans & Tier Quotas';
       case 'billing': return 'AWS Marketplace Metered Billing Service';
       case 'releases': return 'Gateway Daemon Binary Version Release Center';
@@ -94,6 +114,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       tenants: {
         title: 'Customer Organizations & Workspace Directory',
         content: 'Multi-tenant RLS workspace isolation, plan tiers, and active subscription MRR. Each tenant has isolated certificate inventory, gateway fleet, and billing.',
+      },
+      gateway: {
+        title: 'Main Gateway (Hub), Substations & Job Queue',
+        content: 'Health of the main gateway that substations connect to, every tenant\'s substations, and all scheduled, waiting, failed and stuck jobs. View only: customers manage their jobs in the Tenant Portal.',
       },
       subscriptions: {
         title: 'Subscription Plans & Tier Quotas',

@@ -8,6 +8,9 @@ export const SUPERADMIN_USER_KEY = 'clm_superadmin_user';
 
 export const api = createApiClient({
   baseUrl: API_BASE_URL,
+  appId: 'admin',
+  // Access tokens last minutes; the client renews them from the httpOnly refresh cookie.
+  onTokenRefreshed: token => localStorage.setItem(SUPERADMIN_TOKEN_KEY, token),
   getAuthToken: () => localStorage.getItem(SUPERADMIN_TOKEN_KEY),
   onUnauthorized: () => {
     if (localStorage.getItem(SUPERADMIN_TOKEN_KEY)) {

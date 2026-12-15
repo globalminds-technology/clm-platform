@@ -26,7 +26,7 @@ import {
 } from '@clm/shared-types';
 import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
-import { API_BASE_URL } from '../../../config/api';
+import { api } from '../../../config/api';
 import { Role } from '@clm/shared-types';
 
 const ManualDnsChallengeCard: React.FC<{
@@ -41,10 +41,7 @@ const ManualDnsChallengeCard: React.FC<{
     let cancelled = false;
     const loadChallenge = async () => {
       try {
-        const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-        const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/manual-dns-challenge`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
+        const resp = await api.http.raw(`certificates/${cert.id}/manual-dns-challenge`);
         if (resp.ok && !cancelled) {
           const data = await resp.json();
           setChallenge(data);
@@ -62,13 +59,9 @@ const ManualDnsChallengeCard: React.FC<{
   const handleVerify = async () => {
     setIsVerifying(true);
     try {
-      const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-      const resp = await fetch(`${API_BASE_URL}/certificates/${cert.id}/verify-manual-dns`, {
+      const resp = await api.http.raw(`certificates/${cert.id}/verify-manual-dns`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
@@ -177,12 +170,12 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   const isCritical =
     !isRevoked &&
     !isPendingValidation &&
-    (selectedCert.status === CertStatus.EXPIRED || selectedCert.daysRemaining <= 7);
+    (selectedCert.status === CertStatus.EXPIRED || (selectedCert.daysRemaining ?? Infinity) <= 7);
   const isExpiring =
     !isRevoked &&
     (isPendingValidation ||
       selectedCert.status === CertStatus.EXPIRING_SOON ||
-      (selectedCert.daysRemaining <= 30 && selectedCert.daysRemaining > 7));
+      ((selectedCert.daysRemaining ?? Infinity) <= 30 && (selectedCert.daysRemaining ?? Infinity) > 7));
 
   const linkedGateway = gateways.find((g) => g.id === selectedCert.gatewayId);
   const linkedCloudAccount = cloudAccounts.find((c) => c.id === selectedCert.cloudAccountId);
@@ -299,6 +292,21 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
         </div>
       </div>
 
+      {isRevoked && selectedCert.caRevocationStatus && selectedCert.caRevocationStatus !== 'NOT_ISSUED' && (
+        <div
+          role="status"
+          className={`p-3.5 rounded-2xl border text-xs ${selectedCert.caRevocationStatus === 'PUBLISHED'
+              ? 'bg-emerald-50 border-emerald-100 text-emerald-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+        >
+          <p className="font-bold">
+            {selectedCert.caRevocationStatus === 'PUBLISHED' ? 'Revocation published' : 'Action needed at the certificate authority'}
+          </p>
+          <p className="mt-0.5">{selectedCert.caRevocationDetail}</p>
+        </div>
+      )}
+
       {/* 4 Summary Stat Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div
@@ -330,7 +338,9 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                 >
                   {isRevoked
                     ? 'Revoked'
-                    : selectedCert.daysRemaining > 0
+                    : selectedCert.daysRemaining === null
+                      ? 'Not issued yet'
+                      : selectedCert.daysRemaining > 0
                       ? `${selectedCert.daysRemaining} days`
                       : 'Expired'}
                 </div>
@@ -342,7 +352,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   <InfoBubble content="Exact notAfter timestamp extracted from the X.509 certificate body." />
                 </div>
                 <div className="text-xs font-extrabold text-blue-900 mt-1.5 truncate">
-                  {new Date(selectedCert.notAfter).toLocaleDateString()}
+                  {(selectedCert.notAfter ? new Date(selectedCert.notAfter).toLocaleDateString() : 'Not issued yet')}
                 </div>
               </div>
 

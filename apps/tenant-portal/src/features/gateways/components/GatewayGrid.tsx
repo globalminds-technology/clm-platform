@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Server, Plus, Lock, Shield, Trash2, ExternalLink, Eye } from 'lucide-react';
+import { Server, Plus, Lock, Shield, Trash2, Eye } from 'lucide-react';
 import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
-import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
-import { api } from '../../../config/api';
+import { StatusBadge, ConfirmDialog } from '@clm/ui';
 
 interface GatewayGridProps {
   gateways: Gateway[];
@@ -142,27 +141,6 @@ export const GatewayGrid: React.FC<GatewayGridProps> = ({
                       <span>Details</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const res = await api.auth.createGatewayJumpToken({
-                          gatewayId: gw.id,
-                          gatewayHost: gw.ipAddress || 'localhost',
-                          gatewayPort: 8080,
-                        });
-                        toast.success('SSO Jump Initiated', `Opening Edge Gateway Console for ${gw.name}`);
-                        window.open(res.jumpUrl, '_blank');
-                      } catch (err: any) {
-                        toast.error('SSO Jump Failed', err?.message || 'Could not generate SSO jump token');
-                      }
-                    }}
-                    className="px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-all flex items-center gap-1 cursor-pointer"
-                    title="1-Click SSO Jump into Edge Gateway Console"
-                  >
-                    <ExternalLink className="h-3 w-3 text-indigo-600" />
-                    <span>Edge Console (SSO)</span>
-                  </button>
                   {onViewCertificates ? (
                     <button
                       type="button"

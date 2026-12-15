@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Briefcase, Lock, Mail, AlertCircle } from 'lucide-react';
 import { PasswordInput } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../config/api';
+import { api, PORTAL_URL } from '../../config/api';
 
 export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
@@ -100,6 +100,11 @@ export const LoginScreen: React.FC = () => {
             {isSubmitting ? 'Signing in...' : 'Sign In to SaaS Controller'}
           </button>
         </form>
+
+        <p className="text-[11px] text-slate-500">
+          For platform staff only. Organization admins manage their account (SSO, users, plan) in the{' '}
+          <a href={PORTAL_URL} className="font-semibold text-blue-600 hover:underline">Tenant Portal</a> under Account.
+        </p>
 
         <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-medium">
           <span>RBAC: SAAS_OPERATOR / SUPER_ADMIN</span>

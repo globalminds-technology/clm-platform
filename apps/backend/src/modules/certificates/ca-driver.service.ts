@@ -1,11 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as acme from 'acme-client';
 import * as crypto from 'crypto';
+import { DnsService } from '../issuance/dns/dns.service';
 import { Route53Client, ChangeResourceRecordSetsCommand, ListHostedZonesByNameCommand } from '@aws-sdk/client-route-53';
 import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { CloudAccountsRepository } from '../cloud-accounts/cloud-accounts.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
+import { InternalCaService } from './internal-ca.service';
 import { CaProvider, CertStatus, CloudProvider } from '@clm/shared-types';
 
 export class CaPendingVerificationError extends Error {
@@ -49,6 +51,8 @@ export class CaDriverService {
     private readonly cloudAccountsRepository: CloudAccountsRepository,
     private readonly cryptoService: CryptoService,
     private readonly caIntegrationsService: CaIntegrationsService,
+    private readonly internalCa: InternalCaService,
+    private readonly dns: DnsService,
   ) { }
 
   /**
@@ -109,65 +113,26 @@ export class CaDriverService {
   }
 
   /**
-   * Built-in Internal Private CA Driver for .internal / .local VPC domains
-   * Generates a real X.509 certificate (90-day validity) using node-forge.
+   * Per-tenant internal CA: signs the CSR as submitted (the key stays with whoever made
+   * the CSR). The CA key is stored encrypted; see InternalCaService.
    */
   private async issueViaInternalCa(options: AcmeIssueOptions): Promise<AcmeIssueResult> {
-    const forge = await import('node-forge');
-    const keyPair = await new Promise<any>((resolve, reject) => {
-      forge.pki.rsa.generateKeyPair({ bits: 2048, workers: -1 }, (err: any, keys: any) => {
-        if (err) reject(err);
-        else resolve(keys);
-      });
-    });
-
-    const cert = forge.pki.createCertificate();
-    cert.publicKey = keyPair.publicKey;
-    const serialHex = crypto.randomBytes(16).toString('hex').toUpperCase();
-    cert.serialNumber = serialHex;
-
-    const notBefore = new Date();
-    const notAfter = new Date(notBefore.getTime() + 90 * 24 * 60 * 60 * 1000);
-    cert.validity.notBefore = notBefore;
-    cert.validity.notAfter = notAfter;
-
-    cert.setSubject([{ name: 'commonName', value: options.domain }]);
-    cert.setIssuer([
-      { name: 'commonName', value: 'CLM Internal Private CA' },
-      { name: 'organizationName', value: 'CLM Platform' },
-    ]);
-
-    const sans = options.sans && options.sans.length > 0 ? options.sans : [options.domain];
-    cert.setExtensions([
-      { name: 'basicConstraints', cA: false },
-      { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-      { name: 'extKeyUsage', serverAuth: true, clientAuth: true },
-      {
-        name: 'subjectAltName',
-        altNames: sans.map((d) => ({ type: 2, value: d })),
-      },
-    ]);
-
-    cert.sign(keyPair.privateKey, forge.md.sha256.create());
-
-    const certificatePem = forge.pki.certificateToPem(cert);
-    const privateKeyPem = forge.pki.privateKeyToPem(keyPair.privateKey);
-    const derBytes = forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
-    const fingerprintSha256 = crypto
-      .createHash('sha256')
-      .update(Buffer.from(derBytes, 'binary'))
-      .digest('hex');
-
+    const names = [...new Set([options.domain, ...(options.sans || [])].map(n => n.toLowerCase()))];
+    const signed = await this.internalCa.signCsr(options.tenantId, options.csrPem, names);
     return {
-      certificatePem,
-      privateKeyPem,
-      issuer: 'CLM Internal Private CA',
-      sans,
-      notBefore: notBefore.toISOString(),
-      notAfter: notAfter.toISOString(),
-      serialNumber: serialHex,
-      fingerprintSha256,
+      certificatePem: signed.certificatePem,
+      issuer: 'CertFlow Internal CA',
+      sans: names,
+      notBefore: signed.notBefore,
+      notAfter: signed.notAfter,
+      serialNumber: signed.serialNumber,
+      fingerprintSha256: signed.fingerprintSha256,
     };
+  }
+
+  /** Issues through the tenant's internal CA (used by the request workflow). */
+  issueInternal(tenantId: string, csrPem: string, names: string[]) {
+    return this.internalCa.signCsr(tenantId, csrPem, names);
   }
 
   /**
@@ -408,7 +373,10 @@ export class CaDriverService {
     const challengeCreateFn = async (authz: any, challenge: any, keyAuthorization: string) => {
       if (challenge.type !== 'dns-01') return;
       const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
-      this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}' => '${keyAuthorization}'`);
+      this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}'`);
+      // Tenant DNS providers (Route 53, Cloudflare, GoDaddy, Namecheap, Azure, GCP, OCI) come first.
+      const viaDns = await this.dns.publish(options.tenantId, { name: dnsRecordName, type: 'TXT', value: keyAuthorization, purpose: 'ACME_DNS01', referenceId: `acme:${dnsRecordName}` }).catch(() => null);
+      if (viaDns?.mode === 'AUTO' && viaDns.status !== 'FAILED') return;
 
       if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
         await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
@@ -429,6 +397,7 @@ export class CaDriverService {
       if (challenge.type !== 'dns-01') return;
       const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
       this.logger.log(`DNS-01 Challenge: Cleaning up TXT record '${dnsRecordName}'`);
+      await this.dns.cleanup(options.tenantId, `acme:${dnsRecordName}`).catch(() => undefined);
 
       if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
         try {
@@ -936,7 +905,7 @@ export class CaDriverService {
 
     const notBefore = new Date(x509.validFrom).toISOString();
     const notAfter = new Date(x509.validTo).toISOString();
-    const serialNumber = x509.serialNumber || Math.random().toString(16).substring(2, 18);
+    const serialNumber = x509.serialNumber;
     const fingerprintSha256 = x509.fingerprint256?.replace(/:/g, '').toLowerCase() || '';
 
     const sans = x509.subjectAltName

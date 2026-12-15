@@ -1,3 +1,5 @@
+import { TenantContextService } from '../tenancy/tenant-context.service';
+import { ROLE_PERMISSIONS, Role as RoleEnum } from '@clm/shared-types';
 import {
   Controller,
   Post,
@@ -14,7 +16,11 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Response, Request } from 'express';
 import { AuthService, AuthResult } from './auth.service';
+import { clientIp } from '../../modules/security/security-events.service';
 import { SsoService } from './sso.service';
+import { SessionsService } from './sessions.service';
+import { authAppOf, bearerFrom, clearAuthCookies, refreshTokenFrom, setAuthCookies } from './auth-cookies';
+import { Throttle } from '@nestjs/throttler';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -25,8 +31,6 @@ import { TenantsService } from '../../modules/tenants/tenants.service';
 import { UsersService } from '../../modules/users/users.service';
 import {
   type RegisterTenantRequest,
-  type GatewayJumpTokenRequest,
-  type VerifyGatewayJumpTokenRequest,
 } from '@clm/shared-types';
 
 @ApiTags('Auth')
@@ -35,46 +39,32 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly ssoService: SsoService,
+    private readonly sessions: SessionsService,
     private readonly tenantsService: TenantsService,
     private readonly usersService: UsersService,
+    private readonly tenantContext: TenantContextService,
   ) { }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
   @Post('register-tenant')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Self-serve tenant signup with immediate ACTIVE workspace access' })
   @ApiResponse({ status: 201, description: 'Organization created and authenticated' })
   async registerTenant(
     @Body() dto: RegisterTenantRequest,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const { tenant, adminUser } = await this.tenantsService.register(dto);
-    const tokens = this.authService.createTokensForUser(adminUser);
-
-    res.cookie('clm_refresh_token', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/api/v1/auth',
-    });
-
-    res.cookie('clm_access_token', tokens.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: process.env.NODE_ENV === 'production' ? 15 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
-      path: '/',
-    });
-
-    return {
-      tenant,
-      user: adminUser,
-      tokens,
-    };
+    const app = authAppOf(req);
+    const tokens = await this.authService.createTokensForUser(adminUser, { app, ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
+    setAuthCookies(res, tokens, app);
+    return { tenant, user: adminUser, tokens };
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate user with email and Argon2 password' })
@@ -82,27 +72,12 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid email or password' })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
-    const result = await this.authService.login(dto);
-
-    // Set secure httpOnly cookie for refresh token per .coderabbit.yaml security rules
-    res.cookie('clm_refresh_token', result.tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      path: '/api/v1/auth',
-    });
-
-    // Also set access token cookie for browser clients
-    res.cookie('clm_access_token', result.tokens.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      path: '/',
-    });
+    const app = authAppOf(req);
+    const result = await this.authService.login(dto, { app, ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
+    setAuthCookies(res, result.tokens, app);
 
     let tenant: any = null;
     if (result.user.tenantId) {
@@ -120,6 +95,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset verification code' })
@@ -129,6 +105,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset account password with verification code' })
@@ -139,6 +116,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new access token' })
@@ -148,32 +126,23 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const token = req.cookies?.['clm_refresh_token'] || (req.body as any)?.refreshToken;
+    const app = authAppOf(req);
+    const token = refreshTokenFrom(req, app);
     if (!token) {
       throw new UnauthorizedException('Refresh token is required');
     }
-
-    const tokens = await this.authService.refreshToken(token);
-
-    res.cookie('clm_refresh_token', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/api/v1/auth',
-    });
-
-    res.cookie('clm_access_token', tokens.accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: process.env.NODE_ENV === 'production' ? 15 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000,
-      path: '/',
-    });
-
+    let tokens;
+    try {
+      tokens = await this.sessions.refresh(token, app);
+    } catch (e) {
+      clearAuthCookies(res, app);
+      throw e;
+    }
+    setAuthCookies(res, tokens, app);
     return {
       accessToken: tokens.accessToken,
       expiresIn: tokens.expiresIn,
+      user: { id: tokens.user.id, email: tokens.user.email, tenantId: tokens.user.tenantId, role: tokens.user.role },
     };
   }
 
@@ -182,13 +151,16 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout and clear authentication cookies' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  async logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie('clm_refresh_token', { path: '/api/v1/auth' });
-    res.clearCookie('clm_access_token', { path: '/' });
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const app = authAppOf(req);
+    // End the session on the server, not just the cookies in this browser.
+    await this.sessions.revokeByToken(refreshTokenFrom(req, app) || bearerFrom(req), 'LOGOUT').catch(() => undefined);
+    clearAuthCookies(res, app);
     return { success: true, message: 'Logged out successfully' };
   }
 
   @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('check-email')
   @ApiOperation({ summary: 'Check if email is already registered across any organization' })
   @ApiResponse({ status: 200, description: 'Email availability status' })
@@ -225,9 +197,17 @@ export class AuthController {
         // ignore
       }
     }
+    let enabledProducts: string[] = [];
+    if (user.tenantId) {
+      enabledProducts = await this.tenantContext
+        .withTenantContext(user.tenantId, async c => (await c.query(`SELECT product_code FROM tenant_products WHERE enabled ORDER BY product_code`)).rows.map(r => r.product_code))
+        .catch(() => []);
+    }
     return {
       user: fullUser,
       tenant,
+      enabledProducts,
+      permissions: ROLE_PERMISSIONS[(fullUser.role as RoleEnum)] ?? [],
     };
   }
 
@@ -237,31 +217,6 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Keycloak SSO configuration' })
   getKeycloakConfig() {
     return this.ssoService.getKeycloakConfig();
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('sso/gateway-jump-token')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Generate 1-click ephemeral SSO Jump Token to Gateway Portal (:8080)' })
-  @ApiResponse({ status: 200, description: 'Signed gateway jump token and redirect URL' })
-  async generateGatewayJumpToken(
-    @CurrentUser() user: any,
-    @Body() dto: GatewayJumpTokenRequest,
-  ) {
-    if (!user) {
-      throw new UnauthorizedException('Authentication required');
-    }
-    return this.ssoService.generateGatewayJumpToken(user, dto);
-  }
-
-  @Public()
-  @Post('sso/verify-gateway-token')
-  @ApiOperation({ summary: 'Verify gateway jump token from Gateway daemon edge console' })
-  @ApiResponse({ status: 200, description: 'Verified identity and gateway session token' })
-  async verifyGatewayJumpToken(
-    @Body() dto: VerifyGatewayJumpTokenRequest,
-  ) {
-    return this.ssoService.verifyGatewayJumpToken(dto);
   }
 }
 

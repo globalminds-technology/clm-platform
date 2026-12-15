@@ -1,3 +1,4 @@
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import {
@@ -13,6 +14,7 @@ import {
   type PublishGatewayReleaseRequest,
   type TriggerGatewayUpgradeRequest,
   type TriggerGatewayUpgradeResponse,
+  Permission,
 } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
@@ -99,7 +101,7 @@ export class GatewaysController {
   }
 
   @Post('enroll')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_ENROLL)
   @ApiOperation({ summary: 'Generate a single-use token to enroll a new gateway daemon' })
   @ApiResponse({ status: 201, description: 'Enrollment token generated' })
   async enroll(
@@ -148,7 +150,7 @@ export class GatewaysController {
   }
 
   @Delete('cleanup/offline')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Clean up all offline/unused gateways' })
   @ApiResponse({ status: 200, description: 'Offline gateways deleted' })
   async deleteOffline(
@@ -171,7 +173,7 @@ export class GatewaysController {
   }
 
   @Delete(':id')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Delete a gateway daemon registration (and optionally its AWS CloudFormation stack)' })
   @ApiResponse({ status: 200, description: 'Gateway deleted' })
   async delete(
@@ -216,7 +218,7 @@ export class GatewaysController {
   }
 
   @Post('provision-cloud')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_ENROLL)
   @ApiOperation({ summary: 'Automated direct cloud gateway deployment into customer VPC (CloudFormation)' })
   @ApiResponse({ status: 201, description: 'CloudFormation stack deployment initiated' })
   async provisionCloud(
@@ -256,7 +258,7 @@ export class GatewaysController {
   }
 
   @Post(':id/upgrade')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Trigger rolling upgrade of a gateway daemon to a target version' })
   @ApiResponse({ status: 200, description: 'Upgrade command dispatched' })
   async triggerUpgrade(

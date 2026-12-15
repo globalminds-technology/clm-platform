@@ -1,5 +1,5 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsArray, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CloudProvider, CloudAccountAuthType } from '@clm/shared-types';
 
 export class CreateCloudAccountDto {
@@ -62,5 +62,17 @@ export class CreateCloudAccountDto {
   @IsString()
   @IsOptional()
   gcpServiceAccountJson?: string;
+
+  @ApiPropertyOptional() @IsString() @IsOptional() ociTenancyOcid?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() ociUserOcid?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() ociFingerprint?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() ociPrivateKey?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() ociCompartmentOcid?: string;
+
+  @ApiPropertyOptional({ description: 'AWS regions to inventory', example: ['us-east-1', 'eu-west-1'] })
+  @IsArray() @IsString({ each: true }) @IsOptional() regions?: string[];
+
+  @ApiPropertyOptional({ description: 'Azure Key Vault URIs to inventory' })
+  @IsArray() @IsString({ each: true }) @IsOptional() vaultUris?: string[];
 }
 

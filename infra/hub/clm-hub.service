@@ -1,0 +1,21 @@
+[Unit]
+Description=CertFlow CLM hub (substations connect here over mTLS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=clm-hub
+Group=clm-hub
+EnvironmentFile=/etc/clm-hub/hub.env
+ExecStart=/usr/local/bin/clm-hub
+Restart=always
+RestartSec=5
+# Port 8443 needs no root. Read-only system, private /tmp, no privilege escalation.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/etc/clm-hub
+
+[Install]
+WantedBy=multi-user.target

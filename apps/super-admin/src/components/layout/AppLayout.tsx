@@ -92,7 +92,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     switch (activeTab) {
       case 'fleet': return 'Satellite Gateway Fleet Telemetry';
       case 'on-prem': return 'On-Premises Bastions & VM Endpoints';
-      case 'ca-vendors': return 'Upstream Certificate Authority API Health';
+      case 'ca-vendors': return 'Certificate Provider Health';
       case 'health': return 'Platform PostgreSQL & Service Mesh Health';
       case 'audit': return 'Operational Technical Audit Trail';
     }
@@ -110,11 +110,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       },
       'ca-vendors': {
         title: 'CA Provider API Health (BYO-CA)',
-        content: 'Health and reachability of supported upstream Certificate Authority APIs. Tenants bring and pay for their own CA accounts directly in Tenant Portal.',
+        content: 'Built from tenants\' connected provider accounts and their orders in the last 24 hours.',
       },
       health: {
         title: 'Platform Health',
-        content: 'PostgreSQL RLS connection pools, Redis cache status, and queue telemetry. Real-time monitoring of database replication lag, connection pools, and event broker uptime.',
+        content: 'Live PostgreSQL connection pool, query latency, RLS status and fleet counts.',
       },
       audit: {
         title: 'Operational Audit Trail',

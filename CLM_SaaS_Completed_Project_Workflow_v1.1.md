@@ -11,7 +11,7 @@ A practical description of how the finished CLM platform is used, how its servic
 | **Intended readers** | Product team, engineering, security, operations, enterprise customers and marketplace reviewers |
 | **Document version** | 1.1 (Updated) |
 | **Prepared** | 27 November 2026 |
-| **Status** | Target-state workflow — aligned with Tenant Portal, Gateway Portal (SSO Jump), and CT Surveillance |
+| **Status** | Target-state workflow — aligned with Tenant Portal, Go hub/substations, and CT Surveillance |
 
 > **Important scope note:** This document describes the intended end-to-end experience after the product has been fully developed. It is deliberately organised around customer outcomes and operational workflows rather than repeating the original technical specification. Provider support and automation are described as target-state capabilities; they must be validated in implementation and certification testing before being advertised as generally available.
 
@@ -45,7 +45,7 @@ The CLM SaaS platform is designed for organisations that manage digital certific
 | **CISO / Head of Security** | Risk visibility, policy enforcement, CT shadow-IT alerts, audit evidence and confidence that critical certificates are monitored. |
 | **PKI Manager / Security Architect** | Control over CA integrations, certificate profiles, key algorithms, validation methods and lifecycle policies. |
 | **Infrastructure / Cloud Architect** | Visibility across deployment locations and safe integration with cloud and private infrastructure via Satellite Gateways. |
-| **DevOps / SRE Engineer** | Repeatable issuance and renewal workflows, deployment automation, 1-click Edge Console access, status feedback and recovery. |
+| **DevOps / SRE Engineer** | Repeatable issuance and renewal workflows, deployment automation, substation job tracking, status feedback and recovery. |
 | **Application Owner** | Clear ownership, expiry notifications and confidence that service certificates are current. |
 | **Compliance / Audit Team** | Traceable activity, inventory reports, ownership records and evidence of operational controls. |
 
@@ -64,7 +64,7 @@ An organisation with a growing or distributed certificate estate, multiple infra
 7. Deployment workflow and supported targets
 8. Automated renewal and failure recovery
 9. Monitoring, alerts and audit history
-10. Integrations, credential handling and Gateway Edge Console
+10. Integrations, credential handling and substations
 11. Tenant administration and platform operations
 12. Security, privacy and compliance operating model
 13. Subscription, onboarding and marketplace customer experience
@@ -86,7 +86,7 @@ Certificates are often managed separately by application teams, infrastructure t
 * **Lifecycle visibility:** status, issuer, domain names, validity, algorithm, ownership, environment and deployment location.
 * **Discovery & CT surveillance:** active network scanning via Satellite Gateways plus passive public Certificate Transparency (RFC 6962) monitoring to catch shadow IT.
 * **Controlled issuance:** certificate requests are routed through an approved certificate authority (CA), policy guardrails and domain-control validation process.
-* **Managed deployment & Edge Console:** approved certificate material is delivered to a selected deployment target through a secure integration or customer-side Satellite Gateway, with 1-click SSO Jump access to the Gateway Portal (Edge Console).
+* **Managed deployment:** approved certificate material is delivered to a selected deployment target through a secure integration or customer-side Satellite Gateway. Substations run signed jobs from the hub and report progress back to the Tenant Portal.
 * **Renewal automation:** certificates approaching expiry enter a renewal workflow, with progress, exceptions and deployment confirmation visible to operators.
 * **Governance:** role-based access, protected integration credentials, 4-Eyes approval controls and a traceable activity history.
 
@@ -103,7 +103,7 @@ The platform separates responsibilities between the CLM service operator and the
 | **CLM Platform Administrator (`SUPER_ADMIN`)** | Operate the SaaS service; review tenant onboarding; manage platform-wide configuration, gateway release rollouts, service health and support cases. | Platform-level tenant status, service configuration, release publishing and operational diagnostics. No routine access to customer private keys. |
 | **Tenant Owner / Organisation Admin (`TENANT_ADMIN`)** | Set up the organisation, invite users, configure integrations, approve operational policies and manage subscription settings. | Manage tenant settings, users, integrations, gateways, certificates and policies. |
 | **PKI / Security Administrator (`SECURITY_LEAD`)** | Manage CA connections, certificate profiles, key policies, validation methods, CT shadow-IT alerts and 4-Eyes approvals. | Configure issuance and lifecycle controls; approve high-risk requests; review sensitive audit events. |
-| **Infrastructure / DevOps Operator (`DEVOPS_ENGINEER`)** | Connect infrastructure, enrol Satellite Gateways, launch Edge Console via SSO Jump, run scanners, select deployment targets and monitor deployment results. | Register targets, initiate permitted requests, approve or execute deployments, access Gateway Portal. |
+| **Infrastructure / DevOps Operator (`DEVOPS_ENGINEER`)** | Connect infrastructure, enrol substations, run discovery scans, select deployment targets and monitor deployment results. | Register targets, initiate permitted requests, approve or execute deployments, cancel scheduled substation jobs. |
 | **Application / Service Owner** | Declare the domains and services requiring certificates; confirm ownership and maintenance windows. | View assigned certificates, receive alerts and request changes within scope. |
 | **Auditor / Read-Only User (`AUDITOR` / `VIEWER`)** | Review certificate inventory, configuration evidence, audit history and compliance reports. | Read-only access to authorised tenant records and reports. |
 
@@ -123,7 +123,7 @@ This is the normal journey from first purchase or trial through a working produc
 5. **Set lifecycle & security guardrails (`Compliance & Policy`):** The organisation defines allowed issuers, minimum key sizes, maximum validity caps, 4-Eyes approval requirements (e.g., wildcard domains), renewal lead time and notification recipients.
 6. **Discover & build the certificate inventory (`Discovery & CT`):** The customer runs Network Scanners (via Internet Edge or Satellite Gateways), monitors global CT logs for shadow IT, uses Live TLS Watchdog probes, or syncs AWS ACM / imports existing certificates.
 7. **Issue, deploy and manage certificates (`Certificates`):** The customer requests new certificates (with automated DCV) or manages imported ones, monitors expiry timelines and deploys certificates safely to NGINX, Apache, AWS ALB/ACM or Kubernetes.
-8. **Operate at the edge (`Gateway Portal / Edge Console`):** Operators launch the Gateway Portal via 1-click SSO Jump from any gateway to inspect the Zero-Trust local keystore (`chmod 0600`), run pre-flight checks, import external paid CA certificates and review gateway-scoped command execution logs.
+8. **Operate at the edge (substations):** From Tenant Portal → Gateways → details, operators see substation health (from its poll interval), location, version and client-certificate expiry, follow each job's progress, cancel jobs that have not started and schedule network or file discovery scans.
 9. **Operate and monitor (`Dashboard` & `Alerts`):** CLM tracks the Certificate Security Report score, sends SMTP/webhook alerts ahead of expiry, processes approved requests and renews eligible certificates automatically.
 10. **Review and audit (`Audit Logs` & `Compliance Audits`):** Administrators and auditors review chronological activity logs, export PCI-DSS / NIST / SOC 2 audit reports and address policy exceptions.
 
@@ -163,7 +163,7 @@ The inventory is the operational foundation of CLM. It answers: what certificate
 * **Certificate Transparency (CT) Log Surveillance:** Passive RFC 6962 monitoring polls public CT streams for customer domain roots to detect Shadow IT, unauthorized contractor certificates or unapproved CAs in real time.
 * **Live TLS Watchdog (Single-Endpoint Probe):** On-demand real-time TLS probe inside *Add Certificate* to inspect and immediately onboard a live endpoint for expiry monitoring.
 * **Cloud and Platform Integrations:** Supported APIs (such as AWS ACM Sync) list and import certificate resources from connected cloud accounts.
-* **Gateway-Assisted Inventory & Paid CA Import:** An enrolled Satellite Gateway reports bound certificates and allows importing third-party/externally purchased paid CA certificates directly via the Edge Console.
+* **Gateway-Assisted Inventory & Paid CA Import:** An enrolled Satellite Gateway reports bound certificates and externally purchased certificates can be imported in the Tenant Portal and installed by the substation that holds the key.
 * **Manual Registration:** An administrator enters a domain, endpoint or certificate details when automated discovery is not available.
 
 ### Inventory Data Displayed
@@ -264,7 +264,7 @@ The **Dashboard (Certificate Security Report)** presents plain-English, actionab
 
 ---
 
-## 10. Integrations, Credential Handling and Gateway Edge Console
+## 10. Integrations, Credential Handling and Substations
 
 ### Integration Classes
 * **Certificate Authorities (CA):** Public CAs (DigiCert, Sectigo, GlobalSign, GoDaddy, The SSL Store, emSign), ACME directories (Let's Encrypt, ZeroSSL, Buypass, Telia, Custom ACME) and Enterprise/Private PKI (MSCA, AWS PCA, Azure Key Vault, HashiCorp Vault, Kubernetes cert-manager).
@@ -274,14 +274,11 @@ The **Dashboard (Certificate Security Report)** presents plain-English, actionab
 ### Credential Lifecycle
 Credentials are submitted over TLS, encrypted at rest using **AES-256-GCM** envelope encryption, displayed only in masked form in the UI and decrypted strictly in-memory for authorised operations.
 
-### Gateway Trust & Edge Console (Gateway Portal)
-* **Zero-Trust Enrollment:** A Satellite Gateway is enrolled using a short-lived, single-use token (via AWS CloudFormation Auto-Deploy, Existing EC2, or On-Prem/Docker). It communicates strictly **outbound over HTTPS/mTLS (Port 443)**—requiring zero open inbound ports in the customer's private VPC.
-* **1-Click SSO Jump into Gateway Portal:** From the Tenant Portal, authorised operators can launch the dedicated **Gateway Portal (Edge Console)** using a short-lived signed SSO Jump Token. Inside the Edge Console, operators can:
-  * View **Edge Console Telemetry** (daemon status, version, VPC topology, `0 Keys in Cloud DB` assurance).
-  * Inspect the **Zero-Trust Keystore** (`chmod 0600` local edge bindings).
-  * Review **Bound Certificates** & run **Pre-Flight Checks** (`NGINX` / `Apache`).
-  * **Import Paid CA Certificates** directly onto the edge node with inline PEM validation.
-  * Inspect gateway-scoped **Command Execution & Audit Logs** and **Edge RBAC & SSO** session boundaries.
+### Substations and the hub
+* **Zero-Trust Enrollment:** A substation is enrolled with a short-lived, single-use token (AWS CloudFormation, existing EC2, or on-prem/Docker). It generates its own key, receives a client certificate from the hub and communicates strictly **outbound over mTLS**, with no inbound ports in the customer network.
+* **Signed jobs:** The hub hands out Ed25519-signed jobs (CSR generation, install with config test/reload/verify/rollback, discovery, HTTP-01, upgrade). Jobs run only inside their window and never after the certificate expires; prefetched jobs still run while the hub is unreachable.
+* **Key custody:** Private keys are generated on the substation and never leave it.
+* **No local console:** Substations open no ports and have no web UI; they are managed from the Tenant Portal.
 
 ---
 
@@ -297,7 +294,7 @@ Credentials are submitted over TLS, encrypted at rest using **AES-256-GCM** enve
 
 | Control Area | Expected Operating Practice |
 | :--- | :--- |
-| **Identity and access** | Role-based permissions, short-lived SSO Jump tokens, session protection and least privilege. |
+| **Identity and access** | Role-based permissions, session protection, mTLS client certificates for substations and least privilege. |
 | **Tenant separation** | Tenant-scoped authorisation and database RLS; automated tests for cross-tenant denial. |
 | **Secrets** | AES-256-GCM authenticated encryption at rest, secret masking, rotation and strict no-logging rules. |
 | **Private keys** | Edge-only generation/custody (`chmod 0600`), `0 private keys` in Cloud DB, safe `.bak` rollback. |
@@ -343,7 +340,7 @@ Credentials are submitted over TLS, encrypted at rest using **AES-256-GCM** enve
 | Area | Release Acceptance Evidence |
 | :--- | :--- |
 | **Customer onboarding** | Tenant creation, admin activation, user invitation, role checks and entitlement verification tested end-to-end. |
-| **Gateway & Edge Console** | Single-use enrollment, outbound Port 443 heartbeat, SSO Jump token exchange, scoped logs, pre-flight and release baseline (`v1.0.0` / `Up to Date`) verified. |
+| **Hub & substations** | Single-use enrollment, outbound mTLS polling, client-certificate rotation, signed jobs with payload hashes, job hold rule, scoped job events and release baseline verified. |
 | **CA & Cloud/DNS integrations** | Connected CA adapters and Cloud/DNS accounts (AWS, Azure, GCP, Cloudflare) tested for connect, test, sync, DNS-01 TXT lifecycle and rotation. |
 | **Discovery & CT surveillance** | Multi-port endpoint probing, CIDR notices, CT log polling and duplicate-safe inventory import verified. |
 | **Certificate lifecycle & deployment** | Issuance, renewal, revocation handling, safe deployment, rollback and monitoring alerts verified. |
@@ -359,7 +356,7 @@ Credentials are submitted over TLS, encrypted at rest using **AES-256-GCM** enve
 * **CT (Certificate Transparency, RFC 6962):** Public append-only logs of issued TLS certificates used to detect Shadow IT and unauthorized CAs.
 * **DCV (Domain Control Validation):** Process used by a CA to confirm domain ownership (`DNS-01`, `HTTP-01`, or Email).
 * **Gateway / Satellite Gateway:** Customer-side service communicating outbound-only (`Port 443`) with CLM to perform local scans and deployments.
-* **Gateway Portal (Edge Console):** Dedicated edge management console launched via 1-click SSO Jump Token from the Tenant Portal.
+* **Substations:** Go agents in customer networks, managed from the Tenant Portal (no local console).
 * **mTLS:** Mutual TLS: both communicating parties authenticate using certificates.
 * **SAN:** Subject Alternative Name: additional DNS names or identities covered by a certificate.
 * **Tenant:** A customer organisation's isolated workspace and data boundary within the multi-tenant SaaS platform.

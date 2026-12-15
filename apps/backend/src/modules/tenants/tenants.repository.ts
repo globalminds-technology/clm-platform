@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { TenantStatus, SubscriptionTier, Role, UserStatus, type Tenant } from '@clm/shared-types';
 import { type CreateTenantDto } from './dto/create-tenant.dto';
 import { type UpdateTenantDto } from './dto/update-tenant.dto';
@@ -166,14 +167,22 @@ export class TenantsRepository {
   }
 
   async updateStatus(id: string, status: TenantStatus): Promise<Tenant | null> {
-    return this.tenantContextService.withSystemContext(async client => {
+    const tenant = await this.tenantContextService.withSystemContext(async client => {
       const res = await client.query(
         'UPDATE tenants SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *;',
         [status, id],
       );
       if (res.rows.length === 0) return null;
+      if (['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'TENANT_' || $2 WHERE tenant_id = $1 AND revoked_at IS NULL`,
+          [id, String(status)],
+        );
+      }
       return this.mapRowToTenant(res.rows[0]);
     });
+    if (tenant && ['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) notifySessionsRevoked({ tenantId: id });
+    return tenant;
   }
 
   async findAll(): Promise<Tenant[]> {

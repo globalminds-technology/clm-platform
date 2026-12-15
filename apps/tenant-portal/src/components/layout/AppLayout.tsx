@@ -11,9 +11,9 @@ import {
   ShieldAlert,
   AlertCircle,
   LayoutDashboard,
+  Building2,
   Boxes,
-  ArrowLeft,
-} from 'lucide-react';
+  ArrowLeft, ClipboardCheck, Globe2, Network } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -22,11 +22,15 @@ export type AppTab =
   | 'dashboard'
   | 'certificates'
   | 'add-certificate'
+  | 'main-gateway'
   | 'gateways'
+  | 'requests'
+  | 'issuance'
   | 'compliance'
   | 'integrations'
   | 'audit'
   | 'alerts'
+  | 'account'
   | 'settings';
 
 interface AppLayoutProps {
@@ -57,8 +61,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onOpenAddCert,
   children,
 }) => {
-  const { currentUser, currentTenant, logout, can } =
+  const { currentUser, currentTenant, logout, can, hasProduct } =
     useAuth();
+  const clm = hasProduct('CLM');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const allNavItems = [
@@ -70,12 +75,36 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('dashboard'),
     },
     {
+      id: 'main-gateway',
+      label: 'Main Gateway',
+      icon: <Network className="h-5 w-5" />,
+      active: activeTab === 'main-gateway',
+      onClick: () => setActiveTab('main-gateway'),
+      hidden: !can('viewGateways'),
+    },
+    {
       id: 'gateways',
-      label: 'Gateways',
+      label: 'Substations',
       icon: <Server className="h-5 w-5" />,
       active: activeTab === 'gateways',
       onClick: () => setActiveTab('gateways'),
       hidden: !can('viewGateways'),
+    },
+    {
+      id: 'requests',
+      label: 'Requests & Approvals',
+      icon: <ClipboardCheck className="h-5 w-5" />,
+      active: activeTab === 'requests',
+      onClick: () => setActiveTab('requests'),
+      hidden: !clm,
+    },
+    {
+      id: 'issuance',
+      label: 'Issuance & ACME',
+      icon: <Globe2 className="h-5 w-5" />,
+      active: activeTab === 'issuance',
+      onClick: () => setActiveTab('issuance'),
+      hidden: !clm,
     },
     {
       id: 'integrations',
@@ -83,15 +112,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <Boxes className="h-5 w-5" />,
       active: activeTab === 'integrations',
       onClick: () => setActiveTab('integrations'),
-      hidden: !can('manageSettings'),
+      hidden: !clm || !can('manageSettings'),
     },
     {
       id: 'compliance',
-      label: 'Compliance & Policy',
+      label: 'Compliance',
       icon: <ShieldCheck className="h-5 w-5" />,
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
-      hidden: !can('viewCompliance'),
+      hidden: !clm || !can('viewCompliance'),
     },
     {
       id: 'certificates',
@@ -99,6 +128,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: <FileText className="h-5 w-5" />,
       active: activeTab === 'certificates',
       onClick: () => setActiveTab('certificates'),
+      hidden: !clm,
     },
     {
       id: 'alerts',
@@ -107,6 +137,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'alerts',
       badge: criticalCount > 0 ? `${criticalCount}` : undefined,
       onClick: () => setActiveTab('alerts'),
+      hidden: !clm,
     },
     {
       id: 'audit',
@@ -115,6 +146,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'audit',
       onClick: () => setActiveTab('audit'),
       hidden: !can('viewAudit'),
+    },
+    {
+      id: 'account',
+      label: 'Account',
+      icon: <Building2 className="h-5 w-5" />,
+      active: activeTab === 'account',
+      onClick: () => setActiveTab('account'),
+      hidden: !can('manageSettings'),
     },
     {
       id: 'settings',
@@ -143,12 +182,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         content: 'Issue fresh production certificates with automated DCV, or via CLM Internal Private CA.',
       },
       gateways: {
-        title: 'Local Gateways',
-        content: 'Zero-trust agent daemons installed inside your VPC or on-prem networks.',
+        title: 'Substations',
+        content: 'Agents installed inside your data centres and clouds. They check the main gateway for jobs and run them locally.',
+      },
+      'main-gateway': {
+        title: 'Main Gateway',
+        content: 'One view of your certificates by location, expiries, where they were purchased, your plan, your substations and their heartbeat, and every scheduled job.',
+      },
+      issuance: {
+        title: 'Issuance & ACME',
+        content: 'DNS validation automation, orders with public CAs and clouds (cost, purchased from / issued by), cloud locations, and ACME keys for cert-manager and certbot.',
+      },
+      requests: {
+        title: 'Certificate Requests',
+        content: 'Request certificates, approve requests for your products, and place certificates on your substations (DC, DR, ...) now, on a schedule, or with the Apply button.',
       },
       compliance: {
-        title: 'Policy Governance & Compliance Audits',
-        content: 'Cryptographic guardrails, 4-Eyes dual-approval queue, and continuous PCI-DSS / NIST audit reports.',
+        title: 'Approvals & Compliance Audits',
+        content: 'Certificate request approvals and compliance checks run against your live inventory.',
       },
       integrations: {
         title: 'Integrations & Certificate Authorities',
@@ -161,6 +212,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       alerts: {
         title: 'Security Alerts',
         content: 'Automated X.509 expiration alerts, SMTP notifications, and zero-trust policies.',
+      },
+      account: {
+        title: 'Account',
+        content: 'Organization, products per substation, company SSO, users & roles, plan & billing and security.',
       },
       settings: {
         title: 'Tenant Settings',
@@ -227,10 +282,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Boxes className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'gateways' ? (
               <Server className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'main-gateway' ? (
+              <Network className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'audit' ? (
               <Zap className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'alerts' ? (
               <Bell className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'account' ? (
+              <Building2 className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'settings' ? (
               <Settings className="h-5 w-5 text-blue-600" />
             ) : (
@@ -241,15 +300,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             activeTab === 'dashboard'
               ? 'Cryptographic Posture & Security'
               : activeTab === 'compliance'
-                ? 'Policy Governance & Compliance Audits'
+                ? 'Approvals & Compliance Audits'
                 : activeTab === 'integrations'
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'
-                    ? 'Local Gateways'
+                    ? 'Substations'
+                  : activeTab === 'main-gateway'
+                    ? 'Main Gateway'
                         : activeTab === 'audit'
                           ? 'Activity Logs'
                           : activeTab === 'alerts'
                             ? 'Security Alerts'
+                            : activeTab === 'account'
+                              ? 'Account'
                             : activeTab === 'settings'
                               ? 'Tenant Settings'
                               : activeTab === 'add-certificate'

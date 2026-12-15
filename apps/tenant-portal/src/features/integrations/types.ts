@@ -79,6 +79,16 @@ export const CATALOG_PROVIDERS: ProviderCatalogItem[] = [
 
   // 2. ACME Integrations
   {
+    provider: CaProvider.NAMECHEAP,
+    name: 'Namecheap',
+    category: 'PUBLIC_CA',
+    categoryLabel: 'Public CA Integrations',
+    tagline: 'Buy Sectigo PositiveSSL certificates with wallet balance checks and automatic DNS (CNAME) validation',
+    brandColor: '#DE3723',
+    brandBg: '#FDECEA',
+    logoType: 'namecheap',
+  },
+  {
     provider: CaProvider.LETS_ENCRYPT,
     name: "Let's Encrypt",
     category: 'ACME',
@@ -179,5 +189,35 @@ export const CATALOG_PROVIDERS: ProviderCatalogItem[] = [
     brandColor: '#326CE5',
     brandBg: '#EAF0FC',
     logoType: 'kubernetes',
+  },
+  {
+    provider: CaProvider.AWS_ACM,
+    name: 'AWS Certificate Manager',
+    category: 'PRIVATE_CLOUD',
+    categoryLabel: 'Others',
+    tagline: 'Public ACM certificates with DNS validation; exportable certificates are delivered to substations encrypted',
+    brandColor: '#FF9900',
+    brandBg: '#FFF5E6',
+    logoType: 'aws',
+  },
+  {
+    provider: CaProvider.GCP_CERTIFICATE_MANAGER,
+    name: 'Google Certificate Manager',
+    category: 'PRIVATE_CLOUD',
+    categoryLabel: 'Others',
+    tagline: 'Google-managed certificates with DNS authorizations (key stays in Google Cloud)',
+    brandColor: '#4285F4',
+    brandBg: '#EAF1FE',
+    logoType: 'gcp',
+  },
+  {
+    provider: CaProvider.OCI_CERTIFICATES,
+    name: 'OCI Certificates',
+    category: 'PRIVATE_CLOUD',
+    categoryLabel: 'Others',
+    tagline: 'Oracle Cloud private CA certificates, exported and delivered encrypted to substations',
+    brandColor: '#C74634',
+    brandBg: '#FBECEA',
+    logoType: 'oci',
   },
 ];

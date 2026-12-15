@@ -9,6 +9,10 @@ import {
   type CaIntegration,
 } from '@clm/shared-types';
 import { type CreateCaIntegrationDto } from './dto/create-ca-integration.dto';
+import { ISSUER_CREDENTIAL_FIELDS } from '@clm/shared-types';
+import { createIssuerDriver } from '../issuance/issuers/issuer-drivers';
+
+const ISSUER_DRIVER_PROVIDERS: string[] = ['NAMECHEAP', 'GODADDY', 'GLOBALSIGN', 'AWS_ACM', 'GCP_CERTIFICATE_MANAGER', 'AZURE_KEYVAULT', 'OCI_CERTIFICATES'];
 
 @Injectable()
 export class CaIntegrationsService {
@@ -63,8 +67,36 @@ export class CaIntegrationsService {
         token: dto.vaultToken,
       };
       maskedSecret = `Vault: ${dto.vaultAddress.replace(/^https?:\/\//, '')}`;
-    } else if (dto.provider === CaProvider.GLOBALSIGN || dto.provider === CaProvider.GODADDY || dto.provider === CaProvider.THE_SSL_STORE || dto.provider === CaProvider.EMSIGN) {
-      const key = dto.apiKey || dto.digicertApiKey || 'APIKEY';
+    } else if (ISSUER_DRIVER_PROVIDERS.includes(dto.provider)) {
+      // Resellers and cloud issuers: provider-specific fields, validated by constructing the driver.
+      const fields = ISSUER_CREDENTIAL_FIELDS[dto.provider] || [];
+      const given: Record<string, unknown> = {
+        apiKey: dto.apiKey, apiSecret: dto.apiSecret, vaultUri: dto.azureVaultUri, cloudAccountId: dto.awsCloudAccountId,
+        tenantId: dto.azureTenantId, clientId: dto.azureClientId, clientSecret: dto.azureClientSecret, ...(dto.credentials || {}),
+      };
+      for (const f of fields) {
+        let v = given[f.key];
+        if (v === 'true' || v === 'false') v = v === 'true';
+        if (v !== undefined && v !== null && v !== '') credentialsPayload[f.key] = v;
+      }
+      for (const k of ['tenantId', 'clientId', 'clientSecret', 'prices', 'wildcardPriceCents', 'fqdnPriceCents']) {
+        if (given[k] !== undefined && given[k] !== '') credentialsPayload[k] = given[k];
+      }
+      const missing = fields.filter(f => !f.optional && credentialsPayload[f.key] === undefined).map(f => f.label);
+      if (missing.length) throw new BadRequestException(`Missing: ${missing.join(', ')}`);
+      // With a cloud account, credentials come from that account at order time.
+      if (!credentialsPayload.cloudAccountId) {
+        try {
+          createIssuerDriver(dto.provider, credentialsPayload);
+        } catch (e: any) {
+          throw new BadRequestException(e.message);
+        }
+      }
+      const shown = String(credentialsPayload.apiKey || credentialsPayload.apiUser || credentialsPayload.vaultUri || credentialsPayload.cloudAccountId || '');
+      maskedSecret = `${dto.provider}: ${credentialsPayload.apiKey ? `••••${shown.slice(-4)}` : shown.replace(/^https?:\/\//, '').slice(0, 40)}`;
+    } else if (dto.provider === CaProvider.THE_SSL_STORE || dto.provider === CaProvider.EMSIGN) {
+      if (!dto.apiKey) throw new BadRequestException(`${dto.provider} requires an API key`);
+      const key = dto.apiKey;
       credentialsPayload = {
         apiKey: key,
         apiSecret: dto.apiSecret || '',

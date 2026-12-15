@@ -88,6 +88,10 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
     expect(suspendRes.status()).toBe(200);
     expect((await suspendRes.json()).status).toBe('SUSPENDED');
 
+    // Suspension ends the tenant's existing sessions at once
+    const meRes = await request.get(`${URLS.api}/auth/me`, { headers: authHeaders(testTenantToken) });
+    expect(meRes.status()).toBe(401);
+
     // Attempt login as suspended tenant admin
     const loginRes = await request.post(`${URLS.api}/auth/login`, {
       data: { email: testOrgEmail, password: 'Password123!' },
@@ -103,6 +107,13 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
       },
     );
     expect(reactivateRes.status()).toBe(200);
+
+    // Sign in again: the pre-suspension token stays revoked
+    const relogin = await request.post(`${URLS.api}/auth/login`, {
+      data: { email: testOrgEmail, password: 'Password123!' },
+    });
+    expect(relogin.status(), await relogin.text()).toBe(200);
+    testTenantToken = (await relogin.json()).tokens.accessToken;
   });
 
   test('SAAS-03: Dynamic plan creation, quota sync, & cert/gateway quota enforcement (maxCerts=1, maxGateways=2)', async ({
@@ -228,9 +239,18 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
         summary: 'E2E automated test release',
         cvePatches: ['CVE-2026-0001'],
         pqcEnabled: true,
+        downloadUrl: `https://releases.example.test/substation/${version}/clm-substation-linux-amd64`,
+        sha256: 'a'.repeat(64),
       },
     });
     expect(pubRes.status(), await pubRes.text()).toBe(201);
+
+    // A release without a real binary URL and hash is rejected (nothing is invented)
+    const noBin = await request.post(`${URLS.api}/gateways/releases`, {
+      headers: authHeaders(saasToken),
+      data: { version: `${version}1`, channel: 'STABLE_ENTERPRISE', summary: 'no binary' },
+    });
+    expect(noBin.status()).toBe(400);
 
     const listRes = await request.get(`${URLS.api}/gateways/releases`, {
       headers: authHeaders(testTenantToken),
@@ -274,10 +294,11 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
       /Subscription Tiers/i,
       /AWS Metered Billing/i,
       /Gateway Releases/i,
-      /Global Audit/i,
     ]) {
       await page.getByRole('button', { name: tabName }).first().click();
       await page.waitForTimeout(300);
     }
+    // Global Audit & SOC (cross-tenant security data) needs PLATFORM_ADMIN, which operators lack.
+    await expect(page.getByRole('button', { name: /Global Audit/i })).toHaveCount(0);
   });
 });

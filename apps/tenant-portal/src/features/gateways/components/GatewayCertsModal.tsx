@@ -118,7 +118,7 @@ export const GatewayCertsModal: React.FC<GatewayCertsModalProps> = ({
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-800">
-                          {cert.daysRemaining !== undefined ? `${cert.daysRemaining} days` : 'N/A'}
+                          {cert.daysRemaining != null ? `${cert.daysRemaining} days` : 'N/A'}
                         </div>
                         {cert.notAfter && (
                           <div className="text-[10px] text-slate-400 flex items-center gap-0.5">

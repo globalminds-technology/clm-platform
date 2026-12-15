@@ -33,17 +33,17 @@ export const CertificateTable: React.FC<CertificateTableProps> = ({
   setSearchTerm,
 }) => {
   const activeCount = certs.filter(
-    (c) => c.status === CertStatus.ACTIVE && c.daysRemaining > 30
+    (c) => c.status === CertStatus.ACTIVE && (c.daysRemaining ?? Infinity) > 30
   ).length;
   const expiringCount = certs.filter(
       (c) =>
 c.status !== CertStatus.REVOKED &&
-  (c.status === CertStatus.EXPIRING_SOON || (c.daysRemaining <= 30 && c.daysRemaining > 7))
+  (c.status === CertStatus.EXPIRING_SOON || ((c.daysRemaining ?? Infinity) <= 30 && (c.daysRemaining ?? Infinity) > 7))
   ).length;
 const criticalCount = certs.filter(
     (c) =>
 c.status !== CertStatus.REVOKED &&
-  (c.status === CertStatus.EXPIRED || c.daysRemaining <= 7)
+  (c.status === CertStatus.EXPIRED || (c.daysRemaining ?? Infinity) <= 7)
   ).length;
 
 const filterOptions = [
@@ -62,12 +62,12 @@ const filteredCerts = certs.filter((cert) => {
     statusFilter === 'ALL'
       ? true
       : statusFilter === 'ACTIVE'
-        ? cert.status === CertStatus.ACTIVE && cert.daysRemaining > 30
+        ? cert.status === CertStatus.ACTIVE && (cert.daysRemaining ?? Infinity) > 30
         : statusFilter === 'EXPIRING'
         ? cert.status !== CertStatus.REVOKED &&
-  (cert.status === CertStatus.EXPIRING_SOON || (cert.daysRemaining <= 30 && cert.daysRemaining > 7))
+  (cert.status === CertStatus.EXPIRING_SOON || ((cert.daysRemaining ?? Infinity) <= 30 && (cert.daysRemaining ?? Infinity) > 7))
   : cert.status !== CertStatus.REVOKED &&
-  (cert.status === CertStatus.EXPIRED || cert.daysRemaining <= 7);
+  (cert.status === CertStatus.EXPIRED || (cert.daysRemaining ?? Infinity) <= 7);
 
 return matchesSearch && matchesStatus;
   });
@@ -112,7 +112,7 @@ return (
       ) : (
         filteredCerts.map((cert, idx) => {
           const isSelected = cert.id === selectedCertId;
-          const isCritical = cert.status === CertStatus.EXPIRED || cert.daysRemaining <= 7;
+          const isCritical = cert.status === CertStatus.EXPIRED || (cert.daysRemaining ?? Infinity) <= 7;
           const isExpiring = cert.status === CertStatus.EXPIRING_SOON;
           const reduced = prefersReducedMotion();
 
@@ -167,7 +167,7 @@ return (
 
               <div className="flex items-center gap-2.5 shrink-0">
                 <span className="text-[11px] font-semibold text-slate-500">
-                  {cert.daysRemaining > 0 ? `${cert.daysRemaining}d` : 'Expired'}
+                  {cert.daysRemaining === null ? 'Pending' : cert.daysRemaining > 0 ? `${cert.daysRemaining}d` : 'Expired'}
                 </span>
                 {isCritical ? (
                   <StatusBadge variant="critical" label="Critical" />

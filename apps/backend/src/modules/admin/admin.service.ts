@@ -2,6 +2,7 @@ import { Injectable, Inject, NotFoundException, BadRequestException } from '@nes
 import { Pool } from 'pg';
 import { DATABASE_POOL } from '../../shared/database/database.module';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { GatewaysRepository } from '../gateways/gateways.repository';
 import { GatewaysService } from '../gateways/gateways.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -188,59 +189,55 @@ export class AdminService {
     return res;
   }
 
+  /**
+   * Certificate provider health from real use: the tenant integrations that exist and
+   * how their orders went in the last 24 hours. Nothing is listed until a tenant connects one.
+   */
   async getCaProvidersHealth() {
-    const providers = [
-      {
-        id: 'digicert',
-        provider: 'DIGICERT',
-        name: 'DigiCert CertCentral API',
-        authModel: 'BYO_TENANT_API_KEY',
-        apiEndpoint: 'https://www.digicert.com/services/v2',
-      },
-      {
-        id: 'sectigo',
-        provider: 'SECTIGO',
-        name: 'Sectigo Certificate Manager (SCM)',
-        authModel: 'BYO_TENANT_API_KEY',
-        apiEndpoint: 'https://cert-manager.com/api/v1',
-      },
-      {
-        id: 'entrust',
-        provider: 'ENTRUST',
-        name: 'Entrust Certificate Services',
-        authModel: 'BYO_TENANT_API_KEY',
-        apiEndpoint: 'https://api.entrust.net/enterprise/v2',
-      },
-      {
-        id: 'lets_encrypt',
-        provider: 'LETS_ENCRYPT',
-        name: "Let's Encrypt ACME v2",
-        authModel: 'AUTOMATED_ACME_EAB',
-        apiEndpoint: 'https://acme-v02.api.letsencrypt.org/directory',
-      },
-    ];
-
-    const countsByProvider: Record<string, number> = {};
-    try {
-      await this.tenantContextService.withSystemContext(async (client) => {
-        const res = await client.query(`
-          SELECT UPPER(provider) AS provider, COUNT(*)::int AS cnt
-          FROM ca_integrations
-          GROUP BY UPPER(provider);
-        `);
-        for (const r of res.rows) {
-          countsByProvider[r.provider] = Number(r.cnt || 0);
-        }
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query(`
+        WITH integ AS (
+          SELECT UPPER(provider) AS provider,
+                 COUNT(*)::int AS accounts,
+                 COUNT(DISTINCT tenant_id)::int AS tenants,
+                 COUNT(*) FILTER (WHERE status IS NOT NULL AND UPPER(status) NOT IN ('ACTIVE', 'CONNECTED'))::int AS accounts_with_errors
+            FROM ca_integrations GROUP BY 1
+        ), ord AS (
+          SELECT UPPER(provider) AS provider,
+                 COUNT(*) FILTER (WHERE status = 'ISSUED' AND updated_at > NOW() - INTERVAL '24 hours')::int AS issued_24h,
+                 COUNT(*) FILTER (WHERE status = 'FAILED' AND updated_at > NOW() - INTERVAL '24 hours')::int AS failed_24h,
+                 COUNT(*) FILTER (WHERE status IN ('PENDING_DCV', 'PENDING_ISSUANCE'))::int AS pending,
+                 MAX(updated_at) FILTER (WHERE status = 'ISSUED') AS last_issued_at,
+                 (ARRAY_AGG(error_message ORDER BY updated_at DESC) FILTER (WHERE status = 'FAILED'))[1] AS last_error
+            FROM issuer_orders GROUP BY 1
+        )
+        SELECT COALESCE(i.provider, o.provider) AS provider,
+               COALESCE(i.accounts, 0) AS accounts, COALESCE(i.tenants, 0) AS tenants,
+               COALESCE(i.accounts_with_errors, 0) AS accounts_with_errors,
+               COALESCE(o.issued_24h, 0) AS issued_24h, COALESCE(o.failed_24h, 0) AS failed_24h,
+               COALESCE(o.pending, 0) AS pending, o.last_issued_at, o.last_error
+          FROM integ i FULL OUTER JOIN ord o ON o.provider = i.provider
+         ORDER BY 1;
+      `);
+      return res.rows.map((r) => {
+        const issued = Number(r.issued_24h), failed = Number(r.failed_24h);
+        const status =
+          failed > 0 && issued === 0 ? 'FAILING' : failed > 0 || Number(r.accounts_with_errors) > 0 ? 'DEGRADED' : issued > 0 ? 'OPERATIONAL' : 'NO_RECENT_ORDERS';
+        return {
+          id: String(r.provider).toLowerCase(),
+          provider: r.provider,
+          status,
+          connectedTenantAccounts: Number(r.accounts),
+          tenants: Number(r.tenants),
+          accountsWithErrors: Number(r.accounts_with_errors),
+          issued24h: issued,
+          failed24h: failed,
+          pendingOrders: Number(r.pending),
+          lastIssuedAt: r.last_issued_at ? new Date(r.last_issued_at).toISOString() : null,
+          lastError: r.last_error || null,
+        };
       });
-    } catch {
-      // ca_integrations table may not exist in minimal setups
-    }
-
-    return providers.map((p) => ({
-      ...p,
-      status: 'OPERATIONAL',
-      connectedTenantAccounts: countsByProvider[p.provider] ?? 0,
-    }));
+    });
   }
 
   async listOperationalAuditLogs(limit = 100, actionFilter?: string) {
@@ -403,7 +400,7 @@ export class AdminService {
       throw new BadRequestException('Invalid tenant status. Allowed values: ACTIVE, SUSPENDED, DEACTIVATED');
     }
 
-    return this.tenantContextService.withSystemContext(async (client) => {
+    const updated = await this.tenantContextService.withSystemContext(async (client) => {
       const res = await client.query(
         `UPDATE tenants
          SET status = $1,
@@ -416,6 +413,12 @@ export class AdminService {
         throw new NotFoundException(`Tenant ${tenantId} not found`);
       }
       const r = res.rows[0];
+      if (['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'TENANT_' || $2 WHERE tenant_id = $1 AND revoked_at IS NULL`,
+          [tenantId, String(status)],
+        );
+      }
       return {
         id: r.id,
         name: r.name,
@@ -426,6 +429,8 @@ export class AdminService {
         maxGateways: Number(r.max_gateways),
       };
     });
+    if (['SUSPENDED', 'DEACTIVATED'].includes(status)) notifySessionsRevoked({ tenantId });
+    return updated;
   }
 
   async getBillingOverview() {
@@ -500,7 +505,8 @@ export class AdminService {
 
     return this.tenantContextService.withSystemContext(async (client) => {
       const created: any[] = [];
-      for (const t of overview.tenantUsage) {
+      // AWS Marketplace tenants are billed by AWS from hourly metering; only direct tenants get invoices.
+      for (const t of overview.tenantUsage.filter((x: any) => x.billingChannel !== 'AWS_MARKETPLACE')) {
         const amountCents = t.priceMonthly * 100 + t.overageCents;
         const res = await client.query(
           `INSERT INTO billing_invoices (
@@ -515,8 +521,8 @@ export class AdminService {
             t.onlineGateways,
             t.paidCaOrders,
             amountCents,
-            t.billingChannel === 'AWS_MARKETPLACE' ? 'SYNCED_AWS' : 'PAID',
-            `AWS-MTR-${Date.now().toString().slice(-6)}`,
+            'PENDING',
+            null,
           ],
         );
         created.push(res.rows[0]);

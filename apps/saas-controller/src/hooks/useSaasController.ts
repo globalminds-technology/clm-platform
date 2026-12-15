@@ -1,10 +1,13 @@
+import type { NewOrganization } from '../components/shared/AddOrgModal';
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from '@clm/ui';
-import type { PlanDefinition, SubscriptionTier } from '@clm/shared-types';
+import { Permission, type PlanDefinition, type SubscriptionTier } from '@clm/shared-types';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../config/api';
 import type { Organization, Release } from '../types';
 
 export function useSaasController() {
+  const { can } = useAuth();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
   const [plans, setPlans] = useState<PlanDefinition[]>([]);
@@ -15,12 +18,14 @@ export function useSaasController() {
   const refreshAll = useCallback(async () => {
     setIsLoading(true);
     try {
+      // Each owner role sees part of the area: load what it may read, skip the rest.
+      const opt = <T,>(ok: boolean, f: () => Promise<T>) => (ok ? f().catch(() => null) : Promise.resolve(null));
       const [tenantsData, releasesData, plansData, billingData, auditData] = await Promise.all([
-        api.admin.listTenants(),
-        api.gateways.listReleases(),
-        api.plans.list(),
-        api.admin.getBillingOverview(),
-        api.admin.listRegulatoryAudit(150),
+        opt(can(Permission.TENANT_MANAGE), () => api.admin.listTenants()),
+        opt(can(Permission.RELEASE_MANAGE), () => api.gateways.listReleases()),
+        opt(can(Permission.PLAN_MANAGE) || can(Permission.TENANT_MANAGE), () => api.plans.list()),
+        opt(can(Permission.PLATFORM_BILLING), () => api.admin.getBillingOverview()),
+        opt(can(Permission.PLATFORM_ADMIN), () => api.admin.listRegulatoryAudit(150)),
       ]);
 
       setOrganizations(tenantsData || []);
@@ -35,11 +40,8 @@ export function useSaasController() {
         downloadUrl: r.downloadUrl,
         sha256: r.sha256,
         summary: r.summary,
-        cvePatches:
-          r.cvePatches && r.cvePatches.length > 0
-            ? r.cvePatches
-            : ['Upstream security synced'],
-        adoptionRate: r.adoptionRate || 'Rolling out',
+        cvePatches: r.cvePatches || [],
+        adoptionRate: r.adoptionRate || '',
       }));
       setReleases(formattedReleases);
     } catch (err: any) {
@@ -47,20 +49,20 @@ export function useSaasController() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [can]);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
 
   const publishRelease = useCallback(
-    async (version: string, summary: string) => {
+    async (version: string, summary: string, downloadUrl: string, sha256: string) => {
       const cleanVer = version.replace(/^v/, '').trim();
       await api.gateways.publishRelease({
         version: cleanVer,
-        summary:
-          summary ||
-          'Automated customer VPC stack provisioner, F5 BIG-IP deployer, 45-day short lifespan automation.',
+        summary: summary.trim(),
+        downloadUrl: downloadUrl.trim(),
+        sha256: sha256.trim(),
         channel: 'STABLE_ENTERPRISE',
       });
       toast.success('Release Published', `Gateway v${cleanVer} persisted to PostgreSQL.`);
@@ -97,22 +99,20 @@ export function useSaasController() {
   );
 
   const createOrganization = useCallback(
-    async (name: string, slug: string, tier: string) => {
-      const cleanSlug =
-        slug?.trim() ||
-        name
+    async (org: NewOrganization) => {
+      const slug =
+        org.slug ||
+        org.name
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, '');
-      await api.tenants.create({
-        name: name.trim(),
-        slug: cleanSlug,
-        tier: tier as SubscriptionTier,
-        adminEmail: `admin@${cleanSlug}.com`,
-        adminFirstName: 'Organization',
-        adminLastName: 'Admin',
-      });
-      toast.success('Organization Provisioned', `${name.trim()} created in PostgreSQL.`);
+      try {
+        await api.tenants.create({ ...org, slug });
+      } catch (err: any) {
+        toast.error('Could Not Create Organization', err?.message || 'The control plane rejected the request.');
+        throw err;
+      }
+      toast.success('Organization Created', `${org.name} was created; the admin can now sign in.`);
       await refreshAll();
     },
     [refreshAll],

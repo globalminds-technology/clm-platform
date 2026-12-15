@@ -16,7 +16,7 @@ export const ComplianceReportCard: React.FC<ComplianceReportCardProps> = ({ cert
   ).length;
 
   const expiringWithoutAutoRenew = certs.filter(
-    (c) => (c.daysRemaining ?? 0) <= 30 && !c.autoRenew && c.status !== 'REVOKED'
+    (c) => (c.daysRemaining ?? Infinity) <= 30 && !c.autoRenew && c.status !== 'REVOKED'
   ).length;
 
   const unmanagedCerts = certs.filter((c) => !c.gatewayId && !c.cloudAccountId).length;

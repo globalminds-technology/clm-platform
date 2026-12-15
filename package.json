@@ -16,7 +16,8 @@
     "docker:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "docker:down": "docker compose -f infra/docker/docker-compose.yml down",
     "docker:reset": "docker compose -f infra/docker/docker-compose.yml down -v && docker compose -f infra/docker/docker-compose.yml up -d",
-    "db:init": "docker exec -i clm-postgres psql -U postgres -d clm_db -f /docker-entrypoint-initdb.d/01-init-rls.sql"
+    "db:init": "pnpm --filter @clm/backend db:migrate",
+    "db:seed:dev": "pnpm --filter @clm/backend db:seed:dev"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

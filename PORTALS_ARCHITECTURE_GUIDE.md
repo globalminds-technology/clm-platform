@@ -228,7 +228,7 @@ This document provides a comprehensive, screen-by-screen breakdown of all module
   * **Table & Grid Views**: Toggle between detailed tabular view and visual status cards.
   * **Enroll Gateway Modal**: Generates 1-click AWS CloudFormation template and Docker run commands with pre-signed mTLS enrollment tokens.
   * **⚡ Upgrade v1.2.0 Action**: Dispatches an immediate rolling upgrade command to the edge daemon.
-  * **1-Click Keycloak SSO Jump**: Direct link to open the Gateway Edge Console on port `8080` with pre-authenticated OIDC tokens.
+  * **Substation panel**: health from the poll interval (HEALTHY / LATE / MISSED / OFFLINE), location, version, client-certificate expiry, job counters, job list with progress events, cancel, and discovery scans.
   * **Inspect Managed Certificates Modal**: Lists local certificates managed by that specific gateway instance.
 
 ---
@@ -271,14 +271,18 @@ This document provides a comprehensive, screen-by-screen breakdown of all module
 
 ---
 
-## 4. Edge Gateway Daemon & Local Console (`apps/gateway` & `apps/gateway-portal`)
+## 4. Substation and hub (`apps/gateway`, `apps/hub`)
 
-* **Role**: Customer VPC / on-prem background daemon with emergency edge web console on port `8080`.
-* **Zero-Trust Rule**: Private keys are generated **locally** with strict POSIX `0600` root-only filesystem permissions (`ssl/*.key`) and **never leave the customer network**.
-
-### Key Edge Daemon Features
-1. **Local Private Keystore (`/etc/clm-gateway/ssl`)**: Mode `0600` root-only file access; no private key text is ever transmitted over mTLS to the SaaS database.
-2. **Local Web Server Discovery**: Parses local NGINX (`/etc/nginx/conf.d`), Apache, and Envoy configuration files to discover active TLS bindings and expiry dates.
-3. **Automated Server Reloads**: Tests syntax (e.g., `nginx -t`) and executes graceful reloads without dropping active client connections.
-4. **External Paid CA Import Wizard**: Allows operators to paste public certificates from DigiCert or Sectigo; the daemon matches them to the local `ssl/{domain}.key` and binds them to the local web server.
-5. **Keycloak Edge RBAC**: Verifies Keycloak OIDC tokens for local administrative sessions.
+* **Substation** (`apps/gateway`, Go binary): installed in the customer network. It only makes outbound
+  mTLS calls to the hub and opens no listening ports. There is no local web console; everything is
+  managed from the Tenant Portal.
+* **Hub** (`apps/hub`, Go service): the only endpoint substations talk to. It authenticates them by
+  client certificate, hands out Ed25519-signed jobs, and records progress and results.
+* **Key custody**: private keys are generated on the substation (`GENERATE_CSR`) and never leave it.
+  Install jobs reference the key by id.
+* **Jobs**: `GENERATE_CSR`, `INSTALL_CERT` (FILE / NGINX / APACHE / POSTGRESQL / MONGODB, with backup,
+  config test, reload, TLS verification and rollback), `SCAN_NETWORK`, `SCAN_FILES`, `HTTP01_*`,
+  `UPGRADE_AGENT`. A job only runs inside its window and never after the certificate has expired.
+* **Offline operation**: jobs are prefetched (default 90 days) and run on time while the hub is
+  unreachable; results are delivered when it is back.
+* `apps/gateway/runner.js` is a development simulator of the legacy agent (`LEGACY_INGRESS`).

@@ -5,19 +5,80 @@ export interface HttpClientConfig {
   getAuthToken?: () => string | null | Promise<string | null>;
   onUnauthorized?: () => void;
   defaultHeaders?: Record<string, string>;
+  /** Which portal this is. Keeps each portal's session and refresh cookie separate. */
+  appId?: 'tenant' | 'saas' | 'admin';
+  /** Called with a new access token after a silent refresh; store it where getAuthToken reads. */
+  onTokenRefreshed?: (accessToken: string, user?: { id: string; email: string; tenantId: string; role: string }) => void;
 }
+
+/** Routes that must never trigger a silent refresh (they create or end the session). */
+const NO_REFRESH = /^(auth\/(login|register|refresh|logout|forgot-password|reset-password|sso\/)|marketplace\/aws\/onboarding)/;
 
 export class HttpClient {
   private baseUrl: string;
   private getAuthToken?: () => string | null | Promise<string | null>;
   private onUnauthorized?: () => void;
   private defaultHeaders: Record<string, string>;
+  private appId: 'tenant' | 'saas' | 'admin';
+  private onTokenRefreshed?: HttpClientConfig['onTokenRefreshed'];
+  private refreshing: Promise<boolean> | null = null;
 
   constructor(config: HttpClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/$/, '');
     this.getAuthToken = config.getAuthToken;
     this.onUnauthorized = config.onUnauthorized;
     this.defaultHeaders = config.defaultHeaders || {};
+    this.appId = config.appId || 'tenant';
+    this.onTokenRefreshed = config.onTokenRefreshed;
+  }
+
+  /**
+   * Exchanges the httpOnly refresh cookie for a new access token. Concurrent
+   * callers share one refresh. Returns false when the session is over.
+   */
+  public refreshSession(): Promise<boolean> {
+    if (!this.refreshing) {
+      this.refreshing = (async () => {
+        try {
+          const res = await fetch(`${this.baseUrl}/auth/refresh`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CLM-App': this.appId },
+          });
+          if (!res.ok) return false;
+          const body = await res.json().catch(() => null);
+          if (!body?.accessToken) return false;
+          this.onTokenRefreshed?.(body.accessToken, body.user);
+          return true;
+        } catch {
+          return false;
+        } finally {
+          setTimeout(() => { this.refreshing = null; }, 0);
+        }
+      })();
+    }
+    return this.refreshing;
+  }
+
+  /**
+   * fetch() with the API base URL, the bearer token and a silent refresh on 401.
+   * For callers that need the raw Response (file downloads, custom error handling).
+   */
+  public async raw(endpoint: string, init: RequestInit = {}): Promise<Response> {
+    const path = endpoint.replace(/^\//, '');
+    const send = async () => {
+      const headers = new Headers(init.headers || {});
+      headers.set('X-CLM-App', this.appId);
+      const token = this.getAuthToken ? await this.getAuthToken() : null;
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      return fetch(`${this.baseUrl}/${path}`, { ...init, headers, credentials: 'include' });
+    };
+    let res = await send();
+    if (res.status === 401 && !NO_REFRESH.test(path)) {
+      if (await this.refreshSession()) res = await send();
+      else this.onUnauthorized?.();
+    }
+    return res;
   }
 
   public setBaseUrl(url: string) {
@@ -45,8 +106,11 @@ export class HttpClient {
       }
     }
 
+    headers.set('X-CLM-App', this.appId);
+
     // Attach Bearer token if available
-    if (this.getAuthToken && !headers.has('Authorization')) {
+    const explicitAuth = headers.has('Authorization');
+    if (this.getAuthToken && !explicitAuth) {
       const token = await this.getAuthToken();
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
@@ -77,8 +141,12 @@ export class HttpClient {
         }
       }
 
-      if (response.status === 401 && !endpoint.includes('auth/login') && !endpoint.includes('auth/register') && this.onUnauthorized) {
-        this.onUnauthorized();
+      if (response.status === 401 && !NO_REFRESH.test(endpoint.replace(/^\//, ''))) {
+        // Access tokens are short-lived: renew once from the refresh cookie and retry.
+        if (!explicitAuth && !(options as any)._retried && (await this.refreshSession())) {
+          return this.request<T>(endpoint, { ...options, _retried: true } as RequestInit);
+        }
+        this.onUnauthorized?.();
       }
 
       if (!response.ok) {

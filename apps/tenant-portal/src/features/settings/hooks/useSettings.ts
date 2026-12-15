@@ -8,7 +8,7 @@ import { api } from '../../../config/api';
 
 export function useSettings() {
   const [settingsSubTab, setSettingsSubTab] = useState<
-    'general' | 'cloud-accounts' | 'team' | 'ca-integrations'
+    'general' | 'cloud-accounts' | 'ca-integrations'
   >('general');
   const [cloudAccounts, setCloudAccounts] = useState<CloudAccount[]>([]);
   const [caIntegrations, setCaIntegrations] = useState<CaIntegration[]>([]);

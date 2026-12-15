@@ -24,6 +24,7 @@ import {
   type PublishGatewayReleaseRequest,
   type TriggerGatewayUpgradeResponse,
 } from '@clm/shared-types';
+import { getSecret } from '../../shared/config/secrets';
 import { GatewaysRepository } from './gateways.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
@@ -139,33 +140,93 @@ export class GatewaysService {
     tenantId: string,
     dto: EnrollGatewayDto,
   ): Promise<EnrollmentTokenResponse> {
-    const rawToken = this.cryptoService.generateSecureToken(32);
-    const tokenHash = this.cryptoService.signHmac(rawToken, 'clm-token-salt');
-    const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
+    // A substation can be pointed at one of the tenant's own main gateways; it must be ACTIVE.
+    const hub = dto.mainGatewayId
+      ? await this.gatewaysRepository.resolveMainGateway(tenantId, dto.mainGatewayId)
+      : null;
 
     const createdGateway = await this.gatewaysRepository.create(tenantId, {
       name: dto.name,
       targetTypesSupported: dto.targetTypesSupported || [DeployTargetType.AWS_ACM],
       labels: dto.labels,
+      environment: dto.environment,
+      locationType: dto.locationType,
+      region: dto.region,
+      siteLabel: dto.siteLabel,
+      mainGatewayId: hub?.id ?? null,
     });
-    const gatewayId = createdGateway.id;
+    return this.issueEnrollmentToken(tenantId, createdGateway.id, hub);
+  }
 
-    await this.gatewaysRepository.saveEnrollmentToken(
-      tenantId,
-      gatewayId,
-      tokenHash,
-      expiresAt,
-    );
+  /**
+   * A fresh one-time enrollment token and install commands for an existing substation row,
+   * aimed at its main gateway (or the shared hub). Used when a substation moves.
+   */
+  async issueEnrollmentToken(
+    tenantId: string,
+    gatewayId: string,
+    hub: { hosting: string; publicUrl: string } | null,
+  ): Promise<EnrollmentTokenResponse> {
+    const rawToken = this.cryptoService.generateSecureToken(32);
+    const tokenHash = this.hashEnrollmentToken(rawToken);
+    const expiresAt = new Date(Date.now() + 24 * 3600000); // 24 hours
+    await this.gatewaysRepository.saveEnrollmentToken(tenantId, gatewayId, tokenHash, expiresAt);
 
     const encodedToken = Buffer.from(`${tenantId}:${gatewayId}:${rawToken}`).toString('base64url');
-
+    const token = `clm_enroll_${encodedToken}`;
+    // Shared and dedicated hubs use our hub CA, so the installer pins it. An on-prem hub
+    // is the customer's own; its CA is theirs.
+    const hubUrl = hub?.publicUrl || process.env.HUB_PUBLIC_URL || 'https://hub.example.invalid:8443';
+    const pin = !hub || hub.hosting !== 'ON_PREM';
     return {
       tokenId: `tok_${this.cryptoService.generateSecureToken(8)}`,
       gatewayId,
-      token: `clm_enroll_${encodedToken}`,
-      installCommand: `curl -sSL https://get.clm-platform.com/install.sh | bash -s -- --token clm_enroll_${encodedToken}`,
+      token,
+      installCommand: this.substationInstallCommand(token, hubUrl, pin),
+      installCommandWindows: this.substationInstallCommandWindows(token, hubUrl, pin),
       expiresAt: expiresAt.toISOString(),
     };
+  }
+
+  /** One-line installer for the Go substation; pins the hub CA by SHA-256 when it is configured. */
+  private substationInstallCommand(token: string, hub: string, pin = true): string {
+    const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+    const caPin = pin && this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    const dl = this.substationDownloadBase() ? ` --download-base ${this.substationDownloadBase()}` : '';
+    return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}${dl}`;
+  }
+
+  /** Windows (elevated PowerShell): installs the substation as the CertFlowSubstation service. */
+  private substationInstallCommandWindows(token: string, hub: string, pin = true): string {
+    const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
+    const caPin = pin && this.hubCaPem() ? ` -HubCaSha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
+    const dl = this.substationDownloadBase() ? ` -DownloadBase ${this.substationDownloadBase()}` : '';
+    return `& ([scriptblock]::Create((irm ${api}/ingress/gateway/install.ps1))) -Hub ${hub} -Token ${token} -CaUrl ${api}/ingress/gateway/hub-ca.pem${caPin}${dl}`;
+  }
+
+  /**
+   * Where installers download the substation binary and its .sha256 (https), e.g. a
+   * GitHub release: SUBSTATION_DOWNLOAD_BASE=https://github.com/<org>/<repo>/releases/download/substation-v2.0.0
+   */
+  private substationDownloadBase(): string | null {
+    const base = (process.env.SUBSTATION_DOWNLOAD_BASE || '').trim().replace(/\/$/, '');
+    return /^https:\/\/[^\s'"`;|&$]+$/.test(base) ? base : null;
+  }
+
+  /**
+   * The CA that signs the hub's server certificate, if configured: HUB_CA_CERT_PEM (the PEM
+   * text, for hosts without files such as Render) or HUB_CA_CERT_FILE.
+   */
+  hubCaPem(): string | null {
+    const inline = (process.env.HUB_CA_CERT_PEM || '').replace(/\\n/g, '\n').trim();
+    if (inline.startsWith('-----BEGIN CERTIFICATE-----')) return inline + '\n';
+    const file = process.env.HUB_CA_CERT_FILE;
+    if (!file) return null;
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return null;
+    }
   }
 
   async enrollWithToken(
@@ -173,7 +234,7 @@ export class GatewaysService {
     hostname: string,
     ipAddress: string,
     version = '1.0.0',
-  ): Promise<{ gatewayId: string; tenantId: string; status: GatewayStatus }> {
+  ): Promise<{ gatewayId: string; tenantId: string; status: GatewayStatus; gatewaySecret: string }> {
     const stripped = tokenString.replace(/^clm_enroll_/, '');
     const decoded = Buffer.from(stripped, 'base64url').toString('utf8');
     const [tenantId, gatewayId, rawToken] = decoded.split(':');
@@ -182,21 +243,53 @@ export class GatewaysService {
       throw new UnauthorizedException('Invalid enrollment token format');
     }
 
-    const tokenHash = this.cryptoService.signHmac(rawToken, 'clm-token-salt');
+    const tokenHash = this.hashEnrollmentToken(rawToken);
 
     const tokenRecord = await this.gatewaysRepository.findAndConsumeEnrollmentToken(tokenHash);
     if (!tokenRecord) {
       throw new UnauthorizedException('Token is either expired or already consumed');
     }
 
-    await this.gatewaysRepository.activateGateway(tokenRecord.gatewayId, hostname, ipAddress, version);
+    // Per-gateway credential: returned once, only its hash is stored.
+    const gatewaySecret = `gws_${crypto.randomBytes(32).toString('base64url')}`;
+    const credentialHash = this.hashGatewaySecret(gatewaySecret);
+
+    await this.gatewaysRepository.activateGateway(tokenRecord.gatewayId, hostname, ipAddress, version, credentialHash);
     this.logger.log(`Gateway activated: ${tokenRecord.gatewayId} (${hostname}) for tenant ${tokenRecord.tenantId}`);
 
     return {
       gatewayId: tokenRecord.gatewayId,
       tenantId: tokenRecord.tenantId,
       status: GatewayStatus.ONLINE,
+      gatewaySecret,
     };
+  }
+
+  /** Enrollment tokens are 32 random bytes, so a plain SHA-256 is sufficient. */
+  private hashEnrollmentToken(rawToken: string): string {
+    return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
+  }
+
+  private hashGatewaySecret(secret: string): string {
+    return crypto.createHash('sha256').update(secret, 'utf8').digest('hex');
+  }
+
+  /**
+   * Verifies a gateway's ingress credential. Used by GatewayCredentialGuard.
+   * Gateways enrolled before credentials existed have no hash and must re-enroll.
+   */
+  async authenticateGateway(gatewayId: string, secret: string): Promise<{ id: string; tenantId: string }> {
+    const record = await this.gatewaysRepository.findCredential(gatewayId);
+    if (!record || !record.credentialHash) {
+      throw new UnauthorizedException('Gateway is not enrolled with a credential; re-enroll this gateway');
+    }
+    const expected = Buffer.from(record.credentialHash, 'hex');
+    const actual = Buffer.from(this.hashGatewaySecret(secret), 'hex');
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+      this.logger.warn(`Rejected ingress call for gateway ${gatewayId}: invalid credential`);
+      throw new UnauthorizedException('Invalid gateway credential');
+    }
+    return { id: gatewayId, tenantId: record.tenantId };
   }
 
   async processHeartbeat(dto: GatewayHeartbeatDto): Promise<{ acknowledged: boolean; commands: GatewayCommand[] }> {
@@ -226,7 +319,10 @@ export class GatewaysService {
   }
 
   async acknowledgeCommand(dto: GatewayCommandAckDto): Promise<{ success: boolean }> {
-    await this.gatewaysRepository.updateCommandStatus(dto.commandId, dto.status, dto.errorMessage);
+    const updated = await this.gatewaysRepository.updateCommandStatus(dto.gatewayId, dto.commandId, dto.status, dto.errorMessage);
+    if (!updated) {
+      throw new NotFoundException(`Command ${dto.commandId} not found for this gateway`);
+    }
     if (dto.status === 'COMPLETED' && Array.isArray((dto as any).result?.discovered) && (dto as any).result.discovered.length > 0) {
       try {
         const gw = await this.gatewaysRepository.findByIdGlobal(dto.gatewayId);
@@ -263,7 +359,7 @@ export class GatewaysService {
       requestedAt: new Date().toISOString(),
     };
     const signature = crypto
-      .createHmac('sha256', process.env.JWT_SECRET || 'clm-gateway-hmac')
+      .createHmac('sha256', getSecret('GATEWAY_SIGNING_KEY'))
       .update(JSON.stringify(payload))
       .digest('hex');
 
@@ -301,7 +397,7 @@ export class GatewaysService {
     const rawPayload = JSON.stringify(payload);
     const signature = this.cryptoService.signHmac(
       rawPayload,
-      process.env.GATEWAY_SIGNING_KEY || 'clm-default-gateway-signing-key-32b',
+      getSecret('GATEWAY_SIGNING_KEY'),
     );
 
     this.logger.log(`Dispatching DEPLOY_CERT command for domain '${payload.domain}' to gateway ${gatewayId}`);
@@ -445,6 +541,14 @@ export class GatewaysService {
     const instanceType = dto.instanceType || 't3.micro';
     const gatewayName = dto.gatewayName?.trim() || `clm-vpc-gw-${Date.now().toString(36)}`;
     const templateBody = this.loadCloudFormationTemplate();
+    // The new instance installs the substation from these addresses, so they must be public.
+    const api = process.env.API_URL || '';
+    if (!/^https:\/\//.test(api) || /localhost|127\.0\.0\.1/.test(api)) {
+      throw new BadRequestException('Cloud deployment needs a public https API_URL on the control plane (the instance downloads its installer from it).');
+    }
+    if (!this.substationDownloadBase()) {
+      throw new BadRequestException('Cloud deployment needs SUBSTATION_DOWNLOAD_BASE (https address of the substation binaries).');
+    }
 
     // 1. Assume the customer's Cross-Account IAM Role BEFORE creating any DB record
     const cfnClient = await this.getScopedCloudFormationClient(dto.awsRoleArn, region);
@@ -467,7 +571,6 @@ export class GatewaysService {
 
     const gatewayId = enrollRes.gatewayId;
     const stackName = `clm-gw-${gatewayName.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 24)}-${gatewayId.slice(0, 6)}`;
-    const controlPlaneUrl = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
 
     // 3. Launch real AWS CloudFormation Stack in customer VPC
     try {
@@ -479,8 +582,8 @@ export class GatewaysService {
           Parameters: [
             { ParameterKey: 'VpcId', ParameterValue: dto.vpcId },
             { ParameterKey: 'SubnetId', ParameterValue: dto.subnetId },
-            { ParameterKey: 'EnrollmentToken', ParameterValue: enrollRes.token },
-            { ParameterKey: 'ControlPlaneUrl', ParameterValue: controlPlaneUrl },
+            // The same one-line Go substation installer the portal shows (hub, token, CA pin, download).
+            { ParameterKey: 'InstallCommand', ParameterValue: enrollRes.installCommand },
             { ParameterKey: 'InstanceType', ParameterValue: instanceType },
           ],
           Tags: [
@@ -605,6 +708,13 @@ export class GatewaysService {
     if (!dto?.version?.trim()) {
       throw new BadRequestException('Release version is required.');
     }
+    // Substations download and verify the binary: both must be real, never generated here.
+    if (!/^https:\/\//.test(dto.downloadUrl || '')) {
+      throw new BadRequestException('downloadUrl (https) of the release binary is required.');
+    }
+    if (!/^[0-9a-fA-F]{64}$/.test(dto.sha256 || '')) {
+      throw new BadRequestException('sha256 of the release binary (64 hex characters) is required.');
+    }
     const existing = await this.gatewaysRepository.findReleaseByVersion(dto.version);
     if (existing) {
       throw new BadRequestException(`Version ${dto.version} has already been published.`);
@@ -615,13 +725,12 @@ export class GatewaysService {
       version: dto.version,
       releasedAt: new Date().toISOString(),
       channel: dto.channel || 'STABLE_ENTERPRISE',
-      downloadUrl: dto.downloadUrl || `https://cdn.clm-platform.internal/dist/gateway/v${dto.version}/clm-gateway-linux-amd64.tar.gz`,
-      sha256: dto.sha256 || crypto.randomBytes(32).toString('hex'),
+      downloadUrl: dto.downloadUrl!,
+      sha256: dto.sha256!.toLowerCase(),
       summary: dto.summary?.trim() || `Gateway daemon release v${dto.version}`,
       cvePatches: dto.cvePatches || [],
       pqcEnabled: dto.pqcEnabled ?? true,
-      adaptersAdded: dto.adaptersAdded || ['NGINX', 'Apache'],
-      adoptionRate: 'Rolling out (0%)',
+      adaptersAdded: dto.adaptersAdded || [],
       minSupportedVersion: dto.minSupportedVersion || '1.0.0',
     };
 
@@ -645,7 +754,7 @@ export class GatewaysService {
     const rawPayload = JSON.stringify(payload);
     const signature = this.cryptoService.signHmac(
       rawPayload,
-      process.env.GATEWAY_SIGNING_KEY || 'clm-default-gateway-signing-key-32b',
+      getSecret('GATEWAY_SIGNING_KEY'),
     );
 
     this.logger.log(`Dispatching UPGRADE_VERSION command (target: ${targetVersion}) to Gateway ${gatewayId} (${gw.hostname})`);

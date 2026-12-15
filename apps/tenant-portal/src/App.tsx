@@ -2,20 +2,24 @@ import { useState, useEffect, useCallback } from 'react';
 import { Toaster, toast } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout, type AppTab } from './components/layout/AppLayout';
-import { PublicHome, PublicAuth } from './features/public';
+import { PublicHome, PublicAuth, SsoCallback, isSsoCallback, MarketplaceOnboarding, isMarketplaceOnboarding } from './features/public';
+import { MainGatewayView } from './features/main-gateway';
 import { DashboardView } from './features/dashboard';
 import { CertificatesView, AddCertificatePage, useCertificates } from './features/certificates';
 import { GatewaysView, useGateways } from './features/gateways';
 import { ComplianceView } from './features/compliance';
+import { RequestsView } from './features/requests';
+import { IssuanceView } from './features/issuance';
 import { IntegrationsCatalogView } from './features/integrations';
 import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
 import { AlertsView } from './features/alerts';
+import { AccountView } from './features/account';
 import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
 
 function AuthenticatedApp() {
-  const { currentUser, currentTenant, setCurrentTenant, can } = useAuth();
+  const { currentUser, currentTenant, setCurrentTenant, can, hasProduct } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activityLogs, setActivityLogs] = useState<AuditLog[]>([]);
@@ -24,15 +28,19 @@ function AuthenticatedApp() {
   useEffect(() => {
     const isForbidden =
       (activeTab === 'settings' && !can('manageSettings')) ||
+      (activeTab === 'account' && !can('manageSettings')) ||
       (activeTab === 'integrations' && !can('manageSettings')) ||
       (activeTab === 'audit' && !can('viewAudit')) ||
       (activeTab === 'compliance' && !can('viewCompliance')) ||
-    (activeTab === 'gateways' && !can('viewGateways'));
+    (activeTab === 'gateways' && !can('viewGateways')) ||
+    (activeTab === 'main-gateway' && !can('viewGateways')) ||
+      // CLM screens disappear when the tenant does not have CLM enabled
+      (!hasProduct('CLM') && ['requests', 'issuance', 'integrations', 'compliance', 'certificates', 'alerts'].includes(activeTab));
 
     if (isForbidden) {
       setActiveTab('dashboard');
     }
-  }, [activeTab, can]);
+  }, [activeTab, can, hasProduct]);
 
   // Certificates Feature Hook
   const certsHook = useCertificates();
@@ -87,7 +95,7 @@ function AuthenticatedApp() {
   };
 
   const criticalCount = certsHook.certs.filter(
-    (c) => c.daysRemaining <= 7 || c.status === 'EXPIRED'
+    (c) => (c.daysRemaining ?? Infinity) <= 7 || c.status === 'EXPIRED'
   ).length;
 
   return (
@@ -164,6 +172,10 @@ function AuthenticatedApp() {
         />
       )}
 
+      {activeTab === 'main-gateway' && (
+        <MainGatewayView onOpenSubstations={() => setActiveTab('gateways')} onOpenCertificates={() => setActiveTab('certificates')} />
+      )}
+
       {activeTab === 'gateways' && (
         <GatewaysView
           gateways={gatewaysHook.gateways}
@@ -175,8 +187,6 @@ function AuthenticatedApp() {
             }
           }}
           onOpenEnroll={gatewaysHook.handleOpenEnrollModal}
-          onSimulateHandshake={gatewaysHook.handleSimulateHandshake}
-          isSimulatingHandshake={gatewaysHook.isSimulatingHandshake}
           currentTenant={currentTenant}
           onDeleteGateway={gatewaysHook.handleDeleteGateway}
           onDeleteOfflineGateways={gatewaysHook.handleDeleteOfflineGateways}
@@ -192,6 +202,10 @@ function AuthenticatedApp() {
           }}
         />
       )}
+
+      {activeTab === 'requests' && <RequestsView />}
+
+      {activeTab === 'issuance' && <IssuanceView />}
 
       {activeTab === 'compliance' && <ComplianceView certs={certsHook.certs} />}
 
@@ -218,6 +232,8 @@ function AuthenticatedApp() {
         />
       )}
 
+      {activeTab === 'account' && <AccountView />}
+
       {activeTab === 'settings' && (
         <SettingsView
           currentTenant={currentTenant}
@@ -240,6 +256,30 @@ function MainContent() {
   const { currentUser, currentTenant, setCurrentUser, setCurrentTenant } = useAuth();
   const [publicView, setPublicView] = useState<'home' | 'auth'>('home');
   const [initialAuthMode, setInitialAuthMode] = useState<'signin' | 'signup'>('signin');
+
+  if (isMarketplaceOnboarding()) {
+    return (
+      <MarketplaceOnboarding
+        onDone={(user, tenant) => {
+          setCurrentUser(user);
+          setCurrentTenant(tenant);
+          window.location.reload();
+        }}
+      />
+    );
+  }
+
+  if (isSsoCallback()) {
+    return (
+      <SsoCallback
+        onDone={(user, tenant) => {
+          setCurrentUser(user);
+          setCurrentTenant(tenant);
+          window.location.reload();
+        }}
+      />
+    );
+  }
 
   if (!currentUser || !currentTenant) {
     if (publicView === 'auth') {
