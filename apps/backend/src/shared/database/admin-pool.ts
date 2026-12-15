@@ -8,6 +8,8 @@ type Get = (key: string) => string | undefined;
  * Never used for request handling: the app pool uses the unprivileged role.
  *
  * Uses MIGRATION_DATABASE_URL, else DATABASE_URL, else POSTGRES_USER/POSTGRES_PASSWORD.
+ * The address is used exactly as configured (it may be a transaction pooler): callers must
+ * not rely on session state, so they work in transactions (see runMigrations, JobsService).
  */
 export function createAdminPool(get: Get = key => process.env[key], opts: { max?: number } = {}): Pool {
   const max = opts.max ?? 2;

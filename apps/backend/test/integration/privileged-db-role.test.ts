@@ -5,7 +5,8 @@ import { env } from '../support/env';
 import { startApp, type TestApi } from '../support/app';
 import { dropTenants, registerTenant, type TestTenant } from '../support/fixtures';
 import { ConfigService } from '@nestjs/config';
-import { DATABASE_POOL, beginAsAppRole, runtimeRoleStatement } from '../../src/shared/database/database.module';
+import { DATABASE_POOL, beginAsAppRole } from '../../src/shared/database/database.module';
+import { runMigrations } from '../../src/shared/database/migrator';
 import { TenantContextService } from '../../src/shared/tenancy/tenant-context.service';
 
 /**
@@ -34,15 +35,19 @@ describe('runtime role when DATABASE_URL names a role that bypasses RLS', () => 
     await api?.close();
   });
 
-  test('pooled connections run as the app role, not the privileged one', async () => {
-    const pool = api.app.get<Pool>(DATABASE_POOL);
-    const { rows } = await pool.query(
-      `SELECT current_user AS role, session_user AS login, r.rolsuper OR r.rolbypassrls AS bypasses
-         FROM pg_roles r WHERE r.rolname = current_user`,
+  test('app transactions run as the app role; sessions are never switched (no leak behind a pooler)', async () => {
+    const appRole = env('POSTGRES_APP_USER') || 'clm_app';
+    const ctx = api.app.get(TenantContextService);
+    const inTx = await ctx.withSystemContext(async c =>
+      (await c.query(`SELECT current_user AS role, r.rolsuper OR r.rolbypassrls AS bypasses FROM pg_roles r WHERE r.rolname = current_user`)).rows[0],
     );
-    assert.equal(rows[0].role, env('POSTGRES_APP_USER') || 'clm_app');
-    assert.notEqual(rows[0].login, rows[0].role, 'connected as the privileged role, then switched');
-    assert.equal(rows[0].bypasses, false);
+    assert.equal(inTx.role, appRole);
+    assert.equal(inTx.bypasses, false);
+    // A session-level SET ROLE would stay on the connection; behind PgBouncer that connection
+    // is then handed to migrations or the job queue, which must not run as the app role.
+    const pool = api.app.get<Pool>(DATABASE_POOL);
+    const after = await pool.query('SELECT current_user AS role, session_user AS login');
+    assert.equal(after.rows[0].role, after.rows[0].login);
   });
 
   test('a new tenant sees only its own users, substations and certificates', async () => {
@@ -71,7 +76,23 @@ describe('runtime role when DATABASE_URL names a role that bypasses RLS', () => 
 
   test('the role switch rejects unsafe role names', () => {
     assert.throws(() => beginAsAppRole('clm_app; RESET ROLE'));
-    assert.throws(() => runtimeRoleStatement('clm_app"; DROP TABLE users; --'));
-    assert.match(runtimeRoleStatement('clm_app'), /SET ROLE clm_app/);
+    assert.match(beginAsAppRole('clm_app'), /SET LOCAL ROLE clm_app/);
+  });
+
+  test('migrations run as the login role even if a pooled connection was left switched to the app role', async () => {
+    // Behind PgBouncer a server connection can arrive with a role still set by its previous
+    // user. Simulate that with a pool whose connections start as the app role.
+    const appRole = env('POSTGRES_APP_USER') || 'clm_app';
+    const dirty = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+    dirty.on('connect', c => {
+      c.query(`SET ROLE ${appRole}`).catch(() => undefined);
+    });
+    try {
+      assert.equal((await dirty.query('SELECT current_user AS r')).rows[0].r, appRole);
+      const result = await runMigrations(dirty, { log: () => undefined }, { appRole });
+      assert.equal(result.applied.length, 0);
+    } finally {
+      await dirty.end();
+    }
   });
 });

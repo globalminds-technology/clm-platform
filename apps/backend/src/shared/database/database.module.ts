@@ -48,15 +48,11 @@ export const DATABASE_POOL = 'DATABASE_POOL';
         // Managed databases (Neon, RDS, ...) often hand out an owner role that bypasses
         // Row-Level Security. Every tenant/system transaction runs SET LOCAL ROLE to the app
         // role (beginAsAppRole), which also holds behind a transaction pooler such as
-        // PgBouncer. On direct connections this first statement additionally drops the
-        // session to the app role, covering the few queries outside those transactions.
-        const dropToAppRole = runtimeRoleStatement(appUser);
+        // PgBouncer. No session-level SET ROLE: behind a pooler it leaks onto connections
+        // that other clients (migrations, the job queue) then receive.
         pool.on('connect', client => {
           client.on('error', err => {
             logger.warn(`PostgreSQL client socket error (handled): ${err.message}`);
-          });
-          client.query(dropToAppRole).catch(err => {
-            logger.error(`Could not switch to the app role '${appUser}': ${err.message}`);
           });
         });
 
@@ -171,33 +167,6 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
     this.logger.log('Draining PostgreSQL connection pool');
     await this.pool.end().catch(() => { });
   }
-}
-
-/**
- * One statement, run first on every pooled connection: if the connected role bypasses
- * Row-Level Security, switch to the app role (SET ROLE needs membership; superusers
- * always have it). Raises when the role bypasses RLS and cannot switch.
- */
-export function runtimeRoleStatement(appRole: string): string {
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid POSTGRES_APP_USER: ${appRole}`);
-  // Best effort: transactions switch role anyway (beginAsAppRole) and startup verifies it.
-  // On PostgreSQL 16+ membership alone is not enough to switch: the SET option is needed.
-  return `DO $$
-DECLARE can_switch boolean := false;
-BEGIN
-  IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user)
-     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${appRole}') THEN
-    RETURN;
-  END IF;
-  IF current_setting('server_version_num')::int >= 160000 THEN
-    can_switch := pg_has_role(current_user, '${appRole}', 'SET');
-  ELSE
-    can_switch := pg_has_role(current_user, '${appRole}', 'MEMBER');
-  END IF;
-  IF can_switch THEN
-    EXECUTE 'SET ROLE ${appRole}';
-  END IF;
-END $$`;
 }
 
 /** Opens a transaction that runs as the app role (needs membership; the app role itself always has it). */

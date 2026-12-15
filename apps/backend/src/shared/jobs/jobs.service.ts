@@ -94,9 +94,13 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     await this.boss.start();
 
     // Queue setup is serialized across instances: concurrent create_queue calls deadlock.
+    // The lock is held by an open transaction (released by COMMIT), never by the session,
+    // so it cannot outlive this setup on a pooled server connection.
     const lock = await pool.connect();
+    let locked = false;
     try {
-      await lock.query('SELECT pg_advisory_lock($1)', [JOBS_SETUP_LOCK]);
+      await lock.query(`BEGIN; SELECT pg_advisory_xact_lock(${JOBS_SETUP_LOCK});`);
+      locked = true;
       for (const def of this.definitions.values()) {
         const options = {
           name: def.name,
@@ -112,7 +116,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
         else await this.boss.unschedule(def.name).catch(() => undefined); // drop a stale schedule
       }
     } finally {
-      await lock.query('SELECT pg_advisory_unlock($1)', [JOBS_SETUP_LOCK]).catch(() => undefined);
+      if (locked) await lock.query('COMMIT').catch(() => undefined);
+      else await lock.query('ROLLBACK').catch(() => undefined);
       lock.release();
     }
 

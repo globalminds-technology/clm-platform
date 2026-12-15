@@ -9,7 +9,8 @@ import type { Pool } from 'pg';
  * - Migrations are `migrations/NNNN_name.sql` files, applied in order, each in its
  *   own transaction, and recorded in `schema_migrations` with a SHA-256 checksum.
  * - An applied migration must never be edited: a checksum mismatch stops the run.
- * - A Postgres advisory lock prevents two instances migrating at the same time.
+ * - A transaction-scoped advisory lock makes concurrent instances take turns (safe behind
+ *   a transaction pooler such as PgBouncer).
  * - Must run with the schema owner (not the unprivileged app role).
  */
 
@@ -64,18 +65,37 @@ export async function runMigrations(
   const migrations = listMigrations(dir);
   const client = await pool.connect();
   const applied: string[] = [];
+
+  // Works through a transaction pooler (PgBouncer on Neon) as well as a direct connection:
+  // nothing depends on session state. Every step is its own transaction that
+  //  - runs as the login role, whatever a previous user of the connection switched to, and
+  //  - holds a transaction-scoped advisory lock, so concurrent instances take turns and a
+  //    lock can never outlive its transaction on a pooled server connection.
+  const inTx = async <T>(work: () => Promise<T>): Promise<T> => {
+    await client.query(`BEGIN; SET LOCAL ROLE NONE; SELECT pg_advisory_xact_lock(${LOCK_KEY});`);
+    try {
+      const result = await work();
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    }
+  };
+
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        version VARCHAR(4) PRIMARY KEY,
-        name VARCHAR(255) NOT NULL,
-        checksum VARCHAR(64) NOT NULL,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )`);
-    const done = new Map<string, { name: string; checksum: string }>(
-      (await client.query('SELECT version, name, checksum FROM schema_migrations')).rows.map(r => [r.version, r]),
-    );
+    const done = await inTx(async () => {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+          version VARCHAR(4) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          checksum VARCHAR(64) NOT NULL,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`);
+      return new Map<string, { name: string; checksum: string }>(
+        (await client.query('SELECT version, name, checksum FROM schema_migrations')).rows.map(r => [r.version, r]),
+      );
+    });
 
     for (const m of migrations) {
       const prior = done.get(m.version);
@@ -88,61 +108,61 @@ export async function runMigrations(
         }
         continue;
       }
-      await client.query('BEGIN');
-      try {
+      const ran = await inTx(async () => {
+        // Another instance may have applied it while this one waited for the lock.
+        const again = await client.query('SELECT 1 FROM schema_migrations WHERE version = $1', [m.version]);
+        if (again.rowCount) return false;
         await client.query(m.sql);
         await client.query('INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)', [
           m.version,
           m.name,
           m.checksum,
         ]);
-        await client.query('COMMIT');
-      } catch (err: any) {
-        await client.query('ROLLBACK').catch(() => {});
+        return true;
+      }).catch((err: any) => {
         throw new Error(`Migration ${m.name} failed: ${err.message}`);
+      });
+      if (ran) {
+        applied.push(m.name);
+        logger.log(`Applied migration ${m.name}`);
       }
-      applied.push(m.name);
-      logger.log(`Applied migration ${m.name}`);
     }
 
     // The app role needs DML on every table, including ones created just now.
     const appRole = options.appRole;
     if (appRole) {
-      let role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
-      if (!role.rowCount) {
-        // A fresh database (e.g. a new Neon project) has no app role yet. Runtime queries
-        // SET ROLE to it, so it needs no login or password of its own.
-        if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
-        try {
-          await client.query(`CREATE ROLE "${appRole}" NOLOGIN`);
-        } catch (err: any) {
-          throw new Error(`The app role '${appRole}' does not exist and could not be created (${err.message}). Create it, or give the migration role CREATEROLE.`);
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
+      await inTx(async () => {
+        const exists = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
+        if (!exists.rowCount) {
+          // A fresh database (e.g. a new Neon project) has no app role yet. Runtime queries
+          // SET LOCAL ROLE to it, so it needs no login or password of its own.
+          try {
+            await client.query(`CREATE ROLE "${appRole}" NOLOGIN`);
+          } catch (err: any) {
+            throw new Error(`The app role '${appRole}' does not exist and could not be created (${err.message}). Create it, or give the DATABASE_URL role CREATEROLE.`);
+          }
+          logger.log(`Created the app role '${appRole}' (no login; runtime queries switch to it).`);
         }
-        logger.log(`Created the app role '${appRole}' (no login; runtime queries switch to it).`);
-        role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
-      }
-      if (role.rowCount) {
-        const r = `"${appRole.replace(/"/g, '""')}"`;
+        const r = `"${appRole}"`;
         await client.query(`GRANT USAGE ON SCHEMA public TO ${r}`);
         await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${r}`);
         await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${r}`);
         // The app role must not alter migration history.
         await client.query(`REVOKE INSERT, UPDATE, DELETE ON schema_migrations FROM ${r}`);
-        // The job queue (pg-boss) runs on the app role and manages its own schema, so the
-        // app role must own it. It may have been created by another role (e.g. a managed
-        // database's owner role) before the runtime role switch.
         // Let this role switch to the app role: runtime transactions SET LOCAL ROLE to it,
-        // and handing objects to it (below) needs the same right. Must come first.
+        // and handing objects to it (next) needs the same right. Must come first.
         await client.query(allowSetRoleStatement(appRole));
+        // The job queue (pg-boss) works as the app role and manages its own schema, so the
+        // app role must own it, even if another role created it earlier.
         await client.query(pgBossOwnershipStatement(appRole));
         // pg-boss runs CREATE SCHEMA IF NOT EXISTS pgboss on start, which needs CREATE on
         // the database even when the schema already exists.
         await client.query(`DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO ${r}', current_database()); END $$`);
-      }
+      });
     }
     return { applied, alreadyApplied: migrations.length - applied.length };
   } finally {
-    await client.query('SELECT pg_advisory_unlock($1)', [LOCK_KEY]).catch(() => {});
     client.release();
   }
 }
