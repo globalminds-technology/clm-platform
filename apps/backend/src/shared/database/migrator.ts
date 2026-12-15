@@ -120,6 +120,8 @@ export async function runMigrations(
         // app role must own it. It may have been created by another role (e.g. a managed
         // database's owner role) before the runtime role switch.
         await client.query(pgBossOwnershipStatement(appRole));
+        // Let this role switch to the app role (runtime transactions SET LOCAL ROLE to it).
+        await client.query(allowSetRoleStatement(appRole));
       }
     }
     return { applied, alreadyApplied: migrations.length - applied.length };
@@ -162,5 +164,22 @@ BEGIN
               AND pg_get_userbyid(p.proowner) <> '${appRole}' LOOP
     EXECUTE format('ALTER ROUTINE %s OWNER TO "${appRole}"', o.name);
   END LOOP;
+END $$`;
+}
+
+/**
+ * On PostgreSQL 16+ a role that only has ADMIN on the app role (as Neon's owner role
+ * does for roles it created) cannot SET ROLE to it. Grant itself the SET option.
+ */
+export function allowSetRoleStatement(appRole: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
+  return `DO $$
+BEGIN
+  IF current_setting('server_version_num')::int >= 160000
+     AND current_user <> '${appRole}'
+     AND NOT pg_has_role(current_user, '${appRole}', 'SET')
+     AND pg_has_role(current_user, '${appRole}', 'MEMBER WITH ADMIN OPTION') THEN
+    EXECUTE format('GRANT "${appRole}" TO %I WITH SET TRUE', current_user);
+  END IF;
 END $$`;
 }

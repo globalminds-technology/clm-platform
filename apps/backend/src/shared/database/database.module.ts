@@ -46,9 +46,10 @@ export const DATABASE_POOL = 'DATABASE_POOL';
         });
 
         // Managed databases (Neon, RDS, ...) often hand out an owner role that bypasses
-        // Row-Level Security. The first statement on every new connection drops such a
-        // role to the unprivileged app role, so tenant isolation holds whichever role
-        // DATABASE_URL names. Queued before any caller query, so none runs unprotected.
+        // Row-Level Security. Every tenant/system transaction runs SET LOCAL ROLE to the app
+        // role (beginAsAppRole), which also holds behind a transaction pooler such as
+        // PgBouncer. On direct connections this first statement additionally drops the
+        // session to the app role, covering the few queries outside those transactions.
         const dropToAppRole = runtimeRoleStatement(appUser);
         pool.on('connect', client => {
           client.on('error', err => {
@@ -140,15 +141,27 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
    * bypasses Row-Level Security (superuser or BYPASSRLS).
    */
   private async verifyRuntimeRole() {
-    const { rows } = await this.pool.query(
-      `SELECT current_user AS role, r.rolsuper OR r.rolbypassrls AS bypasses
-         FROM pg_roles r WHERE r.rolname = current_user`,
-    );
+    // Checked the way app queries run: in a transaction opened by beginAsAppRole.
+    const client = await this.pool.connect();
+    let rows: { role: string; bypasses: boolean }[];
+    try {
+      await client.query(beginAsAppRole(this.configService.get<string>('POSTGRES_APP_USER') || 'clm_app'));
+      ({ rows } = await client.query(
+        `SELECT current_user AS role, r.rolsuper OR r.rolbypassrls AS bypasses
+           FROM pg_roles r WHERE r.rolname = current_user`,
+      ));
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw new Error(`Refusing to start: cannot run as the app role: ${(err as Error).message}`);
+    } finally {
+      client.release();
+    }
     const role = rows[0]?.role;
     if (!rows[0] || rows[0].bypasses) {
       throw new Error(
         `Refusing to start: runtime database role '${role}' bypasses Row-Level Security. ` +
-          `Point DATABASE_URL at the app role (${this.configService.get<string>('POSTGRES_APP_USER') || 'clm_app'}) or grant it to the role in DATABASE_URL.`,
+          `Point DATABASE_URL at the app role (${this.configService.get<string>('POSTGRES_APP_USER') || 'clm_app'}), or grant that role to the DATABASE_URL role WITH SET TRUE.`,
       );
     }
     this.logger.log(`Runtime queries run as '${role}', which is subject to Row-Level Security.`);
@@ -167,14 +180,28 @@ export class DatabaseModule implements OnModuleInit, OnApplicationShutdown {
  */
 export function runtimeRoleStatement(appRole: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid POSTGRES_APP_USER: ${appRole}`);
+  // Best effort: transactions switch role anyway (beginAsAppRole) and startup verifies it.
+  // On PostgreSQL 16+ membership alone is not enough to switch: the SET option is needed.
   return `DO $$
+DECLARE can_switch boolean := false;
 BEGIN
-  IF (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
-    IF pg_has_role(current_user, '${appRole}', 'MEMBER') THEN
-      EXECUTE 'SET ROLE ${appRole}';
-    ELSE
-      RAISE EXCEPTION 'role % bypasses Row-Level Security and is not a member of ${appRole}', current_user;
-    END IF;
+  IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user)
+     OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${appRole}') THEN
+    RETURN;
+  END IF;
+  IF current_setting('server_version_num')::int >= 160000 THEN
+    can_switch := pg_has_role(current_user, '${appRole}', 'SET');
+  ELSE
+    can_switch := pg_has_role(current_user, '${appRole}', 'MEMBER');
+  END IF;
+  IF can_switch THEN
+    EXECUTE 'SET ROLE ${appRole}';
   END IF;
 END $$`;
+}
+
+/** Opens a transaction that runs as the app role (needs membership; the app role itself always has it). */
+export function beginAsAppRole(appRole: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid POSTGRES_APP_USER: ${appRole}`);
+  return `BEGIN; SET LOCAL ROLE ${appRole};`;
 }

@@ -4,7 +4,9 @@ import { Pool } from 'pg';
 import { env } from '../support/env';
 import { startApp, type TestApi } from '../support/app';
 import { dropTenants, registerTenant, type TestTenant } from '../support/fixtures';
-import { DATABASE_POOL, runtimeRoleStatement } from '../../src/shared/database/database.module';
+import { ConfigService } from '@nestjs/config';
+import { DATABASE_POOL, beginAsAppRole, runtimeRoleStatement } from '../../src/shared/database/database.module';
+import { TenantContextService } from '../../src/shared/tenancy/tenant-context.service';
 
 /**
  * Managed databases (Neon, RDS) often hand out an owner role that bypasses
@@ -49,7 +51,26 @@ describe('runtime role when DATABASE_URL names a role that bypasses RLS', () => 
     assert.deepEqual(res.json.counts, { users: 1, ssoUsers: 0, substations: 0, certificates: 0, identityProviders: 0 });
   });
 
+  test('behind a transaction pooler (no per-connection switch) transactions still run as the app role', async () => {
+    // A pool with no connect handler stands in for a PgBouncer server connection that
+    // never saw the session-level SET ROLE.
+    const raw = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+    try {
+      const appRole = env('POSTGRES_APP_USER') || 'clm_app';
+      assert.notEqual((await raw.query('SELECT current_user AS r')).rows[0].r, appRole);
+      const ctx = new TenantContextService(raw, new ConfigService({ POSTGRES_APP_USER: appRole }));
+      assert.equal(await ctx.withTenantContext(fresh.id, async c => (await c.query('SELECT current_user AS r')).rows[0].r), appRole);
+      assert.equal(await ctx.withSystemContext(async c => (await c.query('SELECT current_user AS r')).rows[0].r), appRole);
+      const users = await ctx.withTenantContext(fresh.id, async c => (await c.query('SELECT count(*)::int AS n FROM users')).rows[0].n);
+      assert.equal(users, 1);
+      assert.equal((await raw.query('SELECT current_user AS r')).rows[0].r !== appRole, true, 'SET LOCAL ROLE ends with the transaction');
+    } finally {
+      await raw.end();
+    }
+  });
+
   test('the role switch rejects unsafe role names', () => {
+    assert.throws(() => beginAsAppRole('clm_app; RESET ROLE'));
     assert.throws(() => runtimeRoleStatement('clm_app"; DROP TABLE users; --'));
     assert.match(runtimeRoleStatement('clm_app'), /SET ROLE clm_app/);
   });
