@@ -108,7 +108,19 @@ export async function runMigrations(
     // The app role needs DML on every table, including ones created just now.
     const appRole = options.appRole;
     if (appRole) {
-      const role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
+      let role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
+      if (!role.rowCount) {
+        // A fresh database (e.g. a new Neon project) has no app role yet. Runtime queries
+        // SET ROLE to it, so it needs no login or password of its own.
+        if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
+        try {
+          await client.query(`CREATE ROLE "${appRole}" NOLOGIN`);
+        } catch (err: any) {
+          throw new Error(`The app role '${appRole}' does not exist and could not be created (${err.message}). Create it, or give the migration role CREATEROLE.`);
+        }
+        logger.log(`Created the app role '${appRole}' (no login; runtime queries switch to it).`);
+        role = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [appRole]);
+      }
       if (role.rowCount) {
         const r = `"${appRole.replace(/"/g, '""')}"`;
         await client.query(`GRANT USAGE ON SCHEMA public TO ${r}`);
@@ -132,13 +144,17 @@ export async function runMigrations(
   }
 }
 
-/** Hands the pg-boss schema and everything in it to the app role (no-op if absent or already owned). */
+/** Creates the pg-boss schema for the app role, or hands an existing one and everything in it to the app role. */
 export function pgBossOwnershipStatement(appRole: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(appRole)) throw new Error(`Invalid app role: ${appRole}`);
   return `DO $$
 DECLARE o record;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'pgboss') THEN RETURN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'pgboss') THEN
+    -- The app role may not create schemas in the database: create it for the job queue.
+    EXECUTE 'CREATE SCHEMA pgboss AUTHORIZATION "${appRole}"';
+    RETURN;
+  END IF;
   IF pg_get_userbyid((SELECT nspowner FROM pg_namespace WHERE nspname = 'pgboss')) <> '${appRole}' THEN
     EXECUTE 'ALTER SCHEMA pgboss OWNER TO "${appRole}"';
   END IF;
