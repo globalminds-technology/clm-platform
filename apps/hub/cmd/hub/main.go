@@ -64,7 +64,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DatabaseURL, cfg.MainGatewayID)
+	st, err := store.Open(ctx, cfg.DatabaseURL, cfg.AppRole, cfg.MainGatewayID)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}

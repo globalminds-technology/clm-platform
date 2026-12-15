@@ -84,7 +84,7 @@ services:
     container_name: clm-hub
     restart: unless-stopped
     environment:
-      HUB_DATABASE_URL: postgres://${POSTGRES_APP_USER:-clm_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-clm_db}?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-clm_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-clm_db}?sslmode=disable
       HUB_TLS_CERT_FILE: /pki/server.crt
       HUB_TLS_KEY_FILE: /pki/server.key
       HUB_CA_CERT_FILE: /pki/ca.crt

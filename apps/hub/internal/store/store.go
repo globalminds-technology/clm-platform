@@ -1,13 +1,17 @@
-// Package store is the hub's database access. The hub connects as the unprivileged
-// application role, so PostgreSQL Row-Level Security applies: every query runs in a
-// transaction scoped to one tenant (app.tenant_id). Only the identity lookup by
-// certificate fingerprint runs in system scope, before the tenant is known.
+// Package store is the hub's database access. The hub connects with DATABASE_URL, the
+// same address as the backend, which may be a privileged role behind a transaction
+// pooler (PgBouncer on Neon). Every query therefore runs in a transaction that first
+// switches to the unprivileged app role (SET LOCAL ROLE), so PostgreSQL Row-Level
+// Security applies, and nothing is left on the connection afterwards. Each transaction
+// is scoped to one tenant (app.tenant_id); only the identity lookup by certificate
+// fingerprint runs in system scope, before the tenant is known.
 package store
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,24 +25,58 @@ var ErrNotFound = errors.New("not found")
 type Store struct {
 	pool          *pgxpool.Pool
 	mainGatewayID string
+	setRole       string // SET LOCAL ROLE <app role>
 }
 
-func Open(ctx context.Context, url, mainGatewayID string) (*Store, error) {
+func Open(ctx context.Context, url, appRole, mainGatewayID string) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
 	cfg.MaxConns = 20
 	cfg.ConnConfig.RuntimeParams["application_name"] = "clm-hub"
+	// Unnamed statements only: a transaction pooler may hand each transaction to a
+	// different server connection, where a named prepared statement would not exist.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
-	if err := pool.Ping(ctx); err != nil {
+	s := &Store{pool: pool, mainGatewayID: mainGatewayID, setRole: "SET LOCAL ROLE " + pgx.Identifier{appRole}.Sanitize()}
+	if err := s.verifyAppRole(ctx, appRole); err != nil {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool, mainGatewayID: mainGatewayID}, nil
+	return s, nil
+}
+
+// verifyAppRole refuses to start unless transactions really run as the app role and
+// that role is subject to Row-Level Security.
+func (s *Store) verifyAppRole(ctx context.Context, appRole string) error {
+	var role string
+	var bypasses bool
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx,
+			`SELECT current_user::text, r.rolsuper OR r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user`,
+		).Scan(&role, &bypasses)
+	})
+	if err != nil {
+		return fmt.Errorf("cannot run as the app role %q (start the backend once so it creates the role): %w", appRole, err)
+	}
+	if bypasses {
+		return fmt.Errorf("app role %q bypasses Row-Level Security", role)
+	}
+	return nil
+}
+
+// tx runs fn in a transaction as the app role.
+func (s *Store) tx(ctx context.Context, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, s.setRole); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
 }
 
 func (s *Store) Close() { s.pool.Close() }
@@ -46,7 +84,7 @@ func (s *Store) Close() { s.pool.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
 func (s *Store) inTenant(ctx context.Context, tenantID string, fn func(pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return s.tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID); err != nil {
 			return err
 		}
@@ -65,7 +103,7 @@ type Gateway struct {
 // GatewayByFingerprint resolves the caller from its verified client certificate.
 func (s *Store) GatewayByFingerprint(ctx context.Context, fp string) (*Gateway, error) {
 	var g Gateway
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.is_system', 'true', true)"); err != nil {
 			return err
 		}
