@@ -119,9 +119,10 @@ export async function runMigrations(
         // The job queue (pg-boss) runs on the app role and manages its own schema, so the
         // app role must own it. It may have been created by another role (e.g. a managed
         // database's owner role) before the runtime role switch.
-        await client.query(pgBossOwnershipStatement(appRole));
-        // Let this role switch to the app role (runtime transactions SET LOCAL ROLE to it).
+        // Let this role switch to the app role: runtime transactions SET LOCAL ROLE to it,
+        // and handing objects to it (below) needs the same right. Must come first.
         await client.query(allowSetRoleStatement(appRole));
+        await client.query(pgBossOwnershipStatement(appRole));
       }
     }
     return { applied, alreadyApplied: migrations.length - applied.length };
