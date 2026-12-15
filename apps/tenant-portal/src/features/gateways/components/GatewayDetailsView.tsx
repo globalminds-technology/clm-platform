@@ -22,7 +22,7 @@ import {
   type StackEvent,
 } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
-import { api, API_BASE_URL } from '../../../config/api';
+import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { SubstationPanel } from './SubstationPanel';
 
@@ -154,13 +154,9 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     const targetCidr = (labels.vpcCidr as string) || deriveSubnetCidr(gateway.ipAddress);
     setIsScanningVpc(true);
     try {
-      const token = localStorage.getItem('clm_access_token') || localStorage.getItem('token');
-      const resp = await fetch(`${API_BASE_URL}/gateways/${gateway.id}/scan-network`, {
+      const resp = await api.http.raw(`gateways/${gateway.id}/scan-network`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targets: [targetCidr], ports: [443] }),
       });
       if (!resp.ok) {

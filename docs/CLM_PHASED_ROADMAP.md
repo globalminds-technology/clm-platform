@@ -173,6 +173,8 @@ Weeks:   1-2      3-5          6-8          9-12          13-15      16-18      
 - Products: CLM and Monitoring (coming soon) per tenant and per substation. CLM endpoints refuse tenants without CLM; jobs are refused for substations that do not run it.
 - SaaS Controller: owner area tabs depend on the owner role (Billing sees plans and billing only) and show product switches per tenant. Tenant Admins get an account console: organization, products and substations, identity & SSO (IdPs, group mappings, password sign-in), users & roles, plan.
 - Update (2026-12-10): the account console moved into the Tenant Portal as the **Account** page (Tenant Admin only). The SaaS Controller is now for platform staff only; Settings' old Team & RBAC tab was replaced by Account > Users & Roles.
+- Update (2026-12-11): the SaaS Controller has a view-only **Main Gateway** page (SaaS Operator and Super Admin): hub up/down from a 30-second heartbeat (`hub_instances`), hub certificate expiry, every tenant's substations, and the job queue (upcoming, stuck, failed) with a job timeline. Job payloads and keys are never shown; staff cannot change tenant jobs.
+- Update (2026-12-11): the Tenant Portal has a **Main Gateway** overview (same readers as Substations): connection to the main gateway, certificates by location (cloud provider or substation location), expired/expiring certificates with where they were purchased and which substations hold them, current plan and usage, substations with their heartbeat, and scheduled/late/failed jobs. The old Gateways menu item is now called **Substations**.
 - Fixed on the way: since Phase 4 the ACME body parser stopped Nest from parsing JSON bodies on every other endpoint.
 
 ### Phase 6: Marketplace billing, AWS first (weeks 16–18)

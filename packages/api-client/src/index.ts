@@ -18,5 +18,4 @@ export * from './endpoints/issuance';
 export * from './endpoints/account';
 export * from './endpoints/marketplace';
 export * from './endpoints/security';
-export * from './mock/mock-client';
 

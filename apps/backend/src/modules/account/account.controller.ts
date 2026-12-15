@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { authAppOf, setAuthCookies } from '../../shared/auth/auth-cookies';
+import { clientIp } from '../security/security-events.service';
 import { Permission, type PlatformProductCode, type AccountOverview } from '@clm/shared-types';
 import { CreateIdentityProviderDto, EnabledDto, GroupMappingDto, SsoCallbackDto, SubstationProductsDto, UpdateIdentityProviderDto } from './account.dto';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
@@ -166,11 +168,11 @@ export class SsoLoginController {
   @Post('callback')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Complete company SSO: exchange the Keycloak code and start a session' })
-  async callback(@Body() b: SsoCallbackDto, @Res({ passthrough: true }) res: Response) {
+  async callback(@Body() b: SsoCallbackDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.identity.completeLogin(b);
-    const tokens = this.auth.createTokensForUser(user);
-    res.cookie('clm_refresh_token', tokens.refreshToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', maxAge: 7 * 86400_000, path: '/api/v1/auth' });
-    res.cookie('clm_access_token', tokens.accessToken, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 7 * 86400_000, path: '/' });
+    const app = authAppOf(req);
+    const tokens = await this.auth.createTokensForUser(user, { app, ip: clientIp(req), userAgent: String(req.headers['user-agent'] || '') });
+    setAuthCookies(res, tokens, app);
     return { tokens, user };
   }
 }

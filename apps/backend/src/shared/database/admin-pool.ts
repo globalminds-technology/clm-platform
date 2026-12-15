@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { poolTarget } from './ssl';
 
 type Get = (key: string) => string | undefined;
 
@@ -7,13 +8,14 @@ type Get = (key: string) => string | undefined;
  * Never used for request handling: the app pool uses the unprivileged role.
  *
  * Uses MIGRATION_DATABASE_URL, else DATABASE_URL, else POSTGRES_USER/POSTGRES_PASSWORD.
+ * The address is used exactly as configured (it may be a transaction pooler): callers must
+ * not rely on session state, so they work in transactions (see runMigrations, JobsService).
  */
 export function createAdminPool(get: Get = key => process.env[key], opts: { max?: number } = {}): Pool {
   const max = opts.max ?? 2;
   const url = get('MIGRATION_DATABASE_URL') || get('DATABASE_URL');
   if (url) {
-    const local = url.includes('127.0.0.1') || url.includes('localhost');
-    return new Pool({ connectionString: url, max, ...(local ? {} : { ssl: { rejectUnauthorized: false } }) });
+    return new Pool({ ...poolTarget(url, get), max });
   }
   const user = get('POSTGRES_USER');
   const password = get('POSTGRES_PASSWORD');

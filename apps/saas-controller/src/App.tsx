@@ -3,7 +3,7 @@ import { Toaster } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AppLayout, OWNER_TAB_PERMISSION } from './components/layout/AppLayout';
-import { ProductSwitcher, AddOrgModal } from './components/shared/ProductSwitcher';
+import { AddOrgModal } from './components/shared/AddOrgModal';
 import { TenantsView } from './features/tenants';
 import { SubscriptionsView } from './features/subscriptions';
 import { BillingView } from './features/billing';
@@ -11,8 +11,9 @@ import { MarketplacePanel } from './features/billing/components/MarketplacePanel
 import { SecurityPanel } from './features/security/SecurityPanel';
 import { ReleasesView } from './features/releases';
 import { ComplianceView } from './features/compliance';
+import { MainGatewayView } from './features/main-gateway';
 import { useSaasController } from './hooks/useSaasController';
-import type { TabType, ProductType } from './types';
+import type { TabType } from './types';
 
 function AuthenticatedSaasController() {
   const { can } = useAuth();
@@ -21,7 +22,6 @@ function AuthenticatedSaasController() {
     () => (Object.keys(OWNER_TAB_PERMISSION) as TabType[]).find((t) => can(OWNER_TAB_PERMISSION[t])) || 'tenants',
   );
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedProduct, setSelectedProduct] = useState<ProductType>('clm');
   const [showAddOrgModal, setShowAddOrgModal] = useState(false);
 
   const {
@@ -67,11 +67,6 @@ function AuthenticatedSaasController() {
         setSearchTerm={setSearchTerm}
         onOpenAddOrg={() => setShowAddOrgModal(true)}
       >
-        <ProductSwitcher
-          selectedProduct={selectedProduct}
-          setSelectedProduct={setSelectedProduct}
-        />
-
         {activeTab === 'tenants' && (
           <TenantsView
             organizations={filteredOrgs}
@@ -79,6 +74,7 @@ function AuthenticatedSaasController() {
             onUpdateStatus={updateTenantStatus}
           />
         )}
+        {activeTab === 'gateway' && <MainGatewayView />}
         {activeTab === 'subscriptions' && (
           <SubscriptionsView plans={plans} onUpdatePlan={updatePlan} onCreatePlan={createPlan} />
         )}
@@ -100,7 +96,6 @@ function AuthenticatedSaasController() {
             <div className="mt-6">
               <ComplianceView
                 organizations={organizations}
-                selectedProduct={selectedProduct}
                 regulatoryLogs={regulatoryLogs}
               />
             </div>
@@ -109,6 +104,7 @@ function AuthenticatedSaasController() {
 
         <AddOrgModal
           isOpen={showAddOrgModal}
+          plans={plans}
           onClose={() => setShowAddOrgModal(false)}
           onCreateOrg={createOrganization}
         />

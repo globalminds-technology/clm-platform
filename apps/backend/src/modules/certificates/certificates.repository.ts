@@ -10,6 +10,7 @@ import {
   type LiveTlsProbeResult,
 } from '@clm/shared-types';
 import { type CreateCertificateDto } from './dto/create-certificate.dto';
+import { assertCertificateQuota } from '../../shared/tenancy/quota';
 
 @Injectable()
 export class CertificatesRepository {
@@ -76,19 +77,7 @@ export class CertificatesRepository {
           throw new ForbiddenException('Certificate issuance is locked. Organization workspace is suspended.');
         }
 
-        // Check tier quota limit strictly for this tenant
-        const countRes = await client.query(
-          'SELECT COUNT(*) FROM certificates WHERE tenant_id = $1 AND status != $2;',
-          [tenantId, CertStatus.REVOKED],
-        );
-        const currentActiveCount = parseInt(countRes.rows[0].count, 10) || 0;
-        const maxAllowed = Number(tenantRow?.effective_max_certificates) || 50;
-
-        if (currentActiveCount >= maxAllowed) {
-          throw new ForbiddenException(
-            `Certificate quota limit reached (${currentActiveCount}/${maxAllowed}). Your ${tenantRow?.tier || 'COMMUNITY'} plan allows up to ${maxAllowed} active certificates. Please upgrade your subscription plan.`,
-          );
-        }
+        await assertCertificateQuota(client, tenantId);
 
         // Nothing is invented: unknown details stay NULL until real material exists.
         const notBefore = dto.notBefore ? new Date(dto.notBefore) : null;
@@ -208,17 +197,7 @@ export class CertificatesRepository {
         );
         return { cert: this.mapRowToCertificate(res.rows[0]), isNew: false };
       } else {
-        const tenantCheck = await client.query('SELECT tier, max_certificates FROM tenants WHERE id = $1;', [tenantId]);
-        const tenantRow = tenantCheck.rows[0];
-        const countRes = await client.query('SELECT COUNT(*) FROM certificates WHERE tenant_id = $1 AND status != $2;', [tenantId, CertStatus.REVOKED]);
-        const currentActiveCount = parseInt(countRes.rows[0].count, 10) || 0;
-        const maxAllowed = tenantRow?.max_certificates || 50;
-
-        if (currentActiveCount >= maxAllowed) {
-          throw new ForbiddenException(
-            `Certificate monitoring quota limit reached (${currentActiveCount}/${maxAllowed}). Your ${tenantRow?.tier || 'COMMUNITY'} plan has reached its capacity. Please upgrade to a higher plan to monitor more domains.`,
-          );
-        }
+        await assertCertificateQuota(client, tenantId);
 
         const res = await client.query(
           `INSERT INTO certificates (
@@ -404,7 +383,7 @@ export class CertificatesRepository {
         `UPDATE certificates
          SET status = $1,
         revocation_reason = $2,
-        revoked_at = NOW(),
+        revoked_at = COALESCE(revoked_at, NOW()),
         auto_renew = false,
         updated_at = NOW()
          WHERE id = $3 AND tenant_id = $4
@@ -413,6 +392,17 @@ export class CertificatesRepository {
       );
       if (res.rows.length === 0) return null;
       return this.mapRowToCertificate(res.rows[0]);
+    });
+  }
+
+  async setCaRevocation(tenantId: string, id: string, status: string, detail: string): Promise<Certificate | null> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const res = await client.query(
+        `UPDATE certificates SET ca_revocation_status = $3, ca_revocation_detail = $4, updated_at = NOW()
+          WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+        [id, tenantId, status, detail],
+      );
+      return res.rows[0] ? this.mapRowToCertificate(res.rows[0]) : null;
     });
   }
 
@@ -451,6 +441,8 @@ export class CertificatesRepository {
       deploymentTargetType: row.deployment_target_type || 'GATEWAY',
       revocationReason: row.revocation_reason || null,
       revokedAt: row.revoked_at instanceof Date ? row.revoked_at.toISOString() : row.revoked_at || null,
+      caRevocationStatus: row.ca_revocation_status || null,
+      caRevocationDetail: row.ca_revocation_detail || null,
       deployTargetCount: 1,
       certificatePem: row.certificate_pem || null,
       createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,

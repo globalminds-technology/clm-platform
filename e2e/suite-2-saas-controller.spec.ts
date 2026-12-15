@@ -88,6 +88,10 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
     expect(suspendRes.status()).toBe(200);
     expect((await suspendRes.json()).status).toBe('SUSPENDED');
 
+    // Suspension ends the tenant's existing sessions at once
+    const meRes = await request.get(`${URLS.api}/auth/me`, { headers: authHeaders(testTenantToken) });
+    expect(meRes.status()).toBe(401);
+
     // Attempt login as suspended tenant admin
     const loginRes = await request.post(`${URLS.api}/auth/login`, {
       data: { email: testOrgEmail, password: 'Password123!' },
@@ -103,6 +107,13 @@ test.describe.serial('Suite 2: SaaS Controller (:3001) — Governance, Quotas, B
       },
     );
     expect(reactivateRes.status()).toBe(200);
+
+    // Sign in again: the pre-suspension token stays revoked
+    const relogin = await request.post(`${URLS.api}/auth/login`, {
+      data: { email: testOrgEmail, password: 'Password123!' },
+    });
+    expect(relogin.status(), await relogin.text()).toBe(200);
+    testTenantToken = (await relogin.json()).tokens.accessToken;
   });
 
   test('SAAS-03: Dynamic plan creation, quota sync, & cert/gateway quota enforcement (maxCerts=1, maxGateways=2)', async ({

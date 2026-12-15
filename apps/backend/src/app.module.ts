@@ -1,5 +1,8 @@
 import { validateSecrets } from './shared/config/secrets';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ClmThrottlerGuard } from './shared/auth/throttler.guard';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './shared/health/health.module';
 import { DatabaseModule } from './shared/database/database.module';
@@ -24,12 +27,17 @@ import { IssuanceModule } from './modules/issuance/issuance.module';
 import { AcmeModule } from './modules/acme/acme.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { HubMonitorModule } from './modules/hub-monitor/hub-monitor.module';
+import { MainGatewaysModule } from './modules/main-gateways/main-gateways.module';
 import { DomainsModule } from './modules/domains/domains.module';
 import { AccountModule } from './modules/account/account.module';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 
 @Module({
   imports: [
+    // Per-client-IP request limits. Sensitive auth routes set tighter limits with @Throttle.
+    // Counters are per instance; put a shared limit at the load balancer as well when running several.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: Number(process.env.RATE_LIMIT_PER_MINUTE) || 300 }]),
     AccountModule,
     MarketplaceModule,
     ConfigModule.forRoot({
@@ -60,8 +68,11 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
     AcmeModule,
     DiscoveryModule,
     AdminModule,
+    HubMonitorModule,
+    MainGatewaysModule,
     DomainsModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ClmThrottlerGuard }],
 })
 export class AppModule { }
 

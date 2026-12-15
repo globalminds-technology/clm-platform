@@ -13,8 +13,6 @@ interface GatewaysViewProps {
   setShowEnrollModal: (open: boolean) => void;
   enrollToken?: string;
   onOpenEnroll: () => void;
-  onSimulateHandshake: () => Promise<void>;
-  isSimulatingHandshake: boolean;
   currentTenant: Tenant | null;
   onDeleteGateway: (id: string, name: string) => Promise<void>;
   onDeleteOfflineGateways: () => Promise<void>;
@@ -34,8 +32,6 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
   setShowEnrollModal,
   enrollToken,
   onOpenEnroll,
-  onSimulateHandshake,
-  isSimulatingHandshake,
   currentTenant,
   onDeleteGateway,
   onDeleteOfflineGateways,
@@ -196,8 +192,6 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
           isOpen={showEnrollModal}
           onClose={() => setShowEnrollModal(false)}
           enrollToken={enrollToken}
-          onSimulateHandshake={onSimulateHandshake}
-          isSimulatingHandshake={isSimulatingHandshake}
           onDeploymentInitiated={async (gatewayId) => {
             setShowEnrollModal(false);
             await onRefreshGateways?.();

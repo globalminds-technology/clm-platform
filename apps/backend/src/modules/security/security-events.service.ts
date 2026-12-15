@@ -1,12 +1,11 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import * as crypto from 'crypto';
-import * as dns from 'dns/promises';
-import * as net from 'net';
 import type { ChainVerification, SecurityAlert, SecurityCategory, SecurityEvent, SecurityOverview, SecuritySeverity } from '@clm/shared-types';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { JobsService } from '../../shared/jobs/jobs.service';
 import { MailService } from '../../shared/mail/mail.service';
 import { CryptoService } from '../../shared/crypto/crypto.service';
+import { assertPublicHttps, chatKind, parseRecipients, postChatMessage } from '../../shared/notify/webhooks';
 
 export interface SecurityEventInput {
   tenantId?: string | null;
@@ -241,17 +240,25 @@ export class SecurityEventsService implements OnModuleInit {
   }
 
   private async notify(alert: any) {
-    let email = process.env.PLATFORM_SECURITY_EMAIL || '';
-    let slack = '';
+    let emails: string[] = [];
+    let chat = '';
     if (alert.tenant_id) {
       const s = await this.settings(alert.tenant_id);
-      email = s?.alert_recipient_email || email;
-      slack = s?.slack_webhook_url || '';
+      try {
+        emails = parseRecipients(s?.alert_recipient_email);
+      } catch {
+        emails = [];
+      }
+      chat = s?.slack_webhook_url || '';
     }
-    const text = `[CertFlow security] ${alert.severity}: ${alert.title}\nRule: ${alert.rule}\nDetails: ${JSON.stringify(alert.details)}`;
-    if (email) await this.mail.sendSecurityAlert(email, `[${alert.severity}] ${alert.title}`, text).catch(() => undefined);
-    if (slack.startsWith('https://hooks.slack.com/')) {
-      await fetch(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+    if (!emails.length && process.env.PLATFORM_SECURITY_EMAIL) emails = [process.env.PLATFORM_SECURITY_EMAIL];
+    const text = `[CLM security] ${alert.severity}: ${alert.title}\nRule: ${alert.rule}\nDetails: ${JSON.stringify(alert.details)}`;
+    for (const email of emails) await this.mail.sendSecurityAlert(email, `[${alert.severity}] ${alert.title}`, text).catch(() => undefined);
+    if (chat && chatKind(chat)) {
+      await postChatMessage(chat, {
+        title: `CLM security alert (${alert.severity}): ${alert.title}`,
+        lines: [`Rule: ${alert.rule}`, `Details: ${JSON.stringify(alert.details).slice(0, 500)}`],
+      }).catch(err => this.logger.warn(`security alert chat delivery failed: ${err.message}`));
     }
     await this.tenantContext.withSystemContext(c => c.query(`UPDATE security_alerts SET notified_at = NOW() WHERE id = $1`, [alert.id]));
   }
@@ -473,36 +480,10 @@ export function toCef(e: SecurityEvent): string {
   return `CEF:0|CertFlow|CLM|1.0|${h(e.eventType)}|${h(e.message.slice(0, 120))}|${sev}|${ext.join(' ')}`;
 }
 
-/** SIEM webhooks must be public HTTPS endpoints (no SSRF into private networks). */
-async function assertPublicHttps(raw: string) {
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    throw new BadRequestException('Webhook URL is invalid');
-  }
-  if (u.protocol !== 'https:') throw new BadRequestException('Webhook URL must use https://');
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  const addrs = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => [])).map(a => a.address);
-  if (!addrs.length) throw new BadRequestException('Webhook host does not resolve');
-  for (const a of addrs) {
-    if (isPrivate(a)) throw new BadRequestException('Webhook URL must not point to a private or local address');
-  }
-}
-
-function isPrivate(ip: string): boolean {
-  if (net.isIPv6(ip)) {
-    const l = ip.toLowerCase();
-    if (l.startsWith('::ffff:')) return isPrivate(l.slice(7));
-    return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80');
-  }
-  const [a, b] = ip.split('.').map(Number) as [number, number];
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-}
-
-/** Caller IP: first X-Forwarded-For hop (set by the platform proxy), else the socket. */
+/**
+ * Client IP as Express resolves it. X-Forwarded-For is honoured only for
+ * proxies trusted through TRUST_PROXY, so callers cannot spoof their address.
+ */
 export function clientIp(req: any): string | null {
-  const xff = req?.headers?.['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return (first || req?.ip || null)?.replace(/^::ffff:/, '') ?? null;
+  return (req?.ip || req?.socket?.remoteAddress || null)?.replace(/^::ffff:/, '') ?? null;
 }

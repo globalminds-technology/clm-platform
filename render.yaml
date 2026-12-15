@@ -1,0 +1,114 @@
+# Render Blueprint for the CLM backend API and company SSO (Keycloak)
+# (see DEPLOYMENT_ARCHITECTURE.md). The portals deploy to Vercel and the
+# database is managed PostgreSQL (Neon).
+# Values marked `sync: false` are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: clm-backend
+    runtime: docker
+    dockerfilePath: ./apps/backend/Dockerfile
+    dockerContext: .
+    plan: standard
+    numInstances: 2
+    healthCheckPath: /api/v1/health/readiness
+    # Schema changes run once per deploy, before new instances take traffic.
+    preDeployCommand: node dist/cli/migrate.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_AUTO_MIGRATE
+        value: 'false'
+      - key: TRUST_PROXY
+        value: '1'
+      - key: SHUTDOWN_DRAIN_SECONDS
+        value: '10'
+      - key: JWT_EXPIRES_IN
+        value: 15m
+      # Runtime role (RLS applies) and the owner role used only for migrations.
+      - key: DATABASE_URL
+        sync: false
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: PORTAL_URL
+        sync: false
+      - key: PKI_BASE_URL
+        sync: false
+      - key: HUB_PUBLIC_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: ENCRYPTION_MASTER_KEY
+        sync: false
+      - key: GATEWAY_SIGNING_KEY
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Company SSO (optional). Leave the client unset to run with password sign-in only.
+      # KEYCLOAK_URL may be the private address (http://clm-keycloak:8080);
+      # KEYCLOAK_PUBLIC_URL is the https address browsers use.
+      - key: KEYCLOAK_URL
+        sync: false
+      - key: KEYCLOAK_PUBLIC_URL
+        sync: false
+      - key: KEYCLOAK_REALM
+        value: clm
+      - key: KEYCLOAK_ADMIN_CLIENT_ID
+        value: clm-backend
+      - key: KEYCLOAK_ADMIN_CLIENT_SECRET
+        sync: false
+
+  # Keycloak (optimized production image, infra/keycloak/Dockerfile).
+  # One instance: Keycloak 26.0 clusters over multicast, which Render's network
+  # does not carry; KC_CACHE=local keeps sessions in this instance.
+  - type: web
+    name: clm-keycloak
+    runtime: docker
+    dockerfilePath: ./infra/keycloak/Dockerfile
+    dockerContext: .
+    plan: standard
+    numInstances: 1
+    healthCheckPath: /realms/clm/.well-known/openid-configuration
+    envVars:
+      - key: PORT
+        value: '8080'
+      - key: KC_CACHE
+        value: local
+      # Its own database role that owns only the `keycloak` schema
+      # (see infra/docker/init-db/02-keycloak-role.sh).
+      - key: KC_DB_URL
+        sync: false
+      - key: KC_DB_USERNAME
+        value: keycloak
+      - key: KC_DB_PASSWORD
+        sync: false
+      # Public https address, e.g. https://id.example.com
+      - key: KC_HOSTNAME
+        sync: false
+      # First start only; remove both after creating a named admin account.
+      - key: KC_BOOTSTRAP_ADMIN_USERNAME
+        sync: false
+      - key: KC_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      # Same value as the backend's KEYCLOAK_ADMIN_CLIENT_SECRET.
+      - key: KC_BACKEND_CLIENT_SECRET
+        sync: false
+      - key: KC_PORTAL_URL
+        sync: false
+      - key: KC_CONTROLLER_URL
+        sync: false
+      - key: KC_ADMIN_URL
+        sync: false

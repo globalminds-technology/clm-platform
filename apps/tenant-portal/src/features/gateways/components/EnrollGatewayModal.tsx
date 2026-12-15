@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Cloud,
   Zap,
@@ -14,8 +14,6 @@ interface EnrollGatewayModalProps {
   isOpen: boolean;
   onClose: () => void;
   enrollToken?: string;
-  onSimulateHandshake?: () => Promise<void>;
-  isSimulatingHandshake?: boolean;
   onDeploymentInitiated?: (gatewayId: string) => void;
 }
 
@@ -33,6 +31,21 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   const [windowsCommand, setWindowsCommand] = useState('');
   const [environment, setEnvironment] = useState('PROD');
   const [siteLabel, setSiteLabel] = useState('');
+  // Which main gateway serves the new substation ('' = the shared one). Only active ones are offered.
+  const [mainGatewayId, setMainGatewayId] = useState('');
+  const [mainGateways, setMainGateways] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    if (!isOpen) return;
+    api.http.raw('main-gateways').then(async (res) => {
+      if (!res.ok) return;
+      const d = await res.json();
+      setMainGateways(
+        (d.mainGateways || [])
+          .filter((m: any) => m.status === 'ACTIVE')
+          .map((m: any) => ({ id: m.id, label: `${m.name} · ${m.regionName || m.region}` })),
+      );
+    }).catch(() => undefined);
+  }, [isOpen]);
   const [isGeneratingToken, setIsGeneratingToken] = useState(false);
 
   // Auto Cloud Provisioning Form State (Clean defaults with helpful placeholders)
@@ -63,6 +76,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
         locationType: (enrollTab === 'existing-ec2' ? 'AWS' : 'ON_PREM') as any,
         region: enrollTab === 'existing-ec2' ? region : undefined,
         siteLabel: siteLabel.trim() || undefined,
+        mainGatewayId: mainGatewayId || undefined,
       });
       setLocalToken(res.token);
       setInstallCommand(res.installCommand);
@@ -598,6 +612,14 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                   <label className="text-[11px] font-bold text-slate-700">Site / data centre
                     <input value={siteLabel} onChange={(e) => setSiteLabel(e.target.value)} placeholder="NTT DC1" className="input-sm mt-1" />
                   </label>
+                  {mainGateways.length > 0 && (
+                    <label className="text-[11px] font-bold text-slate-700 col-span-3">Main gateway
+                      <select value={mainGatewayId} onChange={(e) => setMainGatewayId(e.target.value)} className="input-sm mt-1">
+                        <option value="">Shared main gateway</option>
+                        {mainGateways.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                      </select>
+                    </label>
+                  )}
                 </div>
               )}
               {!localToken ? (

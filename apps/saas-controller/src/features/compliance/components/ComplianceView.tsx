@@ -1,34 +1,24 @@
 import React from 'react';
 import { Download } from 'lucide-react';
 import { InfoBubble, StatusBadge } from '@clm/ui';
-import type { Organization, ProductType } from '../../../types';
+import type { Organization } from '../../../types';
 
 interface ComplianceViewProps {
   organizations: Organization[];
-  selectedProduct: ProductType;
   regulatoryLogs: any[];
 }
 
 export const ComplianceView: React.FC<ComplianceViewProps> = ({
   organizations,
-  selectedProduct,
   regulatoryLogs,
 }) => {
   const handleExportJson = () => {
     const pkg = {
       exportTimestamp: new Date().toISOString(),
-      standard: 'SOC2 Type II / ISO 27001 Cryptographic Assurance',
-      zeroTrustBoundary: {
-        saasControlPlanePrivateKeysCount: 0,
-        privateKeyResidency: 'STRICTLY_CUSTOMER_EDGE_VPC_ONLY',
-        keyIsolationPolicy: 'POSIX_0600_LOCAL_ENCRYPTED_KEYSTORE',
-        tlsCertificateStorage: 'PUBLIC_X509_METADATA_ONLY',
-        encryptionAtRest: 'AES-256-GCM_ENVELOPE',
-      },
-      productSubscriptions: {
-        activeCoreTenants: organizations.length,
-        pqcSuiteEnabled: selectedProduct === 'pqc',
-        cloudSecurityAudited: true,
+      tenants: {
+        total: organizations.length,
+        active: organizations.filter((o) => o.status === 'ACTIVE').length,
+        suspended: organizations.filter((o) => o.status === 'SUSPENDED').length,
       },
       regulatoryAuditEvents: regulatoryLogs,
     };

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SubscriptionTier } from '@clm/shared-types';
 import ShapeGrid from '../../../components/ShapeGrid/ShapeGrid';
+import { PricingPlans } from './PricingPlans';
 
 interface PublicHomeProps {
   onNavigateToAuth: (mode?: 'signin' | 'signup', tier?: SubscriptionTier) => void;
@@ -134,16 +135,16 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
           {/* Live Metrics Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-10 max-w-3xl mx-auto">
             <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm backdrop-blur-sm text-center">
-              <div className="text-2xl font-black text-slate-900">99.999%</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Uptime SLA Guarantee</div>
+              <div className="text-2xl font-black text-slate-900">90 days</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Jobs Held If Offline</div>
             </div>
             <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm backdrop-blur-sm text-center">
               <div className="text-2xl font-black text-blue-600">0</div>
               <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Inbound Ports Open</div>
             </div>
             <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm backdrop-blur-sm text-center">
-              <div className="text-2xl font-black text-emerald-600">&lt; 200ms</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">ACME TLS Verification</div>
+              <div className="text-2xl font-black text-emerald-600">Ed25519</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Signed Substation Jobs</div>
             </div>
             <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 shadow-sm backdrop-blur-sm text-center">
               <div className="text-2xl font-black text-indigo-600">PostgreSQL</div>
@@ -157,20 +158,11 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
       <section id="marketplaces" className="relative z-10 py-6 px-6 max-w-7xl mx-auto w-full border-y border-slate-200/80 bg-white/60 backdrop-blur-sm my-4 rounded-2xl shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-bold text-slate-600">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-            Verified Marketplace Integrations &amp; Security Standards:
+            Marketplace &amp; Security:
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <span className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2 text-slate-700 shadow-sm">
               <Cloud className="h-4 w-4 text-amber-500" /> AWS Marketplace PayGO
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2 text-slate-700 shadow-sm">
-              <Cloud className="h-4 w-4 text-blue-500" /> Microsoft Azure Marketplace
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2 text-slate-700 shadow-sm">
-              <Cloud className="h-4 w-4 text-rose-500" /> Google Cloud Partner
-            </span>
-            <span className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center gap-2 text-slate-700 shadow-sm">
-              <Cloud className="h-4 w-4 text-emerald-500" /> Zoho AppStore
             </span>
             <span className="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center gap-2 text-blue-700">
               <ShieldCheck className="h-4 w-4 text-blue-600" /> 0 Open Inbound Ports
@@ -236,7 +228,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
             <ul className="text-xs text-slate-700 space-y-3 pt-2">
               <li className="flex items-start gap-2.5">
                 <Check className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
-                <span>24/7 background cron scheduler checks expiry daily and auto-renews 30 days before expiration.</span>
+                <span>Scheduler checks expiry every 5 minutes and auto-renews inside each certificate24/7 background cron scheduler checks expiry daily and auto-renews 30 days before expiration.apos;s renewal window (30 days by default).</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
@@ -395,20 +387,19 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
                 <div className="h-3 w-3 rounded-full bg-rose-500/80" />
                 <div className="h-3 w-3 rounded-full bg-amber-500/80" />
                 <div className="h-3 w-3 rounded-full bg-emerald-500/80" />
-                <span className="text-slate-400 ml-2 font-bold">network-topology.log</span>
+                <span className="text-slate-400 ml-2 font-bold">how a substation works</span>
               </div>
-              <span className="text-[10px] text-emerald-400 font-bold">mTLS 1.3 ACTIVE</span>
+              <span className="text-[10px] text-emerald-400 font-bold">mutual TLS</span>
             </div>
 
-            <div className="space-y-2 text-[11px] leading-relaxed">
-              <p className="text-slate-500"># Customer Private AWS VPC (10.0.0.0/16)</p>
-              <p className="text-emerald-400">[VPC-Subnet] Gateway daemon started: gw-satellite-prod-01</p>
-              <p className="text-slate-400">[SecurityGroup] Inbound: 0 rules (All ports closed)</p>
-              <p className="text-slate-400">[SecurityGroup] Outbound: 443 to clm.internal.acme.com</p>
-              <p className="text-blue-400">[Tunnel] Established reverse mTLS polling session (ID: tnl-489a2)</p>
-              <p className="text-emerald-400">[Deploy] Pushing renewed TLS cert to AWS ALB (arn:aws:elasticloadbalancing:...)</p>
-              <p className="text-white font-bold">[Success] ALB SSL certificate hot-reloaded with 0s downtime.</p>
-            </div>
+            <ol className="space-y-2 text-[11px] leading-relaxed list-decimal list-inside text-slate-300">
+              <li>Substation enrolls once with a single-use token and gets a 30-day client certificate.</li>
+              <li>It polls the main gateway outbound on port 443; no inbound rule is needed.</li>
+              <li>Each job is checked: payload hash, Ed25519 signature and target substation.</li>
+              <li>The private key is generated on the substation and never leaves it.</li>
+              <li>Install: back up, write, test config, reload, then confirm the new certificate is served.</li>
+              <li className="text-white font-bold">Any failure restores the previous certificate.</li>
+            </ol>
           </div>
         </div>
       </section>
@@ -419,108 +410,11 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
           <span className="text-xs font-bold text-blue-600 uppercase tracking-widest">Subscription Tiers</span>
           <h2 className="text-3xl font-black text-slate-900">Transparent, Scalable Pricing</h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Super Admin can customize plan quotas and effective dates dynamically in the Admin Portal.
+            Current plans, prices and limits.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="p-6 rounded-[28px] bg-white/90 border border-slate-200 shadow-sm flex flex-col justify-between space-y-6 backdrop-blur-sm">
-            <div className="space-y-4">
-              <span className="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                Community Free
-              </span>
-              <div>
-                <div className="text-3xl font-black text-slate-900">$0</div>
-                <p className="text-[11px] text-slate-500">Forever free for small projects</p>
-              </div>
-              <ul className="text-xs text-slate-700 space-y-2 pt-2 border-t border-slate-100">
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Up to 25 Active Certificates</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> 1 Local VPC Gateway</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Let&apos;s Encrypt ACME</li>
-              </ul>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateToAuth('signup', SubscriptionTier.COMMUNITY)}
-              className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-            >
-              Choose Community
-            </button>
-          </div>
-
-          <div className="p-6 rounded-[28px] bg-white/90 border border-slate-200 shadow-sm flex flex-col justify-between space-y-6 backdrop-blur-sm">
-            <div className="space-y-4">
-              <span className="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                Pay-as-you-GO
-              </span>
-              <div>
-                <div className="text-3xl font-black text-slate-900">$49<span className="text-xs font-normal text-slate-500"> / mo</span></div>
-                <p className="text-[11px] text-slate-500">AWS Marketplace Metered</p>
-              </div>
-              <ul className="text-xs text-slate-700 space-y-2 pt-2 border-t border-slate-100">
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Up to 250 Certificates</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> 5 Local VPC Gateways</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> AWS ALB &amp; ACM Auto-Sync</li>
-              </ul>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateToAuth('signup', SubscriptionTier.AWS_MARKETPLACE_PAYGO)}
-              className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-            >
-              Choose PayGO
-            </button>
-          </div>
-
-          <div className="p-6 rounded-[28px] bg-white border-2 border-blue-500 flex flex-col justify-between space-y-6 relative shadow-lg shadow-blue-500/10">
-            <div className="space-y-4">
-              <span className="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-blue-600 text-white shadow-sm">
-                Most Popular
-              </span>
-              <div>
-                <div className="text-3xl font-black text-slate-900">$199<span className="text-xs font-normal text-slate-500"> / mo</span></div>
-                <p className="text-[11px] text-slate-500">Professional Multi-Cloud</p>
-              </div>
-              <ul className="text-xs text-slate-700 space-y-2 pt-2 border-t border-slate-100">
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Up to 1,000 Certificates</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> 25 Local VPC Gateways</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Full In-Portal Team RBAC</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> DigiCert &amp; Private CA</li>
-              </ul>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateToAuth('signup', SubscriptionTier.PROFESSIONAL)}
-              className="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-all shadow-md shadow-blue-500/25 cursor-pointer"
-            >
-              Start Free Trial
-            </button>
-          </div>
-
-          <div className="p-6 rounded-[28px] bg-white/90 border border-slate-200 shadow-sm flex flex-col justify-between space-y-6 backdrop-blur-sm">
-            <div className="space-y-4">
-              <span className="text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                Enterprise
-              </span>
-              <div>
-                <div className="text-3xl font-black text-slate-900">Custom</div>
-                <p className="text-[11px] text-slate-500">Fleet &amp; Dedicated HSM</p>
-              </div>
-              <ul className="text-xs text-slate-700 space-y-2 pt-2 border-t border-slate-100">
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Unlimited Certificates</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Unlimited Fleet Gateways</li>
-                <li className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-emerald-600" /> Dedicated Key Vault &amp; SLA</li>
-              </ul>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateToAuth('signup', SubscriptionTier.ENTERPRISE)}
-              className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-            >
-              Choose Enterprise
-            </button>
-          </div>
-        </div>
+        <PricingPlans onChoose={(tier) => onNavigateToAuth('signup', tier)} />
       </section>
 
       {/* Public Footer */}

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import PgBoss = require('pg-boss');
 import type { Pool } from 'pg';
 import { createAdminPool } from '../database/admin-pool';
+import { beginAsAppRole } from '../database/database.module';
 
 export interface QueueDefinition<T extends object = any> {
   name: string;
@@ -63,8 +64,27 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     }
     this.pool = createAdminPool(key => this.config.get<string>(key), { max: 5 });
     const pool = this.pool;
+    // pg-boss connects with the migration role but always works as the app role, which owns
+    // the pgboss schema. Each statement runs in its own transaction with SET LOCAL ROLE, so
+    // this also holds behind a transaction pooler (PgBouncer on Neon), where a session-level
+    // role does not stick. pg-boss texts that carry their own BEGIN/COMMIT only raise notices.
+    const begin = beginAsAppRole(this.config.get<string>('POSTGRES_APP_USER') || 'clm_app');
+    const executeSql = async (text: string, values: any[]) => {
+      const client = await pool.connect();
+      try {
+        await client.query(begin);
+        const result = await client.query(text, values);
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
+      }
+    };
     this.boss = new PgBoss({
-      db: { executeSql: (text: string, values: any[]) => pool.query(text, values) },
+      db: { executeSql },
       schema: 'pgboss',
       supervise: this.isWorker,
       schedule: this.isWorker,
@@ -74,9 +94,13 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
     await this.boss.start();
 
     // Queue setup is serialized across instances: concurrent create_queue calls deadlock.
+    // The lock is held by an open transaction (released by COMMIT), never by the session,
+    // so it cannot outlive this setup on a pooled server connection.
     const lock = await pool.connect();
+    let locked = false;
     try {
-      await lock.query('SELECT pg_advisory_lock($1)', [JOBS_SETUP_LOCK]);
+      await lock.query(`BEGIN; SELECT pg_advisory_xact_lock(${JOBS_SETUP_LOCK});`);
+      locked = true;
       for (const def of this.definitions.values()) {
         const options = {
           name: def.name,
@@ -92,7 +116,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
         else await this.boss.unschedule(def.name).catch(() => undefined); // drop a stale schedule
       }
     } finally {
-      await lock.query('SELECT pg_advisory_unlock($1)', [JOBS_SETUP_LOCK]).catch(() => undefined);
+      if (locked) await lock.query('COMMIT').catch(() => undefined);
+      else await lock.query('ROLLBACK').catch(() => undefined);
       lock.release();
     }
 

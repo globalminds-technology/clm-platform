@@ -34,6 +34,20 @@ func unprotectMaster(b []byte) ([]byte, error) {
 
 // HardenStateDir limits the state directory to SYSTEM and Administrators (by SID,
 // so it works on any Windows language), with inheritance from the parent removed.
+// When the substation runs as another account (a console run by a non-elevated
+// user), that account keeps access too; otherwise it would lock itself out.
 func HardenStateDir(dir string) error {
-	return exec.Command("icacls.exe", dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F").Run()
+	args := []string{dir, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"}
+	if sid := currentUserSID(); sid != "" && sid != "S-1-5-18" {
+		args = append(args, "*"+sid+":(OI)(CI)F")
+	}
+	return exec.Command("icacls.exe", args...).Run()
+}
+
+func currentUserSID() string {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return ""
+	}
+	return u.User.Sid.String()
 }

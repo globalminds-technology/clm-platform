@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import { SsoService } from './sso.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
+import { SessionsService } from './sessions.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolesGuard } from './roles.guard';
 import { UsersModule } from '../../modules/users/users.module';
@@ -22,7 +23,7 @@ import { CryptoModule } from '../crypto/crypto.module';
       useFactory: (configService: ConfigService) => ({
         secret: getSecret('JWT_SECRET'),
         signOptions: {
-          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') || '7d') as any,
+          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') || '15m') as any,
         },
       }),
     }),
@@ -31,8 +32,8 @@ import { CryptoModule } from '../crypto/crypto.module';
     CryptoModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, SsoService, JwtStrategy, JwtAuthGuard, RolesGuard],
-  exports: [AuthService, SsoService, JwtAuthGuard, RolesGuard, JwtModule],
+  providers: [AuthService, SessionsService, SsoService, JwtStrategy, JwtAuthGuard, RolesGuard],
+  exports: [AuthService, SessionsService, SsoService, JwtAuthGuard, RolesGuard, JwtModule],
 })
 export class AuthModule { }
 

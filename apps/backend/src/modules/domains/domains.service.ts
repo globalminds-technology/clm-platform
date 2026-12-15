@@ -3,6 +3,7 @@ import * as tls from 'tls';
 import * as dns from 'dns/promises';
 import * as crypto from 'crypto';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { hasCertificateRoom } from '../../shared/tenancy/quota';
 
 export interface DomainInspectResult {
   domain: string;
@@ -385,7 +386,7 @@ export class DomainsService {
           'SELECT id FROM certificates WHERE tenant_id = $1 AND domain = $2 LIMIT 1;',
           [tenantId, domain],
         );
-        if (existingCert.rows.length === 0) {
+        if (existingCert.rows.length === 0 && (await hasCertificateRoom(client, tenantId))) {
           await client.query(
             `INSERT INTO certificates (
               tenant_id, domain, sans, status, issuer, serial_number, fingerprint_sha256,
@@ -396,8 +397,8 @@ export class DomainsService {
               domain,
               tlsInfo.sans.length > 0 ? tlsInfo.sans : [domain],
               tlsInfo.issuer || 'External CA',
-              tlsInfo.serialNumber || `EXT-${Date.now()}`,
-              tlsInfo.fingerprintSha256 || crypto.randomBytes(32).toString('hex'),
+              tlsInfo.serialNumber || null,
+              tlsInfo.fingerprintSha256 || null,
               tlsInfo.notBefore,
               tlsInfo.notAfter,
             ],

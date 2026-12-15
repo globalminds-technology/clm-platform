@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import {
   GatewayStatus,
@@ -6,6 +6,13 @@ import {
   type Gateway,
   type GatewayCommand,
 } from '@clm/shared-types';
+import { assertGatewayQuota, hasCertificateRoom, mainGatewaySubstationCap } from '../../shared/tenancy/quota';
+
+/** "3 of 12 gateways (25%)", from live gateway versions. */
+function adoptionLabel(onVersion: number, total: number): string {
+  if (!total) return 'No gateways enrolled';
+  return `${onVersion} of ${total} gateways (${Math.round((onVersion / total) * 100)}%)`;
+}
 
 @Injectable()
 export class GatewaysRepository {
@@ -28,9 +35,13 @@ export class GatewaysRepository {
 
   async listReleases(): Promise<any[]> {
     return this.tenantContextService.withSystemContext(async (client) => {
+      // Adoption is measured from the gateways that actually report this version.
       const res = await client.query(`
-        SELECT * FROM gateway_releases
-        ORDER BY released_at DESC, created_at DESC;
+        SELECT r.*,
+               (SELECT COUNT(*) FROM gateways g WHERE ltrim(g.version, 'v') = ltrim(r.version, 'v'))::int AS on_version,
+               (SELECT COUNT(*) FROM gateways)::int AS fleet_total
+          FROM gateway_releases r
+         ORDER BY r.released_at DESC, r.created_at DESC;
       `);
       return res.rows.map((r) => ({
         id: r.id,
@@ -43,7 +54,7 @@ export class GatewaysRepository {
         cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
         pqcEnabled: Boolean(r.pqc_enabled),
         adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
-        adoptionRate: r.adoption_rate,
+        adoptionRate: adoptionLabel(Number(r.on_version), Number(r.fleet_total)),
         minSupportedVersion: r.min_supported_version,
       }));
     });
@@ -67,15 +78,14 @@ export class GatewaysRepository {
     cvePatches: string[];
     pqcEnabled: boolean;
     adaptersAdded: string[];
-    adoptionRate?: string;
     minSupportedVersion?: string;
   }): Promise<any> {
     return this.tenantContextService.withSystemContext(async (client) => {
       const res = await client.query(
         `INSERT INTO gateway_releases (
           id, version, released_at, channel, download_url, sha256, summary,
-          cve_patches, pqc_enabled, adapters_added, adoption_rate, min_supported_version
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12)
+          cve_patches, pqc_enabled, adapters_added, min_supported_version
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11)
         RETURNING *;`,
         [
           release.id,
@@ -88,11 +98,14 @@ export class GatewaysRepository {
           JSON.stringify(release.cvePatches || []),
           release.pqcEnabled,
           JSON.stringify(release.adaptersAdded || []),
-          release.adoptionRate || 'Rolling out (0%)',
           release.minSupportedVersion || '1.0.0',
         ],
       );
       const r = res.rows[0];
+      const fleet = await client.query(
+        `SELECT COUNT(*) FILTER (WHERE ltrim(version, 'v') = ltrim($1, 'v'))::int AS on_version, COUNT(*)::int AS total FROM gateways`,
+        [r.version],
+      );
       return {
         id: r.id,
         version: r.version,
@@ -104,7 +117,7 @@ export class GatewaysRepository {
         cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
         pqcEnabled: Boolean(r.pqc_enabled),
         adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
-        adoptionRate: r.adoption_rate,
+        adoptionRate: adoptionLabel(fleet.rows[0].on_version, fleet.rows[0].total),
         minSupportedVersion: r.min_supported_version,
       };
     });
@@ -139,6 +152,7 @@ export class GatewaysRepository {
       locationType?: string;
       region?: string;
       siteLabel?: string;
+      mainGatewayId?: string | null;
     },
   ): Promise<Gateway> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
@@ -154,23 +168,13 @@ export class GatewaysRepository {
           throw new ForbiddenException('Gateway enrollment is locked. Organization workspace is suspended.');
         }
 
-        const gwCountRes = await client.query(
-          'SELECT COUNT(*) FROM gateways WHERE tenant_id = $1;',
-          [tenantId],
-        );
-        const currentGwCount = parseInt(gwCountRes.rows[0].count, 10) || 0;
-        const maxGateways = Number(tenantRow?.effective_max_gateways) || 2;
-        if (currentGwCount >= maxGateways) {
-          throw new ForbiddenException(
-            `Gateway quota limit reached (${currentGwCount}/${maxGateways}). Your ${tenantRow?.tier || 'COMMUNITY'} plan allows up to ${maxGateways} gateway(s). Please upgrade your subscription plan.`,
-          );
-        }
+        await assertGatewayQuota(client, tenantId);
 
         const res = await client.query(
           `INSERT INTO gateways (
           tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels,
-          environment, location_type, region, site_label
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12)
+          environment, location_type, region, site_label, main_gateway_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12, $13)
         RETURNING *;`,
           [
             tenantId,
@@ -185,6 +189,7 @@ export class GatewaysRepository {
             data.locationType ?? null,
             data.region ?? null,
             data.siteLabel ?? null,
+            data.mainGatewayId ?? null,
           ],
         );
         // New substations run every enabled product that runs on substations.
@@ -207,6 +212,36 @@ export class GatewaysRepository {
          WHERE id = $2 AND tenant_id = $3;`,
         [JSON.stringify(labelsPatch), gatewayId, tenantId],
       );
+    });
+  }
+
+  /**
+   * The main gateway a substation will use, checked inside the tenant's scope: it must be
+   * ACTIVE and below the per-gateway substation cap. Returns its hub URL and hosting.
+   */
+  async resolveMainGateway(
+    tenantId: string,
+    mainGatewayId: string,
+    excludeGatewayId?: string,
+  ): Promise<{ id: string; hosting: string; publicUrl: string; substations: number }> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const r = (
+        await client.query(
+          `SELECT mg.id, mg.hosting, mg.status, mg.public_url,
+                  (SELECT COUNT(*)::int FROM gateways g WHERE g.main_gateway_id = mg.id AND g.id IS DISTINCT FROM $2) AS substations
+             FROM main_gateways mg WHERE mg.id = $1`,
+          [mainGatewayId, excludeGatewayId ?? null],
+        )
+      ).rows[0];
+      if (!r) throw new NotFoundException('Main gateway not found');
+      if (r.status !== 'ACTIVE' || !r.public_url) {
+        throw new BadRequestException('That main gateway is not active yet. Pick an active main gateway or the shared one.');
+      }
+      const cap = mainGatewaySubstationCap();
+      if (r.substations >= cap) {
+        throw new ForbiddenException(`That main gateway already serves ${r.substations} substations (limit ${cap}). Pick another main gateway.`);
+      }
+      return { id: r.id, hosting: r.hosting, publicUrl: r.public_url, substations: r.substations };
     });
   }
 
@@ -330,7 +365,7 @@ export class GatewaysRepository {
             WHERE id = $10 AND tenant_id = $11; `,
             [sans, status, keyAlgorithm, cert.issuer, serialNumber, fingerprint, notBefore.toISOString(), notAfter.toISOString(), gatewayId, existing.rows[0].id, tenantId],
           );
-        } else {
+        } else if (await hasCertificateRoom(client, tenantId)) {
           await client.query(
             `INSERT INTO certificates(
               tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer,
@@ -465,6 +500,7 @@ export class GatewaysRepository {
       locationType: row.location_type,
       region: row.region ?? null,
       siteLabel: row.site_label ?? null,
+      mainGatewayId: row.main_gateway_id ?? null,
       os: row.os ?? null,
       pollIntervalSec: row.poll_interval_sec,
       healthState: row.health_state,

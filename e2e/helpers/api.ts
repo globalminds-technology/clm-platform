@@ -1,10 +1,11 @@
 import { APIRequestContext, expect } from '@playwright/test';
 
+/** Defaults match `npm run dev`; override to run against other ports. */
 export const URLS = {
-  api: 'http://localhost:4000/api/v1',
-  tenantPortal: 'http://localhost:3000',
-  saasController: 'http://localhost:3001',
-  superAdmin: 'http://localhost:3002',
+  api: process.env.E2E_API_URL || 'http://localhost:4000/api/v1',
+  tenantPortal: process.env.E2E_TENANT_URL || 'http://localhost:3000',
+  saasController: process.env.E2E_SAAS_URL || 'http://localhost:3001',
+  superAdmin: process.env.E2E_ADMIN_URL || 'http://localhost:3002',
 } as const;
 
 export const SEEDED_USERS = {

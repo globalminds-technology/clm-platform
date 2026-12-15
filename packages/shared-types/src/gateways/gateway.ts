@@ -19,6 +19,8 @@ export interface Gateway {
   locationType?: string;
   region?: string | null;
   siteLabel?: string | null;
+  /** Main gateway (hub) serving this substation; null = the shared hub. */
+  mainGatewayId?: string | null;
   os?: string | null;
   pollIntervalSec?: number;
   healthState?: string;
@@ -36,6 +38,8 @@ export interface EnrollGatewayRequest {
   locationType?: 'AWS' | 'AZURE' | 'GCP' | 'OCI' | 'ON_PREM' | 'K8S';
   region?: string;
   siteLabel?: string;
+  /** Main gateway (hub) that will serve this substation; omitted = the shared hub. */
+  mainGatewayId?: string;
 }
 
 export interface EnrollmentTokenResponse {

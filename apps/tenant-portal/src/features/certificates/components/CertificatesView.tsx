@@ -12,7 +12,7 @@ import {
   type CaIntegration,
   type Tenant,
 } from '@clm/shared-types';
-import { ConfirmDialog } from '@clm/ui';
+import { ConfirmDialog, toast } from '@clm/ui';
 import { api } from '../../../config/api';
 import { CertificateTable } from './CertificateTable';
 import { CertificateDetail } from './CertificateDetail';
@@ -273,6 +273,11 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           });
           setCerts((prev) => prev.map((c) => (c.id === certId ? updated : c)));
           setCertToRevoke(null);
+          if (updated.caRevocationStatus === 'ACTION_REQUIRED') {
+            toast.warning('Revoke at the CA too', updated.caRevocationDetail || 'Also revoke this certificate in the issuing CA console.');
+          } else if (updated.caRevocationStatus === 'PUBLISHED') {
+            toast.success('Certificate revoked', updated.caRevocationDetail || 'Published on the revocation list.');
+          }
         }}
       />
 

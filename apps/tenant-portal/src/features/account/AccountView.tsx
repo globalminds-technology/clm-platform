@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { SecurityPanel } from './SecurityPanel';
-import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power } from 'lucide-react';
+import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power, Loader2 } from 'lucide-react';
 import { toast } from '@clm/ui';
 import {
   ASSIGNABLE_TENANT_ROLES,
@@ -507,6 +507,7 @@ const GroupMappings: React.FC<{ state: IdentityState; products: { id: string; na
 const UsersSection: React.FC = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [invite, setInvite] = useState({ email: '', firstName: '', lastName: '', role: Role.CERT_CREATOR as string });
+  const [inviting, setInviting] = useState(false);
   const load = useCallback(() => api.users.list().then(setUsers).catch(fail('Could not load users')), []);
   useEffect(() => {
     load();
@@ -514,6 +515,8 @@ const UsersSection: React.FC = () => {
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (inviting) return;
+    setInviting(true);
     try {
       await api.users.invite({ ...invite, role: invite.role as Role } as any);
       toast.success('Invitation sent', invite.email);
@@ -521,6 +524,8 @@ const UsersSection: React.FC = () => {
       load();
     } catch (err: any) {
       fail('Could not invite')(err);
+    } finally {
+      setInviting(false);
     }
   };
 
@@ -538,8 +543,8 @@ const UsersSection: React.FC = () => {
             </option>
           ))}
         </select>
-        <button className={`${btn} bg-blue-600 text-white justify-center`}>
-          <Plus className="h-3.5 w-3.5" /> Invite
+        <button disabled={inviting} aria-busy={inviting} className={`${btn} bg-blue-600 text-white justify-center disabled:opacity-70 disabled:cursor-wait`}>
+          {inviting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} {inviting ? 'Inviting…' : 'Invite'}
         </button>
       </form>
       <div className={card}>

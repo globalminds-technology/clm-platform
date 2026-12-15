@@ -25,6 +25,7 @@ type Server struct {
 	Log            *slog.Logger
 	ClientCertTTL  time.Duration
 	MaxJobsPerPoll int
+	Stats          Stats // counters reported in the hub heartbeat (SaaS Controller)
 }
 
 const maxBody = 5 << 20 // 5 MiB (discovery results)
@@ -118,6 +119,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "enroll", err)
 		return
 	}
+	s.Stats.Enrollments.Add(1)
 	s.Log.Info("substation enrolled", "gateway", gatewayID, "tenant", tenantID, "hostname", req.Hostname)
 	writeJSON(w, http.StatusOK, protocol.EnrollResponse{
 		GatewayID: gatewayID, TenantID: tenantID, ClientCertPem: string(issued), CACertPem: string(s.PKI.CACertPEM),
@@ -192,6 +194,8 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request, g *store.Gateway) 
 		protocol.Sign(s.PKI.SigningKey, &sj)
 		resp.Jobs = append(resp.Jobs, sj)
 	}
+	s.Stats.Polls.Add(1)
+	s.Stats.JobsDelivered.Add(int64(len(resp.Jobs)))
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -247,6 +251,7 @@ func (s *Server) jobResult(w http.ResponseWriter, r *http.Request, g *store.Gate
 		writeErr(w, http.StatusBadRequest, "result must be JSON")
 		return
 	}
+	s.Stats.Results.Add(1)
 	s.jobWrite(w, "result", s.Store.CompleteJob(r.Context(), g, id, res.Status, res.Result, trim(res.Error, 4000)))
 }
 
@@ -264,6 +269,7 @@ func (s *Server) jobWrite(w http.ResponseWriter, op string, err error) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, op string, err error) {
+	s.Stats.Errors.Add(1)
 	s.Log.Error("request failed", "op", op, "err", err)
 	writeErr(w, http.StatusInternalServerError, "internal error")
 }

@@ -107,6 +107,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(() => {
+    // End the session on the server too, so the refresh cookie cannot be reused.
+    void api.auth.logout().catch(() => undefined);
     localStorage.removeItem('clm_tenant_user');
     localStorage.removeItem('clm_tenant_org');
     localStorage.removeItem('clm_tenant_jwt');
@@ -200,6 +202,7 @@ export const useAuth = () => {
         setCurrentUser: () => { },
         setCurrentTenant: () => { },
         logout: () => {
+          void api.auth.logout().catch(() => undefined);
           localStorage.removeItem('clm_tenant_user');
           localStorage.removeItem('clm_tenant_org');
           localStorage.removeItem('clm_tenant_jwt');

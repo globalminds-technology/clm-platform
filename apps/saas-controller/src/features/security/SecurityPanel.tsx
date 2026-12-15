@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, RefreshCw, Download, Send } from 'lucide-react';
 import { toast } from '@clm/ui';
 import type { SecurityAlert, SecurityOverview, SecuritySeverity } from '@clm/shared-types';
-import { api, API_BASE_URL, SAAS_TOKEN_KEY } from '../../config/api';
+import { api } from '../../config/api';
 
 const card = 'bg-white rounded-2xl border border-slate-200 p-5';
 const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50';
@@ -44,8 +44,7 @@ export const SecurityPanel: React.FC<{ mode: 'tenant' | 'owner' }> = ({ mode }) 
 
   const exportCef = async () => {
     try {
-      const token = localStorage.getItem(SAAS_TOKEN_KEY) || '';
-      const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/${owner ? 'admin/security' : 'security'}/events?format=cef&limit=10000`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await api.http.raw(`${owner ? 'admin/security' : 'security'}/events?format=cef&limit=10000`);
       if (!res.ok) throw new Error(`Export failed (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');

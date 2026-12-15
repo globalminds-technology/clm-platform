@@ -12,6 +12,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in infra/docker/.env}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d:ro
@@ -36,8 +38,11 @@ services:
       timeout: 5s
       retries: 5
 
-  # Keycloak 26: realm `clm` with Organizations (one per tenant) brokering customer IdPs.
-  # Its tables live in their own schema (keycloak) of the same Postgres.
+  # Keycloak 26 for local development (start-dev): realm `clm` with Organizations
+  # (one per tenant) brokering customer IdPs. Its tables live in the `keycloak`
+  # schema, owned by its own `keycloak` role (init-db/02-keycloak-role.sh).
+  # Production uses the optimized image instead: infra/keycloak/Dockerfile
+  # (try it locally with: docker compose --profile idp-prod up -d keycloak-prod).
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.7
     container_name: clm-keycloak
@@ -45,12 +50,12 @@ services:
     command: start-dev --import-realm --features=organization
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in infra/docker/.env}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-clm_db}
       KC_DB_SCHEMA: keycloak
-      KC_DB_USERNAME: ${POSTGRES_USER:-postgres}
-      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in infra/docker/.env}
       KC_HEALTH_ENABLED: 'true'
       KC_METRICS_ENABLED: 'true'
       KC_HTTP_PORT: 8080
@@ -58,7 +63,8 @@ services:
       # placeholders used by realm-export.json
       KC_BACKEND_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET}
       KC_PORTAL_URL: ${PORTAL_URL:-http://localhost:3000}
-      KC_CONTROLLER_URL: ${ADMIN_URL:-http://localhost:3001}
+      KC_CONTROLLER_URL: ${CONTROLLER_URL:-http://localhost:3001}
+      KC_ADMIN_URL: ${SUPER_ADMIN_URL:-http://localhost:3002}
     ports:
       - '8085:8080'
     volumes:
@@ -78,7 +84,7 @@ services:
     container_name: clm-hub
     restart: unless-stopped
     environment:
-      HUB_DATABASE_URL: postgres://${POSTGRES_APP_USER:-clm_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-clm_db}?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-clm_app}:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-clm_db}?sslmode=disable
       HUB_TLS_CERT_FILE: /pki/server.crt
       HUB_TLS_KEY_FILE: /pki/server.key
       HUB_CA_CERT_FILE: /pki/ca.crt
@@ -92,6 +98,62 @@ services:
       postgres:
         condition: service_healthy
 
+  # Production Keycloak image (infra/keycloak/Dockerfile) for trying the real
+  # setup locally. start.sh refuses http/localhost URLs, so this profile needs
+  # https URLs in infra/docker/.env (e.g. via a local TLS proxy).
+  keycloak-prod:
+    profiles: ['idp-prod']
+    build:
+      context: ../..
+      dockerfile: infra/keycloak/Dockerfile
+    container_name: clm-keycloak-prod
+    restart: unless-stopped
+    environment:
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-clm_db}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: ${KEYCLOAK_PROD_HOSTNAME}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_BACKEND_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+      KC_PORTAL_URL: ${PORTAL_URL}
+      KC_CONTROLLER_URL: ${CONTROLLER_URL}
+      KC_ADMIN_URL: ${SUPER_ADMIN_URL}
+    ports:
+      - '8086:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Backend API from its production image (apps/backend/Dockerfile).
+  # Secrets come from infra/docker/.env (see .env.example). Start with:
+  #   docker compose --profile app up -d --build backend
+  backend:
+    profiles: ['app']
+    build:
+      context: ../..
+      dockerfile: apps/backend/Dockerfile
+    container_name: clm-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      DATABASE_URL: ''
+      MIGRATION_DATABASE_URL: ''
+      NODE_ENV: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3002}
+    ports:
+      - '4000:4000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/v1/health/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:

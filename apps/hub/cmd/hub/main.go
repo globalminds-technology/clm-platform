@@ -6,8 +6,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -62,7 +64,7 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL, cfg.AppRole, cfg.MainGatewayID)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -75,11 +77,17 @@ func run(log *slog.Logger) error {
 	clientCAs := x509.NewCertPool()
 	clientCAs.AddCert(authority.CACert)
 
+	apiServer := &api.Server{
+		Store: st, PKI: authority, Log: log, ClientCertTTL: cfg.ClientCertTTL, MaxJobsPerPoll: cfg.MaxJobsPerPoll,
+	}
+	go heartbeat(ctx, log, st, apiServer, authority, serverCert, cfg.ListenAddr, cfg.MainGatewayID)
+	if cfg.SetupToken != "" {
+		go registerOnPrem(ctx, log, cfg, version)
+	}
+
 	srv := &http.Server{
-		Addr: cfg.ListenAddr,
-		Handler: (&api.Server{
-			Store: st, PKI: authority, Log: log, ClientCertTTL: cfg.ClientCertTTL, MaxJobsPerPoll: cfg.MaxJobsPerPoll,
-		}).Routes(),
+		Addr:    cfg.ListenAddr,
+		Handler: apiServer.Routes(),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS13,
 			Certificates: []tls.Certificate{serverCert},
@@ -112,4 +120,38 @@ func run(log *slog.Logger) error {
 		return srv.Shutdown(shutdownCtx)
 	}
 	return nil
+}
+
+// heartbeat publishes this hub's health to hub_instances every 30 seconds so the
+// SaaS Controller can show it (a row older than 2 minutes = hub down).
+func heartbeat(ctx context.Context, log *slog.Logger, st *store.Store, srv *api.Server, a *pki.Authority, serverCert tls.Certificate, addr, mainGatewayID string) {
+	host, _ := os.Hostname()
+	pub := a.SigningPublicKey()
+	sum := sha256.Sum256(pub)
+	info := store.HubInfo{
+		InstanceID: host + addr, Hostname: host, ListenAddr: addr, Version: version, StartedAt: time.Now(),
+		CACertExpiresAt: a.CACert.NotAfter, SigningKeyFingerprint: hex.EncodeToString(sum[:]),
+		MainGatewayID: mainGatewayID,
+	}
+	if leaf, err := x509.ParseCertificate(serverCert.Certificate[0]); err == nil {
+		info.ServerCertExpiresAt = leaf.NotAfter
+	}
+	beat := func() {
+		c, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := st.Heartbeat(c, info, srv.Stats.Snapshot()); err != nil && ctx.Err() == nil {
+			log.Warn("heartbeat failed", "err", err)
+		}
+	}
+	beat()
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			beat()
+		}
+	}
 }

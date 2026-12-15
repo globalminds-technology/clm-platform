@@ -22,6 +22,7 @@ import { periodStart } from './products.service';
 import { wrapKeyForSubstation } from './key-wrap';
 import { caaAllows } from '../issuance/caa';
 import { IssuerOrdersService, type IssuerInfo } from '../issuance/issuer-orders.service';
+import { assertCertificateQuota } from '../../shared/tenancy/quota';
 
 export const QUEUE_CERT_PROCURE = 'certificate-procure';
 type Actor = { id: string; email?: string; role?: Role | string };
@@ -93,6 +94,7 @@ export class CertificateRequestsService implements OnModuleInit {
     }, true);
 
     const id = await this.tenantContext.withTenantContext(tenantId, async client => {
+      await assertCertificateQuota(client, tenantId);
       const routing = await this.resolveProduct(client, tenantId, names, dto.productId, actor);
       const cert = await client.query(
         `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, product_id, auto_renew)
@@ -150,6 +152,7 @@ export class CertificateRequestsService implements OnModuleInit {
     const fingerprint = leaf.fingerprint256.replace(/:/g, '').toLowerCase();
 
     const id = await this.tenantContext.withTenantContext(tenantId, async client => {
+      await assertCertificateQuota(client, tenantId);
       const routing = await this.resolveProduct(client, tenantId, names, dto.productId, actor);
       const cert = await client.query(
         `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, serial_number,
@@ -204,11 +207,19 @@ export class CertificateRequestsService implements OnModuleInit {
       if (!placements.length && (await this.issuerOrders.describe(tenantId, last.issuer)).custody !== 'CLOUD_ONLY') throw new BadRequestException('Certificate has no placements');
       const names = unique([cert.domain, ...(cert.sans || [])]);
       const routing = await this.resolveProduct(client, tenantId, names, cert.product_id ?? undefined, null);
+      const sched = renewalSchedule(last, cert.not_after);
+      const schedNote =
+        last.apply_mode !== 'SCHEDULED' ? null
+        : sched.applyMode === 'SCHEDULED' ? `Installs in the maintenance window: ${sched.applyAt}`
+        : 'No maintenance window before expiry; installs at once';
       const id = await this.insertRequest(client, tenantId, {
         certificateId, requestType: 'RENEWAL', certType: last.cert_type, cn: cert.domain, names, keyAlgorithm: last.key_algorithm,
         issuer: last.issuer, routing, estimatedCostCents: last.estimated_cost_cents === null ? null : Number(last.estimated_cost_cents),
-        applyMode: last.apply_mode === 'SCHEDULED' ? 'AUTO' : last.apply_mode, justification: `Renewal (${trigger})`,
-        actor: { id: '', email: 'system' }, checks: [{ name: 'Renewal', passed: true, severity: 'WARN', detail: `Same names, issuer and placements (${trigger})` }],
+        ...sched, justification: `Renewal (${trigger})`,
+        actor: { id: '', email: 'system' }, checks: [
+          { name: 'Renewal', passed: true, severity: 'WARN', detail: `Same names, issuer and placements (${trigger})` },
+          ...(schedNote ? [{ name: 'Schedule', passed: true, severity: 'WARN' as const, detail: schedNote }] : []),
+        ],
       });
       const status = (await client.query(`SELECT status FROM certificate_requests WHERE id = $1`, [id])).rows[0].status;
       return { id, status, created: true };
@@ -663,4 +674,37 @@ function keyAlgorithmOf(k: crypto.KeyObject): string {
   if (k.asymmetricKeyType === 'rsa') return d.modulusLength && d.modulusLength >= 4096 ? 'RSA_4096' : 'RSA_2048';
   if (k.asymmetricKeyType === 'ec') return d.namedCurve === 'secp384r1' ? 'ECDSA_P384' : 'ECDSA_P256';
   throw new BadRequestException('Only RSA and ECDSA keys are supported');
+}
+
+/**
+ * Apply schedule for a renewal. A request that was installed in a maintenance
+ * window keeps that window: the same weekday and time (UTC) as the original
+ * apply time, at the next occurrence. If the weekly slot would come later than
+ * one day before expiry, the next daily slot at that time is used; if even that
+ * is too late, the renewal installs at once so the certificate does not lapse.
+ */
+export function renewalSchedule(
+  last: { apply_mode: string; apply_at?: Date | string | null },
+  notAfter: Date | string | null,
+  now = new Date(),
+): { applyMode: 'AUTO' | 'MANUAL' | 'SCHEDULED'; applyAt?: string } {
+  if (last.apply_mode !== 'SCHEDULED') return { applyMode: last.apply_mode as 'AUTO' | 'MANUAL' };
+  const original = last.apply_at ? new Date(last.apply_at) : null;
+  if (!original || Number.isNaN(original.getTime())) return { applyMode: 'AUTO' };
+  const deadline = notAfter ? new Date(notAfter).getTime() - 86_400_000 : Infinity;
+  const atTime = (d: Date) => {
+    const x = new Date(d);
+    x.setUTCHours(original.getUTCHours(), original.getUTCMinutes(), 0, 0);
+    return x;
+  };
+  // Leave at least 15 minutes so the job is queued before the window opens.
+  const earliest = now.getTime() + 15 * 60_000;
+  const weekly = atTime(now);
+  weekly.setUTCDate(weekly.getUTCDate() + ((original.getUTCDay() - weekly.getUTCDay() + 7) % 7));
+  if (weekly.getTime() < earliest) weekly.setUTCDate(weekly.getUTCDate() + 7);
+  if (weekly.getTime() <= deadline) return { applyMode: 'SCHEDULED', applyAt: weekly.toISOString() };
+  const daily = atTime(now);
+  if (daily.getTime() < earliest) daily.setUTCDate(daily.getUTCDate() + 1);
+  if (daily.getTime() <= deadline) return { applyMode: 'SCHEDULED', applyAt: daily.toISOString() };
+  return { applyMode: 'AUTO' };
 }
