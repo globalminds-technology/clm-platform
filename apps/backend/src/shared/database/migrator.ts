@@ -135,6 +135,9 @@ export async function runMigrations(
         // and handing objects to it (below) needs the same right. Must come first.
         await client.query(allowSetRoleStatement(appRole));
         await client.query(pgBossOwnershipStatement(appRole));
+        // pg-boss runs CREATE SCHEMA IF NOT EXISTS pgboss on start, which needs CREATE on
+        // the database even when the schema already exists.
+        await client.query(`DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO ${r}', current_database()); END $$`);
       }
     }
     return { applied, alreadyApplied: migrations.length - applied.length };
