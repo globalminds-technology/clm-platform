@@ -192,18 +192,34 @@ export class GatewaysService {
   private substationInstallCommand(token: string, hub: string, pin = true): string {
     const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
     const caPin = pin && this.hubCaPem() ? ` --hub-ca-sha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
-    return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}`;
+    const dl = this.substationDownloadBase() ? ` --download-base ${this.substationDownloadBase()}` : '';
+    return `curl -fsSL ${api}/ingress/gateway/install.sh | sudo bash -s -- --hub ${hub} --token ${token} --ca-url ${api}/ingress/gateway/hub-ca.pem${caPin}${dl}`;
   }
 
   /** Windows (elevated PowerShell): installs the substation as the CertFlowSubstation service. */
   private substationInstallCommandWindows(token: string, hub: string, pin = true): string {
     const api = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
     const caPin = pin && this.hubCaPem() ? ` -HubCaSha256 ${crypto.createHash('sha256').update(this.hubCaPem()!).digest('hex')}` : '';
-    return `& ([scriptblock]::Create((irm ${api}/ingress/gateway/install.ps1))) -Hub ${hub} -Token ${token} -CaUrl ${api}/ingress/gateway/hub-ca.pem${caPin}`;
+    const dl = this.substationDownloadBase() ? ` -DownloadBase ${this.substationDownloadBase()}` : '';
+    return `& ([scriptblock]::Create((irm ${api}/ingress/gateway/install.ps1))) -Hub ${hub} -Token ${token} -CaUrl ${api}/ingress/gateway/hub-ca.pem${caPin}${dl}`;
   }
 
-  /** The CA that signs the hub's server certificate (HUB_CA_CERT_FILE), if configured. */
+  /**
+   * Where installers download the substation binary and its .sha256 (https), e.g. a
+   * GitHub release: SUBSTATION_DOWNLOAD_BASE=https://github.com/<org>/<repo>/releases/download/substation-v2.0.0
+   */
+  private substationDownloadBase(): string | null {
+    const base = (process.env.SUBSTATION_DOWNLOAD_BASE || '').trim().replace(/\/$/, '');
+    return /^https:\/\/[^\s'"`;|&$]+$/.test(base) ? base : null;
+  }
+
+  /**
+   * The CA that signs the hub's server certificate, if configured: HUB_CA_CERT_PEM (the PEM
+   * text, for hosts without files such as Render) or HUB_CA_CERT_FILE.
+   */
   hubCaPem(): string | null {
+    const inline = (process.env.HUB_CA_CERT_PEM || '').replace(/\\n/g, '\n').trim();
+    if (inline.startsWith('-----BEGIN CERTIFICATE-----')) return inline + '\n';
     const file = process.env.HUB_CA_CERT_FILE;
     if (!file) return null;
     try {
@@ -525,6 +541,14 @@ export class GatewaysService {
     const instanceType = dto.instanceType || 't3.micro';
     const gatewayName = dto.gatewayName?.trim() || `clm-vpc-gw-${Date.now().toString(36)}`;
     const templateBody = this.loadCloudFormationTemplate();
+    // The new instance installs the substation from these addresses, so they must be public.
+    const api = process.env.API_URL || '';
+    if (!/^https:\/\//.test(api) || /localhost|127\.0\.0\.1/.test(api)) {
+      throw new BadRequestException('Cloud deployment needs a public https API_URL on the control plane (the instance downloads its installer from it).');
+    }
+    if (!this.substationDownloadBase()) {
+      throw new BadRequestException('Cloud deployment needs SUBSTATION_DOWNLOAD_BASE (https address of the substation binaries).');
+    }
 
     // 1. Assume the customer's Cross-Account IAM Role BEFORE creating any DB record
     const cfnClient = await this.getScopedCloudFormationClient(dto.awsRoleArn, region);
@@ -547,7 +571,6 @@ export class GatewaysService {
 
     const gatewayId = enrollRes.gatewayId;
     const stackName = `clm-gw-${gatewayName.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 24)}-${gatewayId.slice(0, 6)}`;
-    const controlPlaneUrl = (process.env.API_URL || 'http://localhost:4000/api/v1').replace(/\/$/, '');
 
     // 3. Launch real AWS CloudFormation Stack in customer VPC
     try {
@@ -559,8 +582,8 @@ export class GatewaysService {
           Parameters: [
             { ParameterKey: 'VpcId', ParameterValue: dto.vpcId },
             { ParameterKey: 'SubnetId', ParameterValue: dto.subnetId },
-            { ParameterKey: 'EnrollmentToken', ParameterValue: enrollRes.token },
-            { ParameterKey: 'ControlPlaneUrl', ParameterValue: controlPlaneUrl },
+            // The same one-line Go substation installer the portal shows (hub, token, CA pin, download).
+            { ParameterKey: 'InstallCommand', ParameterValue: enrollRes.installCommand },
             { ParameterKey: 'InstanceType', ParameterValue: instanceType },
           ],
           Tags: [
