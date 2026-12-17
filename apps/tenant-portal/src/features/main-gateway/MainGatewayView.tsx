@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, CheckCircle2, XCircle, Cloud, Building, AlertTriangle, CalendarClock, ShoppingCart, Gauge } from 'lucide-react';
-import { toast } from '@clm/ui';
+import { toast, CornerPreview } from '@clm/ui';
 import { api } from '../../config/api';
 import { MainGatewaysPanel, MoveSubstationModal } from './MainGatewaysPanel';
-import { MainGatewayIntro } from './MainGatewayIntro';
+import { MainGatewayExample } from './MainGatewayExample';
 
 /**
  * The customer's Main Gateway: one screen for certificates by location, expiries, where
@@ -64,8 +64,6 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
   const [loading, setLoading] = useState(false);
   const [moving, setMoving] = useState<any>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // With no substation yet, an intro replaces the (mostly empty) dashboard until asked for.
-  const [showDashboard, setShowDashboard] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -89,14 +87,6 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
   const healthy = subs.filter((s) => s.healthState === 'HEALTHY').length;
   const c = o.certificates;
   const j = o.jobs;
-
-  if (subs.length === 0 && !showDashboard) {
-    return (
-      <div className="mr-3 mb-6">
-        <MainGatewayIntro hubUp={hubUp} onAddSubstation={onOpenSubstations} onShowDetails={() => setShowDashboard(true)} />
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -215,7 +205,8 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
       </div>
 
       {/* Substations */}
-      <div className={card}>
+      <div className={`${card} ${subs.length === 0 ? 'relative overflow-hidden xl:min-h-[420px]' : ''}`}>
+        {subs.length === 0 && <CornerPreview><MainGatewayExample /></CornerPreview>}
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Server className="h-4 w-4" /> Substations</h3>
           {onOpenSubstations && <button type="button" onClick={onOpenSubstations} className="text-xs text-blue-600 font-semibold cursor-pointer">Manage substations →</button>}

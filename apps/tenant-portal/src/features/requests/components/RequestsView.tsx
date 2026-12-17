@@ -8,7 +8,7 @@ import { ApprovalInbox } from './ApprovalInbox';
 import { NewRequestForm } from './NewRequestForm';
 import { ProductsPanel } from './ProductsPanel';
 import { RequestDetailDrawer } from './RequestDetailDrawer';
-import { RequestsIntro } from './RequestsIntro';
+import { RequestsExample } from './RequestsExample';
 import { REQUEST_STATUS_STYLE, errMsg, fmt, label, pill } from './shared';
 
 type Sub = 'INBOX' | 'ALL' | 'NEW' | 'IMPORT' | 'PRODUCTS';
@@ -19,14 +19,6 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
   const [rows, setRows] = useState<CertificateRequestSummary[] | null>(null);
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  // Does the company have any request at all? Until it does, the inbox and list show an intro.
-  const [hasAny, setHasAny] = useState<boolean | null>(null);
-  useEffect(() => {
-    api.workflow
-      .listRequests({})
-      .then((r) => setHasAny(r.length > 0))
-      .catch(() => setHasAny(true));
-  }, [sub]);
 
   const load = useCallback(async () => {
     try {
@@ -47,14 +39,6 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
     { id: 'IMPORT', text: 'Import', icon: <Upload className="h-3.5 w-3.5" />, show: can('addCert') },
     { id: 'PRODUCTS', text: 'Products & domains', icon: <Package className="h-3.5 w-3.5" />, show: true },
   ];
-
-  if (hasAny === false && (sub === 'INBOX' || sub === 'ALL')) {
-    return (
-      <div className="mr-3 mb-6" data-testid="requests-view">
-        <RequestsIntro canRequest={can('addCert')} onRequest={() => setSub('NEW')} onProducts={() => setSub('PRODUCTS')} />
-      </div>
-    );
-  }
 
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6" data-testid="requests-view">
@@ -86,6 +70,7 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
           {rows === null ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : rows.length === 0 ? (
             <EmptyState
               size="compact"
+              preview={status ? undefined : <RequestsExample />}
               icon={<ClipboardCheck className="h-7 w-7" />}
               title={status ? 'No requests with this status' : 'No certificate requests yet'}
               description="Requests let your team ask for a certificate, get it approved by the product owner, and have it installed where it belongs."

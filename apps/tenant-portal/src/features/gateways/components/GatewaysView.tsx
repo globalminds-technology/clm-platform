@@ -6,7 +6,6 @@ import { GatewayGrid } from './GatewayGrid';
 import { EnrollGatewayModal } from './EnrollGatewayModal';
 import { GatewayCertsModal } from './GatewayCertsModal';
 import { GatewayDetailsView } from './GatewayDetailsView';
-import { SubstationsIntro } from './SubstationsIntro';
 
 interface GatewaysViewProps {
   gateways: Gateway[];
@@ -70,25 +69,6 @@ export const GatewaysView: React.FC<GatewaysViewProps> = ({
           isOpen={!!selectedGatewayForCerts}
           onClose={() => setSelectedGatewayForCerts(null)}
           onNavigateToCertificates={onNavigateToCertificates}
-        />
-      </>
-    );
-  }
-
-  // No substation yet: show the intro screen instead of an empty table.
-  if (gateways.length === 0) {
-    return (
-      <>
-        <SubstationsIntro onAdd={onOpenEnroll} />
-        <EnrollGatewayModal
-          isOpen={showEnrollModal}
-          onClose={() => setShowEnrollModal(false)}
-          enrollToken={enrollToken}
-          onDeploymentInitiated={async (gatewayId) => {
-            setShowEnrollModal(false);
-            await onRefreshGateways?.();
-            setSelectedGatewayId(gatewayId);
-          }}
         />
       </>
     );

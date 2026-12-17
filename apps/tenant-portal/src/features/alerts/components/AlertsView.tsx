@@ -14,9 +14,10 @@ import {
   Lock,
 } from 'lucide-react';
 import { CertStatus, type Certificate } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, CornerPreview } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { api } from '../../../config/api';
+import { AlertsExample } from './AlertsExample';
 
 interface AlertsViewProps {
   certs: Certificate[];
@@ -312,7 +313,8 @@ return (
         </div>
 
         {watchlist.length === 0 ? (
-          <div className="py-12 text-center space-y-2">
+          <div className={`py-12 text-center space-y-2 ${certs.length === 0 ? 'relative overflow-hidden xl:min-h-[400px]' : ''}`}>
+            {certs.length === 0 && <CornerPreview><AlertsExample /></CornerPreview>}
             <div className="h-10 w-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="h-5 w-5" />
             </div>
