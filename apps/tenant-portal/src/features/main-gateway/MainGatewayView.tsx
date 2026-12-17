@@ -3,6 +3,7 @@ import { Server, RefreshCw, CheckCircle2, XCircle, Cloud, Building, AlertTriangl
 import { toast } from '@clm/ui';
 import { api } from '../../config/api';
 import { MainGatewaysPanel, MoveSubstationModal } from './MainGatewaysPanel';
+import { MainGatewayIntro } from './MainGatewayIntro';
 
 /**
  * The customer's Main Gateway: one screen for certificates by location, expiries, where
@@ -63,6 +64,8 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
   const [loading, setLoading] = useState(false);
   const [moving, setMoving] = useState<any>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // With no substation yet, an intro replaces the (mostly empty) dashboard until asked for.
+  const [showDashboard, setShowDashboard] = useState(false);
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -86,6 +89,14 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
   const healthy = subs.filter((s) => s.healthState === 'HEALTHY').length;
   const c = o.certificates;
   const j = o.jobs;
+
+  if (subs.length === 0 && !showDashboard) {
+    return (
+      <div className="mr-3 mb-6">
+        <MainGatewayIntro hubUp={hubUp} onAddSubstation={onOpenSubstations} onShowDetails={() => setShowDashboard(true)} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
