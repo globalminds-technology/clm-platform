@@ -4,6 +4,8 @@ import {
   Filter,
   Download,
   Globe,
+  Plus,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   type Certificate,
@@ -12,7 +14,7 @@ import {
   type CaIntegration,
   type Tenant,
 } from '@clm/shared-types';
-import { ConfirmDialog, toast } from '@clm/ui';
+import { ConfirmDialog, EmptyState, toast } from '@clm/ui';
 import { api } from '../../../config/api';
 import { CertificateTable } from './CertificateTable';
 import { CertificateDetail } from './CertificateDetail';
@@ -49,6 +51,8 @@ interface CertificatesViewProps {
   setIsAddModalOpen: (open: boolean) => void;
   currentTenant: Tenant | null;
   onNavigateToIntegrations?: () => void;
+  /** Opens the quick setup to watch a first website (shown when there are no certificates). */
+  onStartSetup?: () => void;
 }
 
 export const CertificatesView: React.FC<CertificatesViewProps> = ({
@@ -77,6 +81,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   setIsAddModalOpen,
   currentTenant,
   onNavigateToIntegrations,
+  onStartSetup,
 }) => {
   // Modals state
   const [certToRenew, setCertToRenew] = useState<Certificate | null>(null);
@@ -182,7 +187,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         </div>
       </div>
 
-      {/* 2-Column Master-Detail Layout */}
+      {certs.length === 0 ? (
+        <div className="bg-white rounded-[24px] soft-card border border-slate-100">
+          <EmptyState
+            icon={<ShieldCheck className="h-7 w-7" />}
+            title="No certificates yet"
+            description="Start by watching a website you already run: we read its certificate and warn you before it expires. Or issue a brand-new certificate."
+            action={{ label: 'Watch a website', onClick: () => (onStartSetup ? onStartSetup() : setIsCheckDomainOpen(true)), icon: <Globe className="h-4 w-4" /> }}
+            secondaryAction={{ label: 'Issue a new certificate', onClick: () => setIsAddModalOpen(true), icon: <Plus className="h-4 w-4" /> }}
+          />
+        </div>
+      ) : (
+      /* 2-Column Master-Detail Layout */
       <div className="grid grid-cols-12 gap-5">
         {/* Left Column: Master List */}
         <div className="col-span-12 xl:col-span-5">
@@ -218,6 +234,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           />
         </div>
       </div>
+      )}
 
       {/* Inspector Drawer */}
       <InspectorDrawer

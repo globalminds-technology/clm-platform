@@ -66,6 +66,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const clm = hasProduct('CLM');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
+  // Ordered by what a new company does first: see certificates, get alerts, then automate.
   const allNavItems = [
     {
       id: 'dashboard',
@@ -75,12 +76,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('dashboard'),
     },
     {
-      id: 'main-gateway',
-      label: 'Main Gateway',
-      icon: <Network className="h-5 w-5" />,
-      active: activeTab === 'main-gateway',
-      onClick: () => setActiveTab('main-gateway'),
-      hidden: !can('viewGateways'),
+      id: 'certificates',
+      label: 'Certificates',
+      icon: <FileText className="h-5 w-5" />,
+      active: activeTab === 'certificates',
+      onClick: () => setActiveTab('certificates'),
+      hidden: !clm,
+    },
+    {
+      id: 'alerts',
+      label: 'Alerts',
+      icon: <Bell className="h-5 w-5" />,
+      active: activeTab === 'alerts',
+      badge: criticalCount > 0 ? `${criticalCount}` : undefined,
+      onClick: () => setActiveTab('alerts'),
+      hidden: !clm,
+    },
+    {
+      id: 'requests',
+      label: 'Requests & Approvals',
+      icon: <ClipboardCheck className="h-5 w-5" />,
+      active: activeTab === 'requests',
+      onClick: () => setActiveTab('requests'),
+      hidden: !clm,
     },
     {
       id: 'gateways',
@@ -91,12 +109,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hidden: !can('viewGateways'),
     },
     {
-      id: 'requests',
-      label: 'Requests & Approvals',
-      icon: <ClipboardCheck className="h-5 w-5" />,
-      active: activeTab === 'requests',
-      onClick: () => setActiveTab('requests'),
-      hidden: !clm,
+      id: 'main-gateway',
+      label: 'Main Gateway',
+      icon: <Network className="h-5 w-5" />,
+      active: activeTab === 'main-gateway',
+      onClick: () => setActiveTab('main-gateway'),
+      hidden: !can('viewGateways'),
     },
     {
       id: 'issuance',
@@ -121,23 +139,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       active: activeTab === 'compliance',
       onClick: () => setActiveTab('compliance'),
       hidden: !clm || !can('viewCompliance'),
-    },
-    {
-      id: 'certificates',
-      label: 'Certificates',
-      icon: <FileText className="h-5 w-5" />,
-      active: activeTab === 'certificates',
-      onClick: () => setActiveTab('certificates'),
-      hidden: !clm,
-    },
-    {
-      id: 'alerts',
-      label: 'Alerts',
-      icon: <Bell className="h-5 w-5" />,
-      active: activeTab === 'alerts',
-      badge: criticalCount > 0 ? `${criticalCount}` : undefined,
-      onClick: () => setActiveTab('alerts'),
-      hidden: !clm,
     },
     {
       id: 'audit',

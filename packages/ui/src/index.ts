@@ -14,6 +14,7 @@ export * from './components/Toast';
 export * from './components/Tooltip';
 export * from './components/AnimatedPillTabs';
 export * from './components/OriginAwarePopover';
+export * from './components/Onboarding';
 export * from './utils/motion';
 export * from './hooks/usePresence';
 

@@ -38,6 +38,7 @@ export class TenantsEndpoint {
     slackWebhookUrl: string;
     alertThresholdDays: number;
     cryptoPolicies: Record<string, boolean>;
+    onboarding: TenantOnboardingState;
   }> {
     return this.http.get('tenants/my-settings');
   }
@@ -47,8 +48,15 @@ export class TenantsEndpoint {
     slackWebhookUrl?: string;
     alertThresholdDays?: number;
     cryptoPolicies?: Record<string, boolean>;
+    /** First-run guide: true marks the step done now; false clears it. */
+    onboarding?: { wizardDone?: boolean; checklistHidden?: boolean };
   }): Promise<any> {
     return this.http.patch('tenants/my-settings', data);
   }
 }
 
+/** When the tenant portal's first-run guide was finished or hidden (ISO times). */
+export interface TenantOnboardingState {
+  wizardDoneAt?: string;
+  checklistHiddenAt?: string;
+}

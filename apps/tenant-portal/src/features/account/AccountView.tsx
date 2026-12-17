@@ -34,8 +34,8 @@ const fail = (title: string) => (e: any) => toast.error(title, e?.message || 'Re
  * substation, company SSO (identity providers + group mappings), users & roles and security.
  * Moved here from the SaaS Controller so tenants work in one portal.
  */
-export const AccountView: React.FC = () => {
-  const [section, setSection] = useState<Section>('overview');
+export const AccountView: React.FC<{ initialSection?: Section }> = ({ initialSection }) => {
+  const [section, setSection] = useState<Section>(initialSection || 'overview');
 
   const items: { id: Section; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Organization', icon: <Building2 className="h-4 w-4" /> },

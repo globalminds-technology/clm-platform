@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Toaster, toast } from '@clm/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppLayout, type AppTab } from './components/layout/AppLayout';
@@ -15,6 +15,7 @@ import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
 import { AlertsView } from './features/alerts';
 import { AccountView } from './features/account';
+import { useOnboarding, WelcomeWizard, GettingStarted, RoleWelcome, type GettingStartedTarget } from './features/onboarding';
 import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
 
@@ -23,6 +24,13 @@ function AuthenticatedApp() {
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activityLogs, setActivityLogs] = useState<AuditLog[]>([]);
+  // First-run guide. `deepLink` opens a page on a given section (e.g. Account > Users);
+  // its counter remounts the page so the same link works twice.
+  const onboarding = useOnboarding();
+  const [showWizard, setShowWizard] = useState(false);
+  const [initialSyncDone, setInitialSyncDone] = useState(false);
+  const wizardAutoOpened = useRef(false);
+  const [deepLink, setDeepLink] = useState<{ requests?: 'PRODUCTS' | 'INBOX' | 'NEW'; account?: 'users'; n: number }>({ n: 0 });
 
   // Guard against forbidden tabs when role switches or page loads
   useEffect(() => {
@@ -63,9 +71,52 @@ function AuthenticatedApp() {
 
   useEffect(() => {
     if (currentUser) {
-      syncAllData();
+      syncAllData().finally(() => setInitialSyncDone(true));
     }
   }, [currentUser]);
+
+  // A brand-new company (admin, nothing set up yet) gets the setup wizard once.
+  useEffect(() => {
+    if (wizardAutoOpened.current || !initialSyncDone || !onboarding.loaded) return;
+    if (onboarding.isSetupOwner && !onboarding.wizardDone && certsHook.certs.length === 0) {
+      wizardAutoOpened.current = true;
+      setShowWizard(true);
+    }
+  }, [initialSyncDone, onboarding.loaded, onboarding.isSetupOwner, onboarding.wizardDone, certsHook.certs.length]);
+
+  // Back on the dashboard: re-read what the checklist ticks off from (products, alert email).
+  useEffect(() => {
+    if (activeTab === 'dashboard' && initialSyncDone) onboarding.refresh();
+  }, [activeTab, initialSyncDone, onboarding.refresh]);
+
+  const openFromGuide = (target: GettingStartedTarget | 'requests' | 'certificates' | 'audit') => {
+    switch (target) {
+      case 'wizard':
+        setShowWizard(true);
+        break;
+      case 'alerts':
+        setActiveTab('alerts');
+        break;
+      case 'substation':
+        setActiveTab('gateways');
+        gatewaysHook.handleOpenEnrollModal();
+        break;
+      case 'invite':
+        setDeepLink((d) => ({ account: 'users', n: d.n + 1 }));
+        setActiveTab('account');
+        break;
+      case 'product':
+        setDeepLink((d) => ({ requests: 'PRODUCTS', n: d.n + 1 }));
+        setActiveTab('requests');
+        break;
+      case 'requests':
+        setDeepLink((d) => ({ requests: 'INBOX', n: d.n + 1 }));
+        setActiveTab('requests');
+        break;
+      default:
+        setActiveTab(target);
+    }
+  };
 
   useEffect(() => {
     if (!currentUser) return;
@@ -112,6 +163,35 @@ function AuthenticatedApp() {
       onOpenAddCert={() => setActiveTab('add-certificate')}
       onOpenEnrollGateway={gatewaysHook.handleOpenEnrollModal}
     >
+      {showWizard && (
+        <WelcomeWizard
+          onboarding={onboarding}
+          certs={certsHook.certs}
+          onCertificateAdded={(cert) => certsHook.setCerts((prev) => [cert, ...prev.filter((c) => c.id !== cert.id)])}
+          onClose={() => {
+            setShowWizard(false);
+            setActiveTab('dashboard');
+          }}
+          onAddSubstation={() => {
+            setShowWizard(false);
+            openFromGuide('substation');
+          }}
+        />
+      )}
+
+      {activeTab === 'dashboard' && (
+        <div className="space-y-5 mb-6 pr-2 sm:pr-3 empty:hidden">
+          <RoleWelcome onOpen={openFromGuide} />
+          <GettingStarted
+            onboarding={onboarding}
+            certs={certsHook.certs}
+            gateways={gatewaysHook.gateways}
+            members={settingsHook.members}
+            onGo={openFromGuide}
+          />
+        </div>
+      )}
+
       {activeTab === 'dashboard' && (
         <DashboardView
           certs={certsHook.certs}
@@ -169,6 +249,7 @@ function AuthenticatedApp() {
           setIsAddModalOpen={setIsAddModalOpen}
           currentTenant={currentTenant}
           onNavigateToIntegrations={() => setActiveTab('integrations')}
+          onStartSetup={onboarding.isSetupOwner ? () => setShowWizard(true) : undefined}
         />
       )}
 
@@ -203,7 +284,7 @@ function AuthenticatedApp() {
         />
       )}
 
-      {activeTab === 'requests' && <RequestsView />}
+      {activeTab === 'requests' && <RequestsView key={`requests-${deepLink.n}`} initialSub={deepLink.requests} />}
 
       {activeTab === 'issuance' && <IssuanceView />}
 
@@ -232,7 +313,7 @@ function AuthenticatedApp() {
         />
       )}
 
-      {activeTab === 'account' && <AccountView />}
+      {activeTab === 'account' && <AccountView key={`account-${deepLink.n}`} initialSection={deepLink.account} />}
 
       {activeTab === 'settings' && (
         <SettingsView

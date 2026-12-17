@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FilePlus2, Inbox, List, Loader2, Package, Upload } from 'lucide-react';
+import { ClipboardCheck, FilePlus2, Inbox, List, Loader2, Package, Upload } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { EmptyState, toast } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { ApprovalInbox } from './ApprovalInbox';
@@ -12,9 +12,9 @@ import { REQUEST_STATUS_STYLE, errMsg, fmt, label, pill } from './shared';
 
 type Sub = 'INBOX' | 'ALL' | 'NEW' | 'IMPORT' | 'PRODUCTS';
 
-export const RequestsView: React.FC = () => {
+export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => {
   const { can } = useAuth();
-  const [sub, setSub] = useState<Sub>('INBOX');
+  const [sub, setSub] = useState<Sub>(initialSub || 'INBOX');
   const [rows, setRows] = useState<CertificateRequestSummary[] | null>(null);
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -66,7 +66,15 @@ export const RequestsView: React.FC = () => {
             <option value="">All statuses</option>
             {Object.keys(REQUEST_STATUS_STYLE).map((s) => <option key={s} value={s}>{label(s)}</option>)}
           </select>
-          {rows === null ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : rows.length === 0 ? <p className="text-xs text-slate-500 py-4">No requests.</p> : (
+          {rows === null ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : rows.length === 0 ? (
+            <EmptyState
+              size="compact"
+              icon={<ClipboardCheck className="h-7 w-7" />}
+              title={status ? 'No requests with this status' : 'No certificate requests yet'}
+              description="Requests let your team ask for a certificate, get it approved by the product owner, and have it installed where it belongs."
+              action={can('addCert') ? { label: 'Request a certificate', onClick: () => setSub('NEW'), icon: <FilePlus2 className="h-4 w-4" /> } : undefined}
+            />
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs" data-testid="requests-table">
                 <thead className="text-left text-slate-500"><tr><th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Product</th><th className="py-2 pr-3">Apply</th><th className="py-2 pr-3">Requested</th><th className="py-2 pr-3">Status</th></tr></thead>
