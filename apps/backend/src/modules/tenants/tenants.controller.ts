@@ -37,19 +37,10 @@ export class TenantsController {
           slackWebhookUrl: '',
           alertThresholdDays: 7,
           cryptoPolicies: {},
+          onboarding: {},
         };
       }
-      const r = res.rows[0];
-      return {
-        tenantId: r.tenant_id,
-        alertRecipientEmail: r.alert_recipient_email || '',
-        slackWebhookUrl: r.slack_webhook_url || '',
-        alertThresholdDays: Number(r.alert_threshold_days ?? 7),
-        cryptoPolicies:
-          typeof r.crypto_policies === 'string'
-            ? JSON.parse(r.crypto_policies)
-            : r.crypto_policies || {},
-      };
+      return toSettingsResponse(res.rows[0]);
     });
   }
 
@@ -64,6 +55,8 @@ export class TenantsController {
       slackWebhookUrl?: string;
       alertThresholdDays?: number;
       cryptoPolicies?: Record<string, boolean>;
+      /** First-run guide: true marks a step done now; false clears it. */
+      onboarding?: { wizardDone?: boolean; checklistHidden?: boolean };
     },
   ) {
     return this.tenantContextService.withTenantContext(tenantId, async (client) => {
@@ -91,31 +84,23 @@ export class TenantsController {
       const nextPolicies = body.cryptoPolicies
         ? { ...existingPolicies, ...body.cryptoPolicies }
         : existingPolicies;
+      const nextOnboarding = mergeOnboarding(parseJson(existing?.onboarding), body.onboarding);
 
       const res = await client.query(
         `INSERT INTO tenant_settings (
-          tenant_id, alert_recipient_email, slack_webhook_url, alert_threshold_days, crypto_policies, updated_at
-        ) VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
+          tenant_id, alert_recipient_email, slack_webhook_url, alert_threshold_days, crypto_policies, onboarding, updated_at
+        ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, NOW())
         ON CONFLICT (tenant_id) DO UPDATE SET
           alert_recipient_email = EXCLUDED.alert_recipient_email,
           slack_webhook_url = EXCLUDED.slack_webhook_url,
           alert_threshold_days = EXCLUDED.alert_threshold_days,
           crypto_policies = EXCLUDED.crypto_policies,
+          onboarding = EXCLUDED.onboarding,
           updated_at = NOW()
         RETURNING *;`,
-        [tenantId, nextEmail, nextSlack, nextThreshold, JSON.stringify(nextPolicies)],
+        [tenantId, nextEmail, nextSlack, nextThreshold, JSON.stringify(nextPolicies), JSON.stringify(nextOnboarding)],
       );
-      const r = res.rows[0];
-      return {
-        tenantId: r.tenant_id,
-        alertRecipientEmail: r.alert_recipient_email || '',
-        slackWebhookUrl: r.slack_webhook_url || '',
-        alertThresholdDays: Number(r.alert_threshold_days ?? 7),
-        cryptoPolicies:
-          typeof r.crypto_policies === 'string'
-            ? JSON.parse(r.crypto_policies)
-            : r.crypto_policies || {},
-      };
+      return toSettingsResponse(res.rows[0]);
     });
   }
 
@@ -195,3 +180,37 @@ export class TenantsController {
         return this.tenantsService.delete(id);
       }
     }
+
+type OnboardingState = { wizardDoneAt?: string; checklistHiddenAt?: string };
+
+function parseJson(v: unknown): Record<string, any> {
+  if (!v) return {};
+  if (typeof v === 'string') {
+    try { return JSON.parse(v); } catch { return {}; }
+  }
+  return typeof v === 'object' ? (v as Record<string, any>) : {};
+}
+
+/** Only the two known flags are stored; the server sets the timestamps. */
+function mergeOnboarding(current: Record<string, any>, change?: { wizardDone?: boolean; checklistHidden?: boolean }): OnboardingState {
+  const next: OnboardingState = {};
+  if (typeof current.wizardDoneAt === 'string') next.wizardDoneAt = current.wizardDoneAt;
+  if (typeof current.checklistHiddenAt === 'string') next.checklistHiddenAt = current.checklistHiddenAt;
+  const now = new Date().toISOString();
+  if (change?.wizardDone === true) next.wizardDoneAt ??= now;
+  if (change?.wizardDone === false) delete next.wizardDoneAt;
+  if (change?.checklistHidden === true) next.checklistHiddenAt ??= now;
+  if (change?.checklistHidden === false) delete next.checklistHiddenAt;
+  return next;
+}
+
+function toSettingsResponse(r: any) {
+  return {
+    tenantId: r.tenant_id,
+    alertRecipientEmail: r.alert_recipient_email || '',
+    slackWebhookUrl: r.slack_webhook_url || '',
+    alertThresholdDays: Number(r.alert_threshold_days ?? 7),
+    cryptoPolicies: parseJson(r.crypto_policies),
+    onboarding: mergeOnboarding(parseJson(r.onboarding)),
+  };
+}
