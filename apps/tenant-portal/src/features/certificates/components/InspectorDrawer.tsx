@@ -36,12 +36,15 @@ function getLogoType(providerOrIssuer: string): string {
   if (s.includes('zerossl')) return 'zerossl';
   if (s.includes('buypass')) return 'buypass';
   if (s.includes('telia')) return 'telia';
+  if (s.includes('namecheap')) return 'namecheap';
+  if (s.includes('azure')) return 'azure';
   if (s.includes('msca') || s.includes('microsoft')) return 'msca';
   if (s.includes('aws') || s.includes('amazon')) return 'aws';
-  if (s.includes('azure')) return 'azure';
+  if (s.includes('gcp') || s.includes('google')) return 'gcp';
+  if (s.includes('oci') || s.includes('oracle')) return 'oci';
   if (s.includes('vault')) return 'vault';
-  if (s.includes('k8s') || s.includes('kubernetes')) return 'k8s';
-  return 'digicert';
+  if (s.includes('k8s') || s.includes('kubernetes')) return 'kubernetes';
+  return 'unknown';
 }
 
 export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({

@@ -21,6 +21,7 @@ import {
 import { Toaster, toast, PasswordInput } from '@clm/ui';
 import ShapeGrid from '../../../components/ShapeGrid/ShapeGrid';
 import { api } from '../../../config/api';
+import { markJustSignedUp } from '../../onboarding/signupFlag';
 import { startSso } from '../sso';
 
 interface PublicAuthProps {
@@ -226,6 +227,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
           localStorage.setItem('clm_tenant_user', JSON.stringify(res.user));
           localStorage.setItem('clm_tenant_org', JSON.stringify(res.tenant));
 
+          markJustSignedUp();
           onAuthenticated(res.user, res.tenant);
           toast.success(
             'Organization Created',
@@ -342,7 +344,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
             </button>
 
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25">
+              <div className="h-9 w-9 rounded-xl bg-brand-gradient flex items-center justify-center text-white shadow-md shadow-blue-500/25">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <span className="font-black text-sm tracking-tight text-slate-900 hidden sm:inline">

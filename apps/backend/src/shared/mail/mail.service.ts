@@ -91,7 +91,7 @@ Security Notice: This is a system-generated credential. Never share this with an
 
     const htmlContent = `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; rounded: 16px;">
-  <div style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
+  <div style="background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
     <h2 style="margin: 0; font-size: 20px;">Welcome to ${tenantName}</h2>
     <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 13px;">Certificate Lifecycle Management Platform</p>
   </div>
@@ -101,7 +101,7 @@ Security Notice: This is a system-generated credential. Never share this with an
     <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin: 16px 0; font-family: monospace; font-size: 14px;">
       <p style="margin: 4px 0;"><strong>Portal:</strong> <a href="${portalUrl}">${portalUrl}</a></p>
       <p style="margin: 4px 0;"><strong>Username:</strong> ${email}</p>
-      <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <span style="color: #2563eb; font-weight: bold;">${tempPassword}</span></p>
+      <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <span style="color: #1E1B4B; font-weight: bold;">${tempPassword}</span></p>
     </div>
     <p style="font-size: 12px; color: #64748b;">Please log in and change your password immediately.</p>
   </div>
@@ -167,15 +167,15 @@ If you did not request a password reset, please ignore this email or notify your
 
     const htmlContent = `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px;">
-  <div style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
+  <div style="background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
     <h2 style="margin: 0; font-size: 20px;">Password Reset Request</h2>
     <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 13px;">Certificate Lifecycle Management Platform</p>
   </div>
   <div style="padding: 24px 0;">
     <p>Hello <strong>${name || email}</strong>,</p>
     <p>A password reset was requested for your CLM account. Use the verification code below to set a new password:</p>
-    <div style="background: #f8fafc; border: 2px dashed #2563eb; border-radius: 12px; padding: 20px; margin: 20px 0; text-align: center;">
-      <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; color: #2563eb;">${resetCode}</span>
+    <div style="background: #f8fafc; border: 2px dashed #1E1B4B; border-radius: 12px; padding: 20px; margin: 20px 0; text-align: center;">
+      <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; color: #1E1B4B;">${resetCode}</span>
     </div>
     <p style="font-size: 12px; color: #64748b;">This code expires in <strong>${expiresInMinutes} minutes</strong>. If you did not make this request, you can safely ignore this email.</p>
   </div>
@@ -274,7 +274,7 @@ CertFlow CLM Platform Automated Security Watchdog
     </div>
 
     <div style="text-align: center; margin-top: 24px;">
-      <a href="${escapeHtml(portalUrl)}" style="display: inline-block; background: #2563eb; color: white; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 13px;">Open CLM Portal & Renew</a>
+      <a href="${escapeHtml(portalUrl)}" style="display: inline-block; background: #1E1B4B; color: white; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 13px;">Open CLM Portal & Renew</a>
     </div>
   </div>
   <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 16px 0;" />

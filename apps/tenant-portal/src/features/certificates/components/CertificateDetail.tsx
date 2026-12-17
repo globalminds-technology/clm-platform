@@ -559,7 +559,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   type="button"
                   onClick={() => onReprobe(selectedCert.id)}
                   disabled={isReprobingCertId === selectedCert.id}
-                  className="flex-1 py-3 rounded-2xl text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-500/25 cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-3 rounded-2xl text-xs font-bold text-white bg-brand-gradient hover:from-indigo-700 hover:to-blue-700 transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-500/25 cursor-pointer disabled:opacity-50"
                 >
                   {isReprobingCertId === selectedCert.id ? (
                     <RefreshCw className="h-4 w-4 animate-spin" />

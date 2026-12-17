@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { PasswordInput } from '@clm/ui';
 import type { MarketplaceOnboardingInfo } from '@clm/shared-types';
+import { markJustSignedUp } from '../../onboarding/signupFlag';
 import { api } from '../../../config/api';
 
 export const isMarketplaceOnboarding = () => window.location.pathname === '/marketplace/onboard';
@@ -36,6 +37,7 @@ export const MarketplaceOnboarding: React.FC<{ onDone: (user: any, tenant: any) 
       localStorage.setItem('clm_tenant_user', JSON.stringify(res.user));
       localStorage.setItem('clm_tenant_org', JSON.stringify(res.tenant));
       window.history.replaceState({}, '', '/');
+      markJustSignedUp();
       onDone(res.user, res.tenant);
     } catch (err: any) {
       setError(err?.message || 'Could not create your organization');

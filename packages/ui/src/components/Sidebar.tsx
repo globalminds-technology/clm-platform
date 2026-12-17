@@ -138,7 +138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Top: Brand + Collapse Toggle */}
         {isCollapsed ? (
           <div className="flex flex-col items-center pb-3.5 mb-3 border-b border-slate-100 gap-2">
-            <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
+            <div className="h-11 w-11 rounded-2xl bg-brand-gradient flex items-center justify-center text-white shadow-md shadow-blue-500/20 shrink-0">
               {brandIcon}
             </div>
             <button
@@ -153,7 +153,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           <div className="flex items-center justify-between gap-2 pb-4 mb-3 border-b border-slate-100 px-1 min-h-[48px]">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="h-10 w-10 shrink-0 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 overflow-hidden">
+              <div className="h-10 w-10 shrink-0 rounded-2xl bg-brand-gradient flex items-center justify-center text-white shadow-md shadow-blue-500/20 overflow-hidden">
                 {brandIcon}
               </div>
               <div className="min-w-0 flex-1 flex flex-col justify-center">
@@ -181,7 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {indicator && !isCollapsed && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute left-0 right-0 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-500/25"
+              className="pointer-events-none absolute left-0 right-0 rounded-2xl bg-brand-gradient shadow-md shadow-blue-500/25"
               style={{
                 top: indicator.top,
                 height: indicator.height,
@@ -203,7 +203,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : 'w-full py-2.5 px-3.5 justify-between rounded-2xl text-sm font-semibold',
                 item.active
                   ? isCollapsed
-                    ? 'bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25'
+                    ? 'bg-brand-gradient text-white shadow-md shadow-blue-500/25'
                     : 'text-white'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50',
               )}

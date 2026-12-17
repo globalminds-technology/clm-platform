@@ -90,7 +90,7 @@ export const WizardShell: React.FC<WizardShellProps> = ({
       className="fixed inset-0 z-[60] flex bg-white"
     >
       {aside && (
-        <aside className="hidden lg:flex w-[38%] max-w-[520px] flex-col justify-between bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white p-10 xl:p-14">
+        <aside className="hidden lg:flex w-[38%] max-w-[520px] flex-col justify-between bg-brand-gradient text-white p-10 xl:p-14">
           {aside}
         </aside>
       )}
@@ -193,7 +193,7 @@ export const WizardFooter: React.FC<WizardFooterProps> = ({
       type="button"
       onClick={onPrimary}
       disabled={primaryDisabled || primaryLoading}
-      className="inline-flex h-11 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-[0_6px_18px_rgba(37,99,235,0.28)] hover:shadow-[0_8px_24px_rgba(37,99,235,0.38)] hover:-translate-y-px transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+      className="inline-flex h-11 min-w-[140px] items-center justify-center gap-2 rounded-xl bg-brand-gradient px-6 text-sm font-bold text-white shadow-brand hover:shadow-brand-lg hover:-translate-y-px transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
     >
       {primaryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
       {primaryLabel}
@@ -377,7 +377,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           <button
             type="button"
             onClick={action.onClick}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 px-5 text-sm font-bold text-white shadow-[0_6px_18px_rgba(37,99,235,0.28)] hover:-translate-y-px transition-all cursor-pointer"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-gradient px-5 text-sm font-bold text-white shadow-brand hover:-translate-y-px transition-all cursor-pointer"
           >
             {action.icon}
             {action.label}
