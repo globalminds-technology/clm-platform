@@ -15,7 +15,7 @@ import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
 import { AlertsView } from './features/alerts';
 import { AccountView } from './features/account';
-import { useOnboarding, WelcomeWizard, GettingStarted, RoleWelcome, type GettingStartedTarget } from './features/onboarding';
+import { useOnboarding, WelcomeWizard, GettingStarted, RoleWelcome, peekJustSignedUp, takeJustSignedUp, type GettingStartedTarget } from './features/onboarding';
 import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
 
@@ -30,6 +30,8 @@ function AuthenticatedApp() {
   const [showWizard, setShowWizard] = useState(false);
   const [initialSyncDone, setInitialSyncDone] = useState(false);
   const wizardAutoOpened = useRef(false);
+  // Read once at start: did this tab just finish signing up a new company?
+  const [justSignedUp] = useState(peekJustSignedUp);
   const [deepLink, setDeepLink] = useState<{ requests?: 'PRODUCTS' | 'INBOX' | 'NEW'; account?: 'users'; n: number }>({ n: 0 });
 
   // Guard against forbidden tabs when role switches or page loads
@@ -75,14 +77,14 @@ function AuthenticatedApp() {
     }
   }, [currentUser]);
 
-  // A brand-new company (admin, nothing set up yet) gets the setup wizard once.
+  // The setup wizard opens by itself only right after sign-up. Later sign-ins go straight
+  // to the dashboard; the Getting started list can still open it.
   useEffect(() => {
-    if (wizardAutoOpened.current || !initialSyncDone || !onboarding.loaded) return;
-    if (onboarding.isSetupOwner && !onboarding.wizardDone && certsHook.certs.length === 0) {
-      wizardAutoOpened.current = true;
-      setShowWizard(true);
-    }
-  }, [initialSyncDone, onboarding.loaded, onboarding.isSetupOwner, onboarding.wizardDone, certsHook.certs.length]);
+    if (!justSignedUp || wizardAutoOpened.current || !initialSyncDone || !onboarding.loaded) return;
+    wizardAutoOpened.current = true;
+    takeJustSignedUp(); // used up: a reload or later sign-in will not open it again
+    if (onboarding.isSetupOwner && !onboarding.wizardDone) setShowWizard(true);
+  }, [justSignedUp, initialSyncDone, onboarding.loaded, onboarding.isSetupOwner, onboarding.wizardDone]);
 
   // Back on the dashboard: re-read what the checklist ticks off from (products, alert email).
   useEffect(() => {

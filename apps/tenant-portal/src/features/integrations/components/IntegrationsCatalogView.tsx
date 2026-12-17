@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
-import { Search, ShieldCheck, Star } from 'lucide-react';
+import { Search, ShieldCheck, Star, Globe2, Zap, Cloud, Building2, type LucideIcon } from 'lucide-react';
 import { type CaIntegration, type CloudAccount } from '@clm/shared-types';
 import { InfoBubble, toast, AnimatedPillTabs } from '@clm/ui';
-import { CATALOG_PROVIDERS, type ProviderCatalogItem, type IntegrationCategory } from '../types';
+import { CATALOG_PROVIDERS, INTEGRATION_SECTIONS, type ProviderCatalogItem, type IntegrationCategory } from '../types';
+
+const SECTION_ICONS: Record<IntegrationCategory, LucideIcon> = {
+  PUBLIC_CA: Globe2,
+  ACME: Zap,
+  CLOUD: Cloud,
+  PRIVATE_PKI: Building2,
+};
+
+const countIn = (cat: IntegrationCategory) => CATALOG_PROVIDERS.filter((p) => p.category === cat).length;
 import { IntegrationCard } from './IntegrationCard';
 import { ConnectCaModal } from './ConnectCaModal';
 import { api } from '../../../config/api';
@@ -60,9 +69,11 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
     return item.category === selectedCategory;
   });
 
-  const publicCAs = filteredProviders.filter((p) => p.category === 'PUBLIC_CA');
-  const acmeIntegrations = filteredProviders.filter((p) => p.category === 'ACME');
-  const privateAndCloudPKI = filteredProviders.filter((p) => p.category === 'PRIVATE_CLOUD');
+  const isConnected = (item: ProviderCatalogItem) => caIntegrations.some((c) => c.provider === item.provider);
+  const sections = INTEGRATION_SECTIONS.map((sec) => ({
+    ...sec,
+    items: filteredProviders.filter((p) => p.category === sec.id),
+  })).filter((sec) => sec.items.length > 0);
 
   const defaultCa = caIntegrations.find((c) => c.isDefault);
 
@@ -116,9 +127,10 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
         <AnimatedPillTabs
           options={[
             { value: 'ALL' as const, label: `All (${CATALOG_PROVIDERS.length})` },
-            { value: 'PUBLIC_CA' as const, label: `Public CAs (6)` },
-            { value: 'ACME' as const, label: `ACME Directories (5)` },
-            { value: 'PRIVATE_CLOUD' as const, label: `Others / Cloud (5)` },
+            { value: 'PUBLIC_CA' as const, label: `Public CAs (${countIn('PUBLIC_CA')})` },
+            { value: 'ACME' as const, label: `Free & ACME (${countIn('ACME')})` },
+            { value: 'CLOUD' as const, label: `Cloud (${countIn('CLOUD')})` },
+            { value: 'PRIVATE_PKI' as const, label: `Private CAs (${countIn('PRIVATE_PKI')})` },
             { value: 'CONNECTED' as const, label: `Connected (${caIntegrations.length})` },
           ]}
           value={selectedCategory}
@@ -127,83 +139,54 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
         />
       </div>
 
-      {/* 1. Public CA Integrations */}
-        {
-          publicCAs.length > 0 && (
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-                  <span>Public CA Integrations</span>
-                  <span className="text-[11px] font-normal text-slate-400 lowercase">({publicCAs.length} available)</span>
-                </h3>
+      {/* One card per section, so each group stands on its own. */}
+      {sections.map((sec) => {
+        const Icon = SECTION_ICONS[sec.id];
+        const connectedHere = sec.items.filter(isConnected).length;
+        return (
+          <section
+            key={sec.id}
+            aria-labelledby={`int-sec-${sec.id}`}
+            className="bg-white rounded-[28px] soft-card border border-slate-100 p-5 sm:p-6"
+          >
+            <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-2xl bg-brand-gradient text-white flex items-center justify-center shrink-0">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 id={`int-sec-${sec.id}`} className="text-[15px] font-extrabold text-[#0F172A] tracking-tight">
+                    {sec.title}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">{sec.description}</p>
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-                {publicCAs.map((item) => (
-                  <IntegrationCard
-                    key={item.provider}
-                    item={item}
-                    connectedList={caIntegrations}
-                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                    onSetDefault={handleSetDefault}
-                    onDelete={handleDelete}
-                  />
-                ))}
+              <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
+                <span className="px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600">
+                  {sec.items.length} available
+                </span>
+                {connectedHere > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+                    {connectedHere} connected
+                  </span>
+                )}
               </div>
+            </header>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3.5">
+              {sec.items.map((item) => (
+                <IntegrationCard
+                  key={item.provider}
+                  item={item}
+                  connectedList={caIntegrations}
+                  onConnect={(prov) => setSelectedProviderToConnect(prov)}
+                  onSetDefault={handleSetDefault}
+                  onDelete={handleDelete}
+                />
+              ))}
             </div>
-          )
-        }
-
-      {/* 2. ACME Integrations */}
-        {
-          acmeIntegrations.length > 0 && (
-            <div className="space-y-3.5 pt-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-                  <span>ACME Integrations</span>
-                  <span className="text-[11px] font-normal text-slate-400 lowercase">({acmeIntegrations.length} available)</span>
-                </h3>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-                {acmeIntegrations.map((item) => (
-                  <IntegrationCard
-                    key={item.provider}
-                    item={item}
-                    connectedList={caIntegrations}
-                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                    onSetDefault={handleSetDefault}
-                    onDelete={handleDelete}
-                  />
-                ))}
-              </div>
-            </div>
-          )
-        }
-
-      {/* 3. Others (Enterprise, Cloud & Private PKI) */}
-        {
-          privateAndCloudPKI.length > 0 && (
-            <div className="space-y-3.5 pt-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold text-[#0F172A] tracking-tight uppercase tracking-wider flex items-center gap-2">
-                  <span>Others (Enterprise, Cloud &amp; Private PKI)</span>
-                  <span className="text-[11px] font-normal text-slate-400 lowercase">({privateAndCloudPKI.length} available)</span>
-                </h3>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
-                {privateAndCloudPKI.map((item) => (
-                  <IntegrationCard
-                    key={item.provider}
-                    item={item}
-                    connectedList={caIntegrations}
-                    onConnect={(prov) => setSelectedProviderToConnect(prov)}
-                    onSetDefault={handleSetDefault}
-                    onDelete={handleDelete}
-                  />
-                ))}
-              </div>
-            </div>
-          )
-        }
+          </section>
+        );
+      })}
 
         {
           filteredProviders.length === 0 && (

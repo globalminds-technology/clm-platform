@@ -79,7 +79,7 @@ export function AnimatedPillTabs<T extends string = string>({
       {indicator && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 bottom-0.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 shadow-sm shadow-blue-500/20"
+          className="pointer-events-none absolute top-0.5 bottom-0.5 rounded-lg bg-brand-gradient shadow-sm shadow-blue-500/20"
           style={{
             left: indicator.left,
             width: indicator.width,

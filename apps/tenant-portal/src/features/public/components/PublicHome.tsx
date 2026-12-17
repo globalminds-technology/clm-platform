@@ -49,7 +49,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
       <header className="fixed top-0 left-0 right-0 z-50 backdrop-blur-xl bg-white/95 border-b border-slate-200/80 px-6 py-4 shadow-sm">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25">
+            <div className="h-10 w-10 rounded-2xl bg-brand-gradient flex items-center justify-center text-white shadow-md shadow-blue-500/25">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -89,7 +89,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-slate-900 tracking-tight leading-[1.08]">
             Zero Outages. Zero Manual Renewals.{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-900 via-brand-600 to-brand-400">
               Absolute Cryptographic Governance.
             </span>
           </h1>

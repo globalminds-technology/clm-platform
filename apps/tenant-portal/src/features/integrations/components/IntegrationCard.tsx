@@ -120,7 +120,7 @@ export const IntegrationCard: React.FC<IntegrationCardProps> = ({
 
         {/* Main Brand Logo */}
         <div className="my-auto pt-3 flex flex-col items-center">
-          <BrandLogo type={item.logoType} className="w-13 h-13 transition-transform group-hover:scale-105" />
+          <BrandLogo type={item.logoType} className="w-14 h-14 transition-transform group-hover:scale-105" />
           <h4 className="text-sm font-extrabold text-[#0F172A] mt-3 group-hover:text-blue-600 transition-colors">
             {item.name}
           </h4>
