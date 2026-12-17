@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, CornerPreview } from '@clm/ui';
 import { api } from '../../../config/api';
 import { RequestDetailDrawer } from './RequestDetailDrawer';
+import { RequestsExample } from './RequestsExample';
 import { REQUEST_STATUS_STYLE, errMsg, fmt, label, pill } from './shared';
 
 /** Requests the signed-in user can approve/reject now, plus (for admins) names awaiting a product. */
@@ -36,7 +37,10 @@ export const ApprovalInbox: React.FC = () => {
       {items === null ? (
         <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
       ) : items.length === 0 ? (
-        <p className="text-xs text-slate-500 py-6 text-center">Nothing waiting for you. Requests for products you approve appear here; you never see your own.</p>
+        <div className="relative overflow-hidden xl:min-h-[360px]">
+          <p className="relative z-10 text-xs text-slate-500 py-6 text-center">Nothing waiting for you. Requests for products you approve appear here; you never see your own.</p>
+          <CornerPreview><RequestsExample /></CornerPreview>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">

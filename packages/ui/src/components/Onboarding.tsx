@@ -330,6 +330,21 @@ export const ChecklistCard: React.FC<ChecklistCardProps> = ({ title, subtitle, i
 
 /* ------------------------------- Empty state ------------------------------- */
 
+/**
+ * An example of the finished result, tilted into the bottom-right corner (wide screens).
+ * The parent needs `relative overflow-hidden` and enough height.
+ */
+export const CornerPreview: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div
+    aria-hidden="true"
+    className="pointer-events-none absolute hidden xl:block right-[-50px] bottom-[-20px] w-[440px] [perspective:1800px]"
+  >
+    <div className="origin-bottom-right [transform:rotateX(42deg)_rotateZ(-20deg)] drop-shadow-[0_30px_40px_rgba(15,23,42,0.35)]">
+      {children}
+    </div>
+  </div>
+);
+
 export interface EmptyStateAction {
   label: string;
   onClick: () => void;
@@ -345,6 +360,8 @@ export interface EmptyStateProps {
   className?: string;
   /** compact: inside a card or table; page: fills a whole page section. */
   size?: 'compact' | 'page';
+  /** An example of the finished result, shown tilted in the bottom-right corner (wide screens). */
+  preview?: React.ReactNode;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -355,24 +372,27 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   secondaryAction,
   className,
   size = 'page',
+  preview,
 }) => (
   <div
     className={cn(
-      'flex flex-col items-center justify-center text-center',
+      'relative flex flex-col items-center justify-center text-center',
       size === 'page' ? 'py-16 px-6' : 'py-10 px-4',
+      preview && 'overflow-hidden xl:min-h-[440px]',
       className,
     )}
   >
-    <div className="relative mb-5">
+    {preview && <CornerPreview>{preview}</CornerPreview>}
+    <div className="relative z-10 mb-5">
       <div className="absolute inset-0 rounded-3xl bg-indigo-200/40 blur-xl" aria-hidden="true" />
       <div className="relative flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-50 to-blue-50 text-indigo-600 border border-indigo-100">
         {icon}
       </div>
     </div>
-    <h3 className="text-lg font-extrabold tracking-tight text-slate-900">{title}</h3>
-    <p className="mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">{description}</p>
+    <h3 className="relative z-10 text-lg font-extrabold tracking-tight text-slate-900">{title}</h3>
+    <p className="relative z-10 mt-1.5 max-w-md text-sm leading-relaxed text-slate-500">{description}</p>
     {(action || secondaryAction) && (
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+      <div className="relative z-10 mt-6 flex flex-wrap items-center justify-center gap-2">
         {action && (
           <button
             type="button"
@@ -401,113 +421,3 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 /* -------------------------------------------------------------------------- */
 /*   FeatureIntro  a full-page "first time here" hero for an empty feature     */
 /* -------------------------------------------------------------------------- */
-
-export interface FeatureIntroProps {
-  /** Small label above the title, e.g. "Substations". */
-  eyebrow?: string;
-  title: string;
-  description: React.ReactNode;
-  /** Short benefit lines shown with check marks. */
-  points?: string[];
-  action: EmptyStateAction;
-  secondaryAction?: EmptyStateAction;
-  /** Right side: an example of what the feature looks like once in use. Hidden on small screens. */
-  preview?: React.ReactNode;
-  /** Optional numbered "how it works" steps under the hero. */
-  steps?: { title: string; description: string }[];
-  className?: string;
-}
-
-/**
- * The first screen of a feature nobody has used yet: dark brand panel, a clear promise,
- * one main action, and a tilted preview of the finished result on the right.
- */
-export const FeatureIntro: React.FC<FeatureIntroProps> = ({
-  eyebrow,
-  title,
-  description,
-  points,
-  action,
-  secondaryAction,
-  preview,
-  steps,
-  className,
-}) => (
-  <div className={cn('space-y-5', className)}>
-    <section className="relative overflow-hidden rounded-[28px] bg-brand-gradient text-white">
-      {/* soft glow behind the preview */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -bottom-40 h-[420px] w-[620px] rounded-full bg-indigo-400/20 blur-3xl"
-      />
-      {preview && (
-        /* The example sits in the bottom-right corner, tilted and cut off by the panel's edge. */
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute hidden lg:block right-[-110px] bottom-[50px] w-[600px] xl:w-[620px] [perspective:1800px]"
-        >
-          <div className="origin-bottom-right [transform:rotateX(42deg)_rotateZ(-20deg)] drop-shadow-[0_40px_50px_rgba(0,0,0,0.5)]">
-            {preview}
-          </div>
-        </div>
-      )}
-      <div className="relative p-8 sm:p-10 xl:p-14 min-h-[460px] flex items-center lg:pr-[46%]">
-        <div className="flex flex-col justify-center max-w-xl">
-          {eyebrow && (
-            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-200/80">{eyebrow}</span>
-          )}
-          <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.1]">{title}</h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-slate-300">{description}</p>
-          {points && points.length > 0 && (
-            <ul className="mt-5 space-y-2">
-              {points.map((p) => (
-                <li key={p} className="flex items-start gap-2.5 text-sm text-slate-200">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                  {p}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={action.onClick}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-[#1E1B4B] shadow-lg shadow-black/20 hover:-translate-y-px hover:bg-indigo-50 transition-all cursor-pointer"
-            >
-              {action.icon}
-              {action.label}
-            </button>
-            {secondaryAction && (
-              <button
-                type="button"
-                onClick={secondaryAction.onClick}
-                className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 text-sm font-semibold text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                {secondaryAction.icon}
-                {secondaryAction.label}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
-
-    {steps && steps.length > 0 && (
-      <ol className="grid gap-3 sm:grid-cols-3">
-        {steps.map((s, i) => (
-          <li key={s.title} className="rounded-[22px] bg-white border border-slate-100 soft-card p-5 flex gap-3.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-sm font-extrabold text-white">
-              {i + 1}
-            </span>
-            <div>
-              <div className="text-sm font-extrabold text-slate-900">{s.title}</div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">{s.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    )}
-  </div>
-);

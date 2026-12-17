@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
 import { StatusBadge, ConfirmDialog, EmptyState } from '@clm/ui';
+import { SubstationExample } from './SubstationExample';
 
 interface GatewayTableProps {
   gateways: Gateway[];
@@ -61,6 +62,7 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
         description="A substation is a small program on your server. It installs and renews certificates there by itself, using only outgoing connections."
         action={{ label: 'Add a substation', onClick: onOpenEnroll, icon: <Plus className="h-4 w-4" /> }}
         className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40"
+        preview={<SubstationExample />}
       />
     );
   }

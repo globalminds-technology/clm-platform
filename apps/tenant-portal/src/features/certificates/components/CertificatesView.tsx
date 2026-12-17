@@ -4,6 +4,8 @@ import {
   Filter,
   Download,
   Globe,
+  Plus,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   type Certificate,
@@ -12,9 +14,9 @@ import {
   type CaIntegration,
   type Tenant,
 } from '@clm/shared-types';
-import { ConfirmDialog, toast } from '@clm/ui';
-import { CertificatesIntro } from './CertificatesIntro';
+import { ConfirmDialog, EmptyState, toast } from '@clm/ui';
 import { api } from '../../../config/api';
+import { CertificatesExample } from './CertificatesExample';
 import { CertificateTable } from './CertificateTable';
 import { CertificateDetail } from './CertificateDetail';
 import { AddCertModal } from './AddCertModal';
@@ -90,16 +92,9 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCheckDomainOpen, setIsCheckDomainOpen] = useState(false);
 
-  const isEmpty = certs.length === 0;
-  const watchWebsite = () => (onStartSetup ? onStartSetup() : setIsCheckDomainOpen(true));
-
   return (
     <div className="space-y-5 pr-3 pb-6">
-      {/* No certificates yet: an intro screen instead of empty widgets. */}
-      {isEmpty && <CertificatesIntro onWatch={watchWebsite} onIssue={() => setIsAddModalOpen(true)} />}
-
       {/* Top Controls: Expiry Histogram & Export Actions */}
-      {!isEmpty && (
       <div className="grid grid-cols-12 gap-5">
         {/* Expiry Timeline Widget */}
         <div className="col-span-12 lg:col-span-8 bg-white rounded-[24px] soft-card p-5">
@@ -193,9 +188,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         </div>
       </div>
 
-      )}
-
-      {!isEmpty && (
+      {certs.length === 0 ? (
+        <div className="bg-white rounded-[24px] soft-card border border-slate-100">
+          <EmptyState
+            preview={<CertificatesExample />}
+            icon={<ShieldCheck className="h-7 w-7" />}
+            title="No certificates yet"
+            description="Start by watching a website you already run: we read its certificate and warn you before it expires. Or issue a brand-new certificate."
+            action={{ label: 'Watch a website', onClick: () => (onStartSetup ? onStartSetup() : setIsCheckDomainOpen(true)), icon: <Globe className="h-4 w-4" /> }}
+            secondaryAction={{ label: 'Issue a new certificate', onClick: () => setIsAddModalOpen(true), icon: <Plus className="h-4 w-4" /> }}
+          />
+        </div>
+      ) : (
       /* 2-Column Master-Detail Layout */
       <div className="grid grid-cols-12 gap-5">
         {/* Left Column: Master List */}
