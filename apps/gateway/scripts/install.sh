@@ -128,6 +128,9 @@ echo "CLM_ENROLL_TOKEN=$TOKEN" > "$CONF_DIR/enroll.env"
 RW="$STATE_DIR"
 PATHS="${ALLOWED:-/etc/ssl/clm,/etc/pki/clm,/etc/nginx/ssl,/etc/apache2/ssl,/etc/httpd/ssl,/etc/postgresql,/var/lib/postgresql,/etc/mongod,/var/www,/etc/haproxy/certs,/opt/tomcat/conf}"
 for p in ${PATHS//,/ }; do RW="$RW -$p"; done
+# The web-server config test and reload (nginx -t, apachectl configtest) write their own
+# log, temp and pid files, which the read-only sandbox would otherwise block.
+for p in /var/log/nginx /var/lib/nginx /run/nginx /var/log/apache2 /var/log/httpd /run/apache2 /run/httpd /var/log/haproxy; do RW="$RW -$p"; done
 
 cat > "$UNIT" <<UNITEOF
 [Unit]
@@ -168,7 +171,7 @@ systemctl enable --now clm-substation
 # 4. wait for enrollment, then drop the token
 info "waiting for enrollment..."
 for _ in $(seq 1 60); do
-  if [[ -s "$STATE_DIR/client.crt" ]]; then
+  if [[ -s "$STATE_DIR/identity/client.crt" ]]; then
     rm -f "$CONF_DIR/enroll.env"
     info "enrolled. Status: systemctl status clm-substation   Logs: journalctl -u clm-substation -f"
     exit 0

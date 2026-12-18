@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, CheckCircle2, XCircle, Cloud, Building, AlertTriangle, CalendarClock, ShoppingCart, Gauge } from 'lucide-react';
-import { toast, CornerPreview } from '@clm/ui';
+import { toast, CornerPreview, SkeletonCard, SkeletonStats, SkeletonTable } from '@clm/ui';
 import { api } from '../../config/api';
 import { MainGatewaysPanel, MoveSubstationModal } from './MainGatewaysPanel';
 import { MainGatewayExample } from './MainGatewayExample';
@@ -61,7 +61,7 @@ const Bar: React.FC<{ used: number; max?: number | null }> = ({ used, max }) => 
 
 export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenCertificates?: () => void }> = ({ onOpenSubstations, onOpenCertificates }) => {
   const [o, setO] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [moving, setMoving] = useState<any>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const load = useCallback(async () => {
@@ -80,7 +80,19 @@ export const MainGatewayView: React.FC<{ onOpenSubstations?: () => void; onOpenC
     return () => clearInterval(t);
   }, [load]);
 
-  if (!o) return <div className="text-sm text-slate-400 p-6">{loading ? 'Loading…' : 'No data'}</div>;
+  if (!o) {
+    if (!loading) return <div className="text-sm text-slate-400 p-6">No data</div>;
+    return (
+      <div className="space-y-6">
+        <div className={card}><SkeletonCard lines={1} className="border-0 p-0 shadow-none" /></div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className={`${card} lg:col-span-2 space-y-5`}><SkeletonStats /><SkeletonTable rows={3} columns={4} /></div>
+          <SkeletonCard lines={5} />
+        </div>
+        <div className={card}><SkeletonTable rows={4} columns={6} /></div>
+      </div>
+    );
+  }
 
   const hubUp = o.hub.state === 'UP';
   const subs: any[] = o.substations;

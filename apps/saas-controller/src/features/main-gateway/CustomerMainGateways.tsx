@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building, Cloud, Check, X, Rocket, Loader2, MapPin } from 'lucide-react';
-import { Modal, toast } from '@clm/ui';
+import { Modal, toast, Skeleton } from '@clm/ui';
 import { api } from '../../config/api';
 
 /**
@@ -44,7 +44,7 @@ type Action = { kind: 'approve' | 'reject' | 'activate'; mg: any } | null;
 export const CustomerMainGateways: React.FC = () => {
   const [d, setD] = useState<any>(null);
   const [filter, setFilter] = useState('ALL');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<Action>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -162,7 +162,9 @@ export const CustomerMainGateways: React.FC = () => {
             </tr>
           ))}
           {rows.length === 0 && (
-            <tr><td colSpan={8} className="py-6 text-center text-slate-400">{loading ? 'Loading…' : 'No customer main gateways yet'}</td></tr>
+            loading ? [0, 1, 2, 3].map((i) => (
+              <tr key={i} className="border-b border-slate-100"><td colSpan={8} className="py-3"><Skeleton className="h-3 w-full" /></td></tr>
+            )) : <tr><td colSpan={8} className="py-6 text-center text-slate-400">No customer main gateways yet</td></tr>
           )}
         </tbody>
       </table>

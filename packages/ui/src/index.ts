@@ -15,6 +15,8 @@ export * from './components/Tooltip';
 export * from './components/AnimatedPillTabs';
 export * from './components/OriginAwarePopover';
 export * from './components/Onboarding';
+export * from './components/Skeleton';
+export * from './components/MultiSelect';
 export * from './utils/motion';
 export * from './hooks/usePresence';
 

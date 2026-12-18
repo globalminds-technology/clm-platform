@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Play, Save } from 'lucide-react';
-import { toast } from '@clm/ui';
+import { toast, SkeletonStats, SkeletonTable } from '@clm/ui';
 import type { BillingChangeRequest, MarketplaceDimension, MarketplaceOverview } from '@clm/shared-types';
 import { api } from '../../../config/api';
 
@@ -32,7 +32,7 @@ export const MarketplacePanel: React.FC = () => {
     }
   };
 
-  if (!o) return <p className="text-xs text-slate-500">Loading AWS Marketplace...</p>;
+  if (!o) return <div className="space-y-4"><SkeletonStats count={4} /><SkeletonTable rows={3} columns={4} /></div>;
   const c = o.metering.last24h;
   return (
     <div className="space-y-4 mt-6">

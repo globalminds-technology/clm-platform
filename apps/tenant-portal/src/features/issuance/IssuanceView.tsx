@@ -11,7 +11,7 @@ import type {
   IssuerOrderView,
   Product,
 } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, SkeletonCard, SkeletonTable } from '@clm/ui';
 import { API_BASE_URL, api } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { errMsg, fmt, label, money, pill } from '../requests/components/shared';
@@ -133,7 +133,7 @@ const DnsPanel: React.FC<{ canManage: boolean }> = ({ canManage }) => {
     }
   };
 
-  if (!providers) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />;
+  if (!providers) return <div className="space-y-5"><SkeletonCard lines={4} /><SkeletonCard lines={4} /></div>;
   const kinds = Object.keys(fields) as DnsProviderKind[];
   return (
     <div className="space-y-5">
@@ -327,7 +327,7 @@ const OrdersPanel: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
-  if (!orders) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />;
+  if (!orders) return <SkeletonTable rows={4} columns={6} />;
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
@@ -401,7 +401,7 @@ const LocationsPanel: React.FC = () => {
       setBusy('');
     }
   };
-  if (!locs) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />;
+  if (!locs) return <SkeletonTable rows={5} columns={5} />;
   const byCert = new Map<string, CertificateLocation[]>();
   for (const l of locs) byCert.set(l.certificateId, [...(byCert.get(l.certificateId) || []), l]);
   return (
@@ -506,7 +506,7 @@ const AcmePanel: React.FC<{ canManage: boolean }> = ({ canManage }) => {
     }
   };
 
-  if (!keys) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />;
+  if (!keys) return <SkeletonTable rows={4} columns={5} />;
   const certManager = created
     ? `apiVersion: v1
 kind: Secret

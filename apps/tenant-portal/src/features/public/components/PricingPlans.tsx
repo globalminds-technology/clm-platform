@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { SubscriptionTier, type PlanDefinition } from '@clm/shared-types';
 import { api } from '../../../config/api';
+import { SkeletonCards } from '@clm/ui';
 
 const TIERS = new Set<string>(Object.values(SubscriptionTier));
 
@@ -25,7 +26,7 @@ export const PricingPlans: React.FC<PricingPlansProps> = ({ onChoose }) => {
     return <div className="text-center text-xs font-semibold text-slate-500">Plans could not be loaded right now. Please try again later.</div>;
   }
   if (!plans) {
-    return <div className="text-center text-xs font-semibold text-slate-400">Loading plans…</div>;
+    return <SkeletonCards count={3} columns={3} />;
   }
   if (plans.length === 0) {
     return <div className="text-center text-xs font-semibold text-slate-500">No plans are published yet.</div>;

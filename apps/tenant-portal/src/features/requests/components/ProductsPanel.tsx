@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { DomainEntry, Product, User } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, SkeletonTable, MultiSelect } from '@clm/ui';
 import { api } from '../../../config/api';
 import { errMsg, fmt, money, pill } from './shared';
 
@@ -95,13 +95,18 @@ export const ProductsPanel: React.FC<{ canManage: boolean }> = ({ canManage }) =
     }
   };
 
-  const multi = (key: 'owners' | 'approvers') => (
-    <select multiple className="input-sm w-full h-24" value={draft![key]} onChange={(e) => setDraft({ ...draft!, [key]: Array.from(e.target.selectedOptions).map((o) => o.value) })}>
-      {users.map((u) => <option key={u.id} value={u.id}>{u.email} ({u.role})</option>)}
-    </select>
+  const multi = (key: 'owners' | 'approvers', label: string) => (
+    <MultiSelect
+      aria-label={label}
+      placeholder="Search people…"
+      emptyText="No one matches"
+      options={users.map((u) => ({ value: u.id, label: u.email, hint: u.role }))}
+      value={draft![key]}
+      onChange={(v) => setDraft({ ...draft!, [key]: v })}
+    />
   );
 
-  if (products === null) return <Loader2 className="h-5 w-5 animate-spin text-slate-400" />;
+  if (products === null) return <SkeletonTable rows={4} columns={5} />;
   return (
     <div className="space-y-5 text-xs" data-testid="products-panel">
       {entries.length > 0 && (
@@ -139,8 +144,8 @@ export const ProductsPanel: React.FC<{ canManage: boolean }> = ({ canManage }) =
             <select className="input-sm w-full" value={draft.budgetPeriod} onChange={(e) => setDraft({ ...draft, budgetPeriod: e.target.value as Draft['budgetPeriod'] })}><option>MONTH</option><option>QUARTER</option><option>YEAR</option></select>
           </label>
           <label className="space-y-1"><span className="font-bold">Approvals required</span><input className="input-sm w-full" type="number" min={1} max={5} value={draft.approvalsRequired} onChange={(e) => setDraft({ ...draft, approvalsRequired: Number(e.target.value) })} /></label>
-          <label className="space-y-1"><span className="font-bold">Owners (approve)</span>{multi('owners')}</label>
-          <label className="space-y-1"><span className="font-bold">Additional approvers</span>{multi('approvers')}</label>
+          <div className="space-y-1"><span className="font-bold">Owners (approve)</span>{multi('owners', 'Owners')}</div>
+          <div className="space-y-1"><span className="font-bold">Additional approvers</span>{multi('approvers', 'Additional approvers')}</div>
           <label className="space-y-1"><span className="font-bold">Domains</span><textarea className="input-sm w-full h-24" value={draft.domains} onChange={(e) => setDraft({ ...draft, domains: e.target.value })} placeholder="shop.example.com, pay.example.com" /></label>
           <label className="flex items-center gap-2 md:col-span-3"><input type="checkbox" checked={draft.autoApproveRenewals} onChange={(e) => setDraft({ ...draft, autoApproveRenewals: e.target.checked })} /> Approve renewals automatically</label>
           <div className="md:col-span-3 flex gap-2">
