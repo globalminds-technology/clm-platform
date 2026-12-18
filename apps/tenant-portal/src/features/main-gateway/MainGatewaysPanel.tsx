@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, Plus, Building, Cloud, Copy, Trash2, KeyRound, Loader2, MapPin, Info } from 'lucide-react';
-import { Modal, toast } from '@clm/ui';
+import { Modal, toast, SkeletonCard } from '@clm/ui';
 import { api } from '../../config/api';
 
 /**
@@ -73,7 +73,7 @@ type Setup = { token: string; installCommand: string; expiresAt: string } | null
 
 export const MainGatewaysPanel: React.FC<{ onChanged?: () => void; reloadKey?: number }> = ({ onChanged, reloadKey }) => {
   const [d, setD] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [setupFor, setSetupFor] = useState<{ name: string; setup: Setup } | null>(null);
 
@@ -123,7 +123,7 @@ export const MainGatewaysPanel: React.FC<{ onChanged?: () => void; reloadKey?: n
     }
   };
 
-  if (!d) return <div className={`${card} text-sm text-slate-400`}>{loading ? 'Loading main gateways…' : 'No data'}</div>;
+  if (!d) return loading ? <SkeletonCard lines={3} /> : <div className={`${card} text-sm text-slate-400`}>No data</div>;
 
   const plan = d.plan;
   const owned: any[] = d.mainGateways;

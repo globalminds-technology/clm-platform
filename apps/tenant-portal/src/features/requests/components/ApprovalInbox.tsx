@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Inbox, Loader2, RefreshCw } from 'lucide-react';
+import { Inbox, RefreshCw } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
-import { toast, CornerPreview } from '@clm/ui';
+import { toast, CornerPreview, SkeletonTable } from '@clm/ui';
 import { api } from '../../../config/api';
 import { RequestDetailDrawer } from './RequestDetailDrawer';
 import { RequestsExample } from './RequestsExample';
@@ -35,7 +35,7 @@ export const ApprovalInbox: React.FC = () => {
         <button type="button" onClick={load} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Refresh inbox"><RefreshCw className="h-4 w-4" /></button>
       </div>
       {items === null ? (
-        <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+        <SkeletonTable rows={4} columns={6} />
       ) : items.length === 0 ? (
         <div className="relative overflow-hidden xl:min-h-[360px]">
           <p className="relative z-10 text-xs text-slate-500 py-6 text-center">Nothing waiting for you. Requests for products you approve appear here; you never see your own.</p>

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Ban, CheckCircle2, Loader2, Play, RefreshCw, X, XCircle } from 'lucide-react';
 import { Role, type CertificateRequestDetail, type Product } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, SkeletonLines, SkeletonList } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { PLACEMENT_STATUS_STYLE, REQUEST_STATUS_STYLE, errMsg, fmt, label, money, pill } from './shared';
@@ -64,7 +65,8 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
 
   const canCancel = d && ['PENDING_ASSIGNMENT', 'PENDING_APPROVAL', 'APPROVED'].includes(d.status) && (isAdmin || d.requestedByEmail === currentUser?.email);
 
-  return (
+  // Rendered on <body> so no animated or scrolled parent can offset the overlay (that left a white strip at the top).
+  return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end" onClick={onClose}>
       <div className="w-full max-w-2xl h-full bg-white p-6 overflow-y-auto space-y-5" onClick={(e) => e.stopPropagation()} data-testid="request-detail">
         <div className="flex items-start justify-between gap-3">
@@ -81,7 +83,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
         </div>
 
         {!d ? (
-          <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+          <div className="space-y-6"><SkeletonLines lines={6} /><SkeletonList rows={3} /></div>
         ) : (
           <>
             {d.errorMessage && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{d.errorMessage}</div>}
@@ -209,6 +211,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

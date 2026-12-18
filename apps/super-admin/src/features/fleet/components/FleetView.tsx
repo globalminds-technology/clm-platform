@@ -1,6 +1,6 @@
 import React from 'react';
 import { RefreshCw, ArrowUpCircle } from 'lucide-react';
-import { StatusBadge, InfoBubble } from '@clm/ui';
+import { StatusBadge, InfoBubble, SkeletonTable } from '@clm/ui';
 import type { AdminFleetGateway } from '@clm/api-client';
 
 interface FleetViewProps {
@@ -47,9 +47,7 @@ export const FleetView: React.FC<FleetViewProps> = ({
       </div>
 
       {isLoading && gateways.length === 0 ? (
-        <div className="py-12 text-center text-xs font-semibold text-slate-400">
-          Loading cross-tenant gateway fleet from PostgreSQL...
-        </div>
+<SkeletonTable rows={5} columns={6} />
       ) : gateways.length === 0 ? (
         <div className="py-12 text-center text-xs font-semibold text-slate-400">
           No gateways enrolled across any tenant yet.

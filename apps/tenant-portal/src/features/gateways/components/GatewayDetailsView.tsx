@@ -21,7 +21,7 @@ import {
   type GatewayVersionRelease,
   type StackEvent,
 } from '@clm/shared-types';
-import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
+import { StatusBadge, ConfirmDialog, toast, SkeletonList } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { SubstationPanel } from './SubstationPanel';
@@ -584,10 +584,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </div>
 
           {isLoadingReleases ? (
-            <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Checking release status...</span>
-            </div>
+            <SkeletonList rows={2} />
           ) : releases.length === 0 ? (
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-500">
               Running initial baseline release ({displayVersion}). Future updates published by your platform administrator will appear here.

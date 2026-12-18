@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { SecurityPanel } from './SecurityPanel';
 import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power, Loader2 } from 'lucide-react';
-import { toast } from '@clm/ui';
+import { toast, SkeletonForm } from '@clm/ui';
 import {
   ASSIGNABLE_TENANT_ROLES,
   ROLE_LABELS,
@@ -96,7 +96,7 @@ function useOverview() {
 // ------------------------------------------------------------------ overview
 const OverviewSection: React.FC = () => {
   const { data } = useOverview();
-  if (!data) return <p className="text-xs text-slate-500">Loading...</p>;
+  if (!data) return <SkeletonForm fields={3} />;
   const stats = [
     ['Users', data.counts.users],
     ['SSO users', data.counts.ssoUsers],
@@ -264,7 +264,7 @@ const IdentitySection: React.FC = () => {
     }
   };
 
-  if (!state) return <p className="text-xs text-slate-500">Loading...</p>;
+  if (!state) return <SkeletonForm fields={3} />;
   return (
     <>
       <Header
@@ -632,7 +632,7 @@ const BillingSection: React.FC = () => {
     }
   };
 
-  if (!b) return <p className="text-xs text-slate-500">Loading...</p>;
+  if (!b) return <SkeletonForm fields={3} />;
   const s = b.subscription;
   const aws = b.channel === 'AWS_MARKETPLACE';
   return (

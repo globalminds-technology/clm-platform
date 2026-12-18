@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardCheck, FilePlus2, Inbox, List, Loader2, Package, Upload } from 'lucide-react';
+import { ClipboardCheck, FilePlus2, Inbox, List, Package, Upload } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
-import { EmptyState, toast } from '@clm/ui';
+import { EmptyState, toast, SkeletonTable } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { ApprovalInbox } from './ApprovalInbox';
@@ -42,15 +42,15 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
 
   return (
     <div className="bg-white rounded-[28px] soft-card p-6 mr-3 mb-6 space-y-6" data-testid="requests-view">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-        <div>
+      <div className="flex flex-col min-[1700px]:flex-row min-[1700px]:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <div className="min-w-0 max-w-2xl">
           <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">Certificate requests</h3>
           <p className="text-xs text-slate-500">Request, approve, issue and place certificates on your substations. Product owners approve; renewals can approve themselves.</p>
         </div>
-        <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 flex-wrap">
+        <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 shrink-0 self-start max-w-full overflow-x-auto">
           {tabs.filter((t) => t.show).map((t) => (
             <button key={t.id} type="button" onClick={() => setSub(t.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${sub === t.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${sub === t.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
               {t.icon}<span>{t.text}</span>
             </button>
           ))}
@@ -67,7 +67,7 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
             <option value="">All statuses</option>
             {Object.keys(REQUEST_STATUS_STYLE).map((s) => <option key={s} value={s}>{label(s)}</option>)}
           </select>
-          {rows === null ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : rows.length === 0 ? (
+          {rows === null ? <SkeletonTable rows={5} columns={6} /> : rows.length === 0 ? (
             <EmptyState
               size="compact"
               preview={status ? undefined : <RequestsExample />}

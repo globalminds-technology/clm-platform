@@ -7,7 +7,7 @@ import {
   type GatewayJobDetail,
   type GatewaySummary,
 } from '@clm/shared-types';
-import { toast } from '@clm/ui';
+import { toast, SkeletonCard, SkeletonStats } from '@clm/ui';
 import { api } from '../../../config/api';
 
 interface SubstationPanelProps {
@@ -134,8 +134,9 @@ export const SubstationPanel: React.FC<SubstationPanelProps> = ({ gatewayId, can
 
   if (loading && !summary) {
     return (
-      <div className="bg-white rounded-[28px] soft-card p-6 flex items-center gap-2 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading substation…
+      <div className="space-y-4">
+        <SkeletonCard lines={2} />
+        <SkeletonStats count={4} />
       </div>
     );
   }

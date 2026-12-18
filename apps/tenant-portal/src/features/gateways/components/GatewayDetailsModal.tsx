@@ -14,7 +14,7 @@ import {
   type Gateway,
   type GatewayVersionRelease,
 } from '@clm/shared-types';
-import { Modal, StatusBadge, toast } from '@clm/ui';
+import { Modal, StatusBadge, toast, SkeletonList } from '@clm/ui';
 import { api } from '../../../config/api';
 
 interface GatewayDetailsModalProps {
@@ -209,10 +209,7 @@ export const GatewayDetailsModal: React.FC<GatewayDetailsModalProps> = ({
           </div>
 
           {isLoadingReleases ? (
-            <div className="py-4 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Checking release status...</span>
-            </div>
+            <SkeletonList rows={2} />
           ) : releases.length === 0 ? (
             <div className="text-xs text-slate-400 py-2">
               Running baseline release ({displayVersion}). Future updates will appear here.

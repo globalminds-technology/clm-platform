@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, AlertTriangle, CheckCircle2, XCircle, Clock, X, Eye } from 'lucide-react';
-import { toast } from '@clm/ui';
+import { toast, Skeleton } from '@clm/ui';
 import { GatewayJobType } from '@clm/shared-types';
 import { api } from '../../config/api';
 import { CustomerMainGateways } from './CustomerMainGateways';
@@ -150,7 +150,7 @@ export const MainGatewayView: React.FC = () => {
                 {st === 'UP' && <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Up</span>}
                 {st === 'DOWN' && <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700"><XCircle className="h-3.5 w-3.5" /> Down</span>}
                 {st === 'NOT_REPORTING' && <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700"><XCircle className="h-3.5 w-3.5" /> Not reporting</span>}
-                {!st && <span className="text-xs text-slate-400">Loading…</span>}
+                {!st && <Skeleton className="h-4 w-16" />}
                 {hub && <span className="text-xs text-slate-500">last check-in {ago(hub.lastHeartbeatAt)}</span>}
               </div>
             </div>

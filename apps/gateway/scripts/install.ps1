@@ -109,7 +109,7 @@ try {
   # 4. wait for enrollment, then drop the token
   Info 'waiting for enrollment...'
   for ($i = 0; $i -lt 60; $i++) {
-    $crt = Join-Path $StateDir 'client.crt'
+    $crt = Join-Path $StateDir 'identity\client.crt'
     if ((Test-Path $crt) -and (Get-Item $crt).Length -gt 0) {
       New-ItemProperty -Path $svcKey -Name Environment -PropertyType MultiString -Force -Value @("CLM_CONFIG_FILE=$ConfFile") | Out-Null
       Info "enrolled. Status: Get-Service $ServiceName   Logs: $Base\logs\substation.log"

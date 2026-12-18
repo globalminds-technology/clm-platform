@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react';
-import { Modal, InfoBubble, toast } from '@clm/ui';
+import { Modal, InfoBubble, toast, SkeletonForm } from '@clm/ui';
 import { type Certificate, type CaIntegration } from '@clm/shared-types';
 import { api } from '../../../config/api';
 
@@ -96,12 +96,7 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
     >
       <div className="pt-1 space-y-4">
         {isLoadingContext ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-3">
-            <RefreshCw className="h-8 w-8 text-blue-600 animate-spin" />
-            <p className="text-xs font-medium text-slate-500">
-              Loading pre-saved tenant identity &amp; cloud credentials...
-            </p>
-          </div>
+<SkeletonForm fields={3} />
         ) : renewalContext ? (
           <div className="space-y-4">
             <div className="bg-blue-50/70 border border-blue-200/60 rounded-2xl p-4 flex items-start gap-3">

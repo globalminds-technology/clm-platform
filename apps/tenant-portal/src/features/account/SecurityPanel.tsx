@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, RefreshCw, Download, Send } from 'lucide-react';
-import { toast } from '@clm/ui';
+import { toast, SkeletonCard } from '@clm/ui';
 import type { SecurityAlert, SecurityOverview, SecuritySeverity } from '@clm/shared-types';
 import { api } from '../../config/api';
 
@@ -57,7 +57,7 @@ export const SecurityPanel: React.FC<{ mode: 'tenant' | 'owner' }> = ({ mode }) 
     }
   };
 
-  if (!o) return <p className="text-xs text-slate-500">Loading security data...</p>;
+  if (!o) return <div className="space-y-4"><SkeletonCard lines={3} /><SkeletonCard lines={3} /></div>;
   const events = filter ? o.events.filter((e) => e.category === filter) : o.events;
   const c = o.counts24h;
   return (
