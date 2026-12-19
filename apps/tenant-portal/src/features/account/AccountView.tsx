@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { SecurityPanel } from './SecurityPanel';
 import { Building2, Boxes, KeyRound, Users, CreditCard, RefreshCw, Trash2, Plus, Copy, Power, Loader2 } from 'lucide-react';
-import { toast, SkeletonForm } from '@clm/ui';
+import { toast, SkeletonForm, SegmentTabs } from '@clm/ui';
 import {
   ASSIGNABLE_TENANT_ROLES,
   ROLE_LABELS,
@@ -39,7 +39,7 @@ export const AccountView: React.FC<{ initialSection?: Section }> = ({ initialSec
 
   const items: { id: Section; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Organization', icon: <Building2 className="h-4 w-4" /> },
-    { id: 'products', label: 'Products', icon: <Boxes className="h-4 w-4" /> },
+    { id: 'products', label: 'Modules', icon: <Boxes className="h-4 w-4" /> },
     { id: 'identity', label: 'Identity & SSO', icon: <KeyRound className="h-4 w-4" /> },
     { id: 'users', label: 'Users & Roles', icon: <Users className="h-4 w-4" /> },
     { id: 'billing', label: 'Plan & Billing', icon: <CreditCard className="h-4 w-4" /> },
@@ -48,22 +48,7 @@ export const AccountView: React.FC<{ initialSection?: Section }> = ({ initialSec
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1 p-1 bg-white rounded-xl border border-slate-200 w-fit" role="tablist">
-        {items.map((i) => (
-          <button
-            key={i.id}
-            role="tab"
-            aria-selected={section === i.id}
-            onClick={() => setSection(i.id)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              section === i.id ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {i.icon}
-            {i.label}
-          </button>
-        ))}
-      </div>
+      <SegmentTabs ariaLabel="Account sections" value={section} onChange={setSection} tabs={items} />
       {section === 'overview' && <OverviewSection />}
       {section === 'products' && <ProductsSection />}
       {section === 'identity' && <IdentitySection />}
@@ -175,7 +160,7 @@ const ProductsSection: React.FC = () => {
 
   return (
     <>
-      <Header title="Products" sub="Turn platform products on for your organization, then choose which substations run them." />
+      <Header title="Modules" sub="Turn CertFlow features on for your organization, then choose which substations run them." />
       <div className="grid md:grid-cols-2 gap-3">
         {products.map((p) => (
           <div key={p.code} className={card}>
@@ -188,8 +173,19 @@ const ProductsSection: React.FC = () => {
               {p.status === 'COMING_SOON' ? (
                 <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold">Coming soon</span>
               ) : (
-                <button disabled={busy} onClick={() => toggle(p)} className={`${btn} ${p.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'}`}>
-                  <Power className="h-3.5 w-3.5" /> {p.enabled ? 'On' : 'Off'}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={p.enabled}
+                  aria-label={p.name}
+                  disabled={busy}
+                  onClick={() => toggle(p)}
+                  className="inline-flex shrink-0 items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <span className={`text-xs font-semibold ${p.enabled ? 'text-emerald-700' : 'text-slate-500'}`}>{p.enabled ? 'On' : 'Off'}</span>
+                  <span className={`relative h-6 w-11 rounded-full transition-colors ${p.enabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                    <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${p.enabled ? 'translate-x-5' : ''}`} />
+                  </span>
                 </button>
               )}
             </div>
@@ -360,8 +356,33 @@ const AddProviderForm: React.FC<{ onDone: () => void; onCancel: () => void }> = 
   const [kind, setKind] = useState<IdentityProviderKind>('ENTRA_ID');
   const [f, setF] = useState<Record<string, string>>({ displayName: '', domains: '', defaultRole: Role.AUDITOR });
   const [busy, setBusy] = useState(false);
+  const [finding, setFinding] = useState(false);
   const saml = SAML_KINDS.includes(kind);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+
+  // Microsoft publishes the directory ID of every domain registered with Entra.
+  const findTenantId = async () => {
+    const domain = (f.domains || '').split(/[\s,]+/).filter(Boolean)[0];
+    if (!domain) {
+      toast.warning('Enter your email domain first', 'For example, yourcompany.com');
+      return;
+    }
+    setFinding(true);
+    try {
+      const res = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(domain)}/v2.0/.well-known/openid-configuration`);
+      const id = res.ok ? /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec((await res.json()).issuer)?.[0] : undefined;
+      if (!id) {
+        toast.error('No Microsoft directory found', `${domain} is not registered with Microsoft Entra ID.`);
+        return;
+      }
+      setF((v) => ({ ...v, tenantId: id }));
+      toast.success('Directory ID found', domain);
+    } catch {
+      toast.error('Could not reach Microsoft', 'Check your connection and try again.');
+    } finally {
+      setFinding(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -397,6 +418,17 @@ const AddProviderForm: React.FC<{ onDone: () => void; onCancel: () => void }> = 
   return (
     <form onSubmit={submit} className={`${card} space-y-3`}>
       <h2 className="text-sm font-bold">New identity provider</h2>
+      {kind === 'ENTRA_ID' && (
+        <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
+          <p className="font-semibold text-slate-800">Your Microsoft administrator does this once, in the Azure portal:</p>
+          <ol className="list-decimal ml-4 mt-1 space-y-0.5">
+            <li>Open Microsoft Entra ID, then App registrations, then New registration.</li>
+            <li>From the app's Overview page, copy the Directory (tenant) ID and Application (client) ID.</li>
+            <li>Under Certificates &amp; secrets, create a client secret and copy its Value (not the Secret ID).</li>
+            <li>After adding the provider here, copy the Redirect URI shown below it into the app, under Authentication (platform: Web).</li>
+          </ol>
+        </div>
+      )}
       <div className="grid md:grid-cols-2 gap-3">
         <label className="space-y-1 block">
           <span className="text-[11px] font-semibold text-slate-700">Provider</span>
@@ -420,7 +452,14 @@ const AddProviderForm: React.FC<{ onDone: () => void; onCancel: () => void }> = 
             ))}
           </select>
         </label>
-        {kind === 'ENTRA_ID' && field('tenantId', 'Entra directory (tenant) ID', '00000000-0000-0000-0000-000000000000')}
+        {kind === 'ENTRA_ID' && (
+          <div>
+            {field('tenantId', 'Entra directory (tenant) ID', '00000000-0000-0000-0000-000000000000')}
+            <button type="button" disabled={finding} onClick={findTenantId} className="mt-1 text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer disabled:opacity-50">
+              {finding ? 'Looking...' : 'Find from my domain'}
+            </button>
+          </div>
+        )}
         {(kind === 'OKTA' || kind === 'OIDC') && field('issuer', 'Issuer URL', 'https://example.okta.com')}
         {!saml && field('clientId', 'Client (application) ID')}
         {!saml && field('clientSecret', 'Client secret', '', 'password')}

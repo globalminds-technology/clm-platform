@@ -135,7 +135,6 @@ export const IntegrationsCatalogView: React.FC<IntegrationsCatalogViewProps> = (
           ]}
           value={selectedCategory}
           onChange={(v) => setSelectedCategory(v as any)}
-          className="bg-white border border-slate-200 shadow-2xs"
         />
       </div>
 

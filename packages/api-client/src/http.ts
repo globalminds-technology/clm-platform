@@ -11,6 +11,12 @@ export interface HttpClientConfig {
   onTokenRefreshed?: (accessToken: string, user?: { id: string; email: string; tenantId: string; role: string }) => void;
 }
 
+/** Tells the UI whether the server can be reached (a banner listens; see @clm/ui ConnectionBanner). */
+function announce(state: 'down' | 'up' | 'gave-up', healthUrl: string) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('clm:server', { detail: { state, healthUrl } }));
+}
+
 /** Routes that must never trigger a silent refresh (they create or end the session). */
 const NO_REFRESH = /^(auth\/(login|register|refresh|logout|forgot-password|reset-password|sso\/)|marketplace\/aws\/onboarding)/;
 
@@ -118,7 +124,10 @@ export class HttpClient {
     }
 
     const isIdempotent = !options.method || options.method === 'GET' || options.method === 'HEAD';
-    const maxRetries = isIdempotent ? 3 : 0;
+    // While the server boots or restarts (a dev start, a Render wake-up) reads wait and retry
+    // quietly for about 20 seconds instead of failing straight away.
+    const maxRetries = isIdempotent ? 14 : 0;
+    const healthUrl = `${this.baseUrl}/health/liveness`;
     let attempt = 0;
     let response: Response;
 
@@ -129,14 +138,17 @@ export class HttpClient {
             headers,
             credentials: 'include', // Ensures httpOnly refresh cookies are sent per security rules
           });
+          if (attempt > 0) announce('up', healthUrl);
           break;
         } catch (networkErr: any) {
           attempt++;
+          announce('down', healthUrl);
           if (attempt <= maxRetries) {
-            // Exponential backoff for server boot/restart: 400ms, 800ms, 1200ms
-            await new Promise((resolve) => setTimeout(resolve, attempt * 400));
+            // Backoff: 0.5s, 1s, 1.5s, then 2s between tries.
+            await new Promise((resolve) => setTimeout(resolve, Math.min(attempt * 500, 2000)));
             continue;
           }
+          announce('gave-up', healthUrl);
           throw networkErr;
         }
       }

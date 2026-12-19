@@ -203,11 +203,21 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
                 <button type="button" disabled={!!busy} onClick={() => act('cancel', () => api.workflow.cancel(d.id), 'Request cancelled')}
                   className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Ban className="h-3.5 w-3.5" /> Cancel request</button>
               )}
-              {d.status === 'ISSUED' && d.certificateId && d.requestType !== 'IMPORT' && can('addCert') && (
-                <button type="button" disabled={!!busy} onClick={() => act('renew', () => api.workflow.renewNow(d.certificateId!), 'Renewal requested')}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><RefreshCw className="h-3.5 w-3.5" /> Renew now</button>
-              )}
             </div>
+
+            {d.status === 'ISSUED' && d.certificateId && d.requestType !== 'IMPORT' && can('addCert') && (
+              <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 flex items-center gap-4" data-testid="renew-card">
+                <div className="h-10 w-10 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25"><RefreshCw className="h-5 w-5" /></div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-extrabold text-slate-900">Renew this certificate</div>
+                  <p className="text-xs text-slate-600 mt-0.5">Issues a fresh certificate with a new private key and installs it on every placement above, then reloads the service. An expired certificate takes the site down, so renew well before the end date.</p>
+                </div>
+                <button type="button" disabled={!!busy} onClick={() => act('renew', () => api.workflow.renewNow(d.certificateId!), 'Renewal requested')}
+                  className="shrink-0 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-blue-600/25">
+                  {busy === 'renew' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Renew now
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

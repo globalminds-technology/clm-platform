@@ -17,6 +17,8 @@ export * from './components/OriginAwarePopover';
 export * from './components/Onboarding';
 export * from './components/Skeleton';
 export * from './components/MultiSelect';
+export * from './components/ConnectionBanner';
+export * from './components/SegmentTabs';
 export * from './utils/motion';
 export * from './hooks/usePresence';
 

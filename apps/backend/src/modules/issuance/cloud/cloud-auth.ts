@@ -52,11 +52,13 @@ export interface AzureCreds {
   resourceGroup?: string;
   vaultName?: string;
 }
+/** Cache keys include the secret, so a wrong one never gets the right one's token. */
+const secretHash = (s: string) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 const azureCache = new Map<string, { token: string; exp: number }>();
 /** OAuth2 client credentials; scope e.g. https://management.azure.com/.default or https://vault.azure.net/.default */
 export async function azureToken(c: AzureCreds, scope: string): Promise<string> {
   if (!c?.tenantId || !c.clientId || !c.clientSecret) throw new Error('Azure credentials need tenantId, clientId and clientSecret');
-  const key = `${c.tenantId}|${c.clientId}|${scope}`;
+  const key = `${c.tenantId}|${c.clientId}|${scope}|${secretHash(c.clientSecret)}`;
   const hit = azureCache.get(key);
   if (hit && hit.exp > Date.now() + 60_000) return hit.token;
   const r = await http<any>(`https://login.microsoftonline.com/${encodeURIComponent(c.tenantId)}/oauth2/v2.0/token`, {
@@ -92,7 +94,7 @@ const gcpCache = new Map<string, { token: string; exp: number }>();
 /** Service-account JWT bearer flow. */
 export async function gcpToken(c: GcpCreds, scope = 'https://www.googleapis.com/auth/cloud-platform'): Promise<string> {
   if (!c?.clientEmail || !c.privateKey) throw new Error('GCP credentials need a service account (clientEmail, privateKey)');
-  const key = `${c.clientEmail}|${scope}`;
+  const key = `${c.clientEmail}|${scope}|${secretHash(c.privateKey)}`;
   const hit = gcpCache.get(key);
   if (hit && hit.exp > Date.now() + 60_000) return hit.token;
   const now = Math.floor(Date.now() / 1000);

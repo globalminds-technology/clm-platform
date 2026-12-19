@@ -199,8 +199,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         content: 'Request certificates, approve requests for your products, and place certificates on your substations (DC, DR, ...) now, on a schedule, or with the Apply button.',
       },
       compliance: {
-        title: 'Approvals & Compliance Audits',
-        content: 'Certificate request approvals and compliance checks run against your live inventory.',
+        title: 'Compliance Audits',
+        content: 'Compliance checks run against your live inventory.',
       },
       integrations: {
         title: 'Integrations & Certificate Authorities',
@@ -220,7 +220,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       },
       settings: {
         title: 'Tenant Settings',
-        content: 'Configure team access, RBAC permissions, and organization security.',
+        content: 'Organization details and cloud providers. Certificate authorities are under Integrations.',
       },
     };
 
@@ -301,7 +301,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             activeTab === 'dashboard'
               ? 'Cryptographic Posture & Security'
               : activeTab === 'compliance'
-                ? 'Approvals & Compliance Audits'
+                ? 'Compliance Audits'
                 : activeTab === 'integrations'
                   ? 'Integrations & Certificate Authorities'
                   : activeTab === 'gateways'

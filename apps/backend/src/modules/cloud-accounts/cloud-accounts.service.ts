@@ -12,7 +12,7 @@ import {
   type SyncAcmResponse,
 } from '@clm/shared-types';
 import { type CreateCloudAccountDto } from './dto/create-cloud-account.dto';
-import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
+import { keyVaultUri, verifyCloudCredentials } from './verify-cloud-credentials';
 
 @Injectable()
 export class CloudAccountsService {
@@ -25,7 +25,7 @@ export class CloudAccountsService {
     private readonly inventory: CloudInventoryService,
   ) {}
 
-  async create(tenantId: string, dto: CreateCloudAccountDto): Promise<CloudAccount> {
+  async create(tenantId: string, dto: CreateCloudAccountDto, { verify = true } = {}): Promise<CloudAccount> {
     let credentialsPayload: any = {};
     let maskedSecret = 'AES-256-GCM Encrypted';
     let authType = dto.authType || CloudAccountAuthType.ACCESS_KEY;
@@ -49,18 +49,11 @@ export class CloudAccountsService {
           secretAccessKey: dto.awsSecretAccessKey,
           region: dto.region || 'us-east-1',
         };
-        // Real account ID from AWS; left unknown if the keys cannot be verified right now.
-        try {
-          const sts = new STSClient({
-            region: credentialsPayload.region,
-            credentials: { accessKeyId: dto.awsAccessKeyId, secretAccessKey: dto.awsSecretAccessKey },
-          });
-          awsAccountId = (await sts.send(new GetCallerIdentityCommand({}))).Account || undefined;
-        } catch (e: any) {
-          this.logger.warn(`Could not verify AWS access key ${maskedSecret}: ${e.name || e.message}`);
-        }
       }
     } else if (dto.provider === CloudProvider.AZURE) {
+      if (!dto.azureTenantId || !dto.azureClientId || !dto.azureClientSecret) {
+        throw new BadRequestException('Azure accounts need tenant ID, client ID and client secret.');
+      }
       authType = CloudAccountAuthType.SERVICE_PRINCIPAL;
       maskedSecret = `App: ${dto.azureClientId ? `${dto.azureClientId.slice(0, 4)}••••` : 'Azure-SP'}`;
       credentialsPayload = {
@@ -69,6 +62,9 @@ export class CloudAccountsService {
         clientSecret: dto.azureClientSecret,
       };
     } else if (dto.provider === CloudProvider.GCP) {
+      if (!dto.gcpServiceAccountJson) {
+        throw new BadRequestException('GCP accounts need a service account key (JSON).');
+      }
       authType = CloudAccountAuthType.SERVICE_ACCOUNT;
       maskedSecret = `Project: ${dto.gcpProjectId || 'GCP-Default'}`;
       credentialsPayload = {
@@ -85,9 +81,30 @@ export class CloudAccountsService {
         tenancyOcid: dto.ociTenancyOcid, userOcid: dto.ociUserOcid, fingerprint: dto.ociFingerprint, privateKey: dto.ociPrivateKey,
         region: dto.region, compartmentOcid: dto.ociCompartmentOcid || dto.ociTenancyOcid,
       };
+    } else if (dto.provider === CloudProvider.CLOUDFLARE) {
+      if (!dto.cloudflareApiToken) throw new BadRequestException('Cloudflare accounts need an API token.');
+      maskedSecret = `Token: ••••${dto.cloudflareApiToken.slice(-4)}`;
+      credentialsPayload = { cloudflareApiToken: dto.cloudflareApiToken, cloudflareZoneId: dto.cloudflareZoneId };
     }
     if (dto.regions?.length) credentialsPayload.regions = dto.regions;
-    if (dto.vaultUris?.length) credentialsPayload.vaultUris = dto.vaultUris;
+    if (dto.vaultUris?.length) {
+      try {
+        credentialsPayload.vaultUris = dto.vaultUris.map(keyVaultUri);
+      } catch (e: any) {
+        throw new BadRequestException(e.message);
+      }
+    }
+
+    // Nothing is saved unless the provider accepts the login.
+    if (verify) {
+      try {
+        const checked = await verifyCloudCredentials(dto.provider, credentialsPayload);
+        awsAccountId = checked.awsAccountId || awsAccountId;
+      } catch (e: any) {
+        this.logger.warn(`Cloud login check failed (${dto.provider} ${maskedSecret}): ${e.name || ''} ${e.message}`);
+        throw new BadRequestException(`Could not sign in to ${dto.provider}: ${e.message}`);
+      }
+    }
 
     // Encrypt credentials JSON using AES-256-GCM authenticated envelope encryption
     const { ciphertext, iv, tag } = this.cryptoService.encryptAes256Gcm(
@@ -98,7 +115,8 @@ export class CloudAccountsService {
       provider: dto.provider,
       name: dto.name,
       authType,
-      region: dto.region || 'us-east-1',
+      // Only AWS and Oracle accounts are tied to a region.
+      region: dto.provider === CloudProvider.AWS ? dto.region || 'us-east-1' : dto.provider === CloudProvider.OCI ? dto.region : undefined,
       awsAccountId,
       awsRoleArn: dto.awsRoleArn,
       azureTenantId: dto.azureTenantId,
@@ -129,13 +147,14 @@ export class CloudAccountsService {
       return matched;
     }
 
+    // The role is assumed by the gateway's own machine, which this server may not be allowed to do.
     return this.create(tenantId, {
       provider: CloudProvider.AWS,
       name: `${params.name} (Gateway Role)`,
       authType: CloudAccountAuthType.IAM_ROLE,
       region: params.region || 'us-east-1',
       awsRoleArn: params.awsRoleArn,
-    });
+    }, { verify: false });
   }
 
   async findAll(tenantId: string): Promise<CloudAccount[]> {
@@ -149,29 +168,15 @@ export class CloudAccountsService {
     }
 
     try {
-      // Verify decryption works with AES-256-GCM tag verification
-      const rawJson = this.cryptoService.decryptAes256Gcm(
-        record.encryptedCredentials,
-        record.encryptionIv,
-        record.encryptionTag,
+      const payload = JSON.parse(
+        this.cryptoService.decryptAes256Gcm(record.encryptedCredentials, record.encryptionIv, record.encryptionTag),
       );
-      JSON.parse(rawJson);
-
+      await verifyCloudCredentials(record.provider, payload);
       await this.repository.updateStatus(tenantId, id, CloudAccountStatus.CONNECTED);
-
-      const sampleCount = record.provider === CloudProvider.AWS ? 14 : record.provider === CloudProvider.AZURE ? 8 : 5;
-
-      return {
-        success: true,
-        message: `Successfully authenticated with ${record.provider} control plane. Discovered TLS assets and certificates ready for lifecycle sync.`,
-        discoveredResourcesCount: sampleCount,
-      };
+      return { success: true, message: `Signed in to ${record.provider} successfully.` };
     } catch (err: any) {
       await this.repository.updateStatus(tenantId, id, CloudAccountStatus.ERROR, err.message);
-      return {
-        success: false,
-        message: `Decryption or cloud authentication handshake failed: ${err.message}`,
-      };
+      return { success: false, message: `Could not sign in to ${record.provider}: ${err.message}` };
     }
   }
 

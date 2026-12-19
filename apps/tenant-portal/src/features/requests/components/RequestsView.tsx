@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardCheck, FilePlus2, Inbox, List, Package, Upload } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
-import { EmptyState, toast, SkeletonTable } from '@clm/ui';
+import { EmptyState, toast, SkeletonTable, SegmentTabs } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
 import { ApprovalInbox } from './ApprovalInbox';
@@ -47,14 +47,13 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
           <h3 className="text-base font-extrabold text-[#0F172A] tracking-tight">Certificate requests</h3>
           <p className="text-xs text-slate-500">Request, approve, issue and place certificates on your substations. Product owners approve; renewals can approve themselves.</p>
         </div>
-        <div className="flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/60 shrink-0 self-start max-w-full overflow-x-auto">
-          {tabs.filter((t) => t.show).map((t) => (
-            <button key={t.id} type="button" onClick={() => setSub(t.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${sub === t.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
-              {t.icon}<span>{t.text}</span>
-            </button>
-          ))}
-        </div>
+        <SegmentTabs
+          className="shrink-0 self-start"
+          ariaLabel="Request sections"
+          value={sub}
+          onChange={setSub}
+          tabs={tabs.filter((t) => t.show).map((t) => ({ id: t.id, label: t.text, icon: t.icon }))}
+        />
       </div>
 
       {sub === 'INBOX' && <ApprovalInbox />}

@@ -50,6 +50,7 @@ export const ConnectCaModal: React.FC<ConnectCaModalProps> = ({
   const [azureClientId, setAzureClientId] = useState('');
   const [azureClientSecret, setAzureClientSecret] = useState('');
   const [azureTenantId, setAzureTenantId] = useState('');
+  const [azureAccountId, setAzureAccountId] = useState('');
   const [mscaServerUrl, setMscaServerUrl] = useState('');
   const [mscaTemplateName, setMscaTemplateName] = useState('WebServerEnterprise');
   const [k8sClusterUrl, setK8sClusterUrl] = useState('');
@@ -78,6 +79,11 @@ export const ConnectCaModal: React.FC<ConnectCaModalProps> = ({
       setApiSecret('');
       setVaultAddress('');
       setVaultToken('');
+      setAzureVaultUri('');
+      setAzureTenantId('');
+      setAzureClientId('');
+      setAzureClientSecret('');
+      setAzureAccountId('');
       setAwsPcaArn('');
       setAwsCloudAccountId('');
       setAzureVaultUri('');
@@ -124,9 +130,10 @@ const handleSubmit = async (e: React.FormEvent) => {
       awsPcaArn: awsPcaArn.trim() || undefined,
       awsCloudAccountId: awsCloudAccountId || undefined,
       azureVaultUri: azureVaultUri.trim() || undefined,
-      azureClientId: azureClientId.trim() || undefined,
-      azureClientSecret: azureClientSecret.trim() || undefined,
-      azureTenantId: azureTenantId.trim() || undefined,
+      // With a connected Azure account the login details come from that account.
+      azureClientId: (!azureAccountId && azureClientId.trim()) || undefined,
+      azureClientSecret: (!azureAccountId && azureClientSecret.trim()) || undefined,
+      azureTenantId: (!azureAccountId && azureTenantId.trim()) || undefined,
       mscaServerUrl: mscaServerUrl.trim() || undefined,
       mscaTemplateName: mscaTemplateName.trim() || undefined,
       k8sClusterUrl: k8sClusterUrl.trim() || undefined,
@@ -135,6 +142,7 @@ const handleSubmit = async (e: React.FormEvent) => {
       ...(genericFields.length
         ? { credentials: Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== '')) }
         : {}),
+      ...(selectedProvider.provider === CaProvider.AZURE_KEYVAULT && azureAccountId ? { credentials: { cloudAccountId: azureAccountId } } : {}),
     };
 
     await api.caIntegrations.create(payload);
@@ -294,7 +302,9 @@ return (
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
                 >
                   <option value="">Select a cloud account</option>
-                  {cloudAccounts.map((a) => (
+                  {cloudAccounts
+                    .filter((a) => a.provider === ({ AWS_ACM: 'AWS', GCP_CERTIFICATE_MANAGER: 'GCP', OCI_CERTIFICATES: 'OCI' } as Record<string, string>)[selectedProvider.provider])
+                    .map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name} ({a.provider})
                     </option>
@@ -457,6 +467,25 @@ return (
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-mono"
             />
           </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">Azure account</label>
+            <select
+              aria-label="Azure account"
+              value={azureAccountId}
+              onChange={(e) => setAzureAccountId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+            >
+              <option value="">Enter the login details here</option>
+              {cloudAccounts.filter((a) => a.provider === 'AZURE').map((a) => (
+                <option key={a.id} value={a.id}>Use connected account: {a.name}</option>
+              ))}
+            </select>
+            {!cloudAccounts.some((a) => a.provider === 'AZURE') && (
+              <p className="mt-1 text-[11px] text-slate-500">Connect an Azure account under Settings, Cloud Providers, and you can pick it here without typing the details again.</p>
+            )}
+          </div>
+          {!azureAccountId && (
+          <>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Tenant ID</label>
@@ -490,6 +519,8 @@ return (
               required
             />
           </div>
+          </>
+          )}
         </div>
       )}
 

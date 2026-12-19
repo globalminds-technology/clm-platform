@@ -63,6 +63,9 @@ export class CreateCloudAccountDto {
   @IsOptional()
   gcpServiceAccountJson?: string;
 
+  @ApiPropertyOptional() @IsString() @IsOptional() cloudflareApiToken?: string;
+  @ApiPropertyOptional() @IsString() @IsOptional() cloudflareZoneId?: string;
+
   @ApiPropertyOptional() @IsString() @IsOptional() ociTenancyOcid?: string;
   @ApiPropertyOptional() @IsString() @IsOptional() ociUserOcid?: string;
   @ApiPropertyOptional() @IsString() @IsOptional() ociFingerprint?: string;

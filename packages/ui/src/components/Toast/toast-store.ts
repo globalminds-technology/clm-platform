@@ -92,6 +92,8 @@ class ToastStore {
   }
 
   error(title: string, description?: string, options?: Partial<ToastItem>): string {
+    // "Server unreachable" is shown once by the connection banner, not as a toast per request.
+    if (/failed to fetch|networkerror|load failed|network request failed|could not reach the server/i.test(`${title} ${description ?? ''}`)) return '';
     return this.add({ title, description, type: 'error', ...options });
   }
 
