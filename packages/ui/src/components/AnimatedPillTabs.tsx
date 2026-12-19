@@ -71,7 +71,7 @@ export function AnimatedPillTabs<T extends string = string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'relative flex items-center gap-1 rounded-xl border border-slate-100 bg-[#F8FAFC] p-0.5',
+        'relative flex items-center gap-1 rounded-2xl border border-slate-300/70 bg-slate-200/60 p-1',
         fullWidth ? 'w-full' : 'w-fit',
         className,
       )}
@@ -79,7 +79,7 @@ export function AnimatedPillTabs<T extends string = string>({
       {indicator && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0.5 bottom-0.5 rounded-lg bg-brand-gradient shadow-sm shadow-blue-500/20"
+          className="pointer-events-none absolute top-1 bottom-1 rounded-xl bg-brand-gradient shadow-md shadow-blue-900/25"
           style={{
             left: indicator.left,
             width: indicator.width,
@@ -100,10 +100,10 @@ export function AnimatedPillTabs<T extends string = string>({
             data-pill-value={opt.value}
             onClick={() => onChange(opt.value)}
             className={cn(
-              'relative z-[1] cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-bold',
+              'relative z-[1] cursor-pointer whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-bold',
               'outline-none transition-colors duration-200 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40',
               fullWidth ? 'flex-1' : 'shrink-0',
-              active ? 'text-white' : 'text-slate-500 hover:text-slate-700',
+              active ? 'text-white' : 'text-slate-700 hover:text-slate-900',
               buttonClassName,
             )}
           >

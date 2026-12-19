@@ -23,10 +23,16 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
   const [azureTenantId, setAzureTenantId] = useState('');
   const [azureClientId, setAzureClientId] = useState('');
   const [azureClientSecret, setAzureClientSecret] = useState('');
+  const [azureVaultUri, setAzureVaultUri] = useState('');
   const [gcpProjectId, setGcpProjectId] = useState('');
   const [gcpServiceAccountJson, setGcpServiceAccountJson] = useState('');
   const [cloudflareApiToken, setCloudflareApiToken] = useState('');
   const [cloudflareZoneId, setCloudflareZoneId] = useState('');
+  const [ociTenancyOcid, setOciTenancyOcid] = useState('');
+  const [ociUserOcid, setOciUserOcid] = useState('');
+  const [ociFingerprint, setOciFingerprint] = useState('');
+  const [ociPrivateKey, setOciPrivateKey] = useState('');
+  const [ociCompartmentOcid, setOciCompartmentOcid] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [testingCloudId, setTestingCloudId] = useState<string | null>(null);
   const [syncingAcmId, setSyncingAcmId] = useState<string | null>(null);
@@ -82,7 +88,8 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
       await api.cloudAccounts.create({
         name: cloudAccountName.trim(),
         provider: cloudProvider,
-        region: cloudRegion.trim() || 'us-east-1',
+        region: cloudProvider === CloudProvider.AWS || cloudProvider === CloudProvider.OCI ? cloudRegion.trim() || undefined : undefined,
+        vaultUris: cloudProvider === CloudProvider.AZURE && azureVaultUri.trim() ? azureVaultUri.split(',').map((v) => v.trim()).filter(Boolean) : undefined,
         awsAccessKeyId: awsAccessKey.trim() || undefined,
         awsSecretAccessKey: awsSecretKey.trim() || undefined,
         awsRoleArn: awsRoleArn.trim() || undefined,
@@ -93,7 +100,17 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
         gcpServiceAccountJson: gcpServiceAccountJson.trim() || undefined,
         cloudflareApiToken: cloudflareApiToken.trim() || undefined,
         cloudflareZoneId: cloudflareZoneId.trim() || undefined,
+        ociTenancyOcid: ociTenancyOcid.trim() || undefined,
+        ociUserOcid: ociUserOcid.trim() || undefined,
+        ociFingerprint: ociFingerprint.trim() || undefined,
+        ociPrivateKey: ociPrivateKey.trim() || undefined,
+        ociCompartmentOcid: ociCompartmentOcid.trim() || undefined,
       });
+      setOciTenancyOcid('');
+      setOciUserOcid('');
+      setOciFingerprint('');
+      setOciPrivateKey('');
+      setOciCompartmentOcid('');
 
       setShowAddCloudModal(false);
       setCloudAccountName('');
@@ -102,6 +119,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
       setAwsRoleArn('');
       setAzureTenantId('');
       setAzureClientId('');
+      setAzureVaultUri('');
       setAzureClientSecret('');
       setGcpProjectId('');
       setGcpServiceAccountJson('');
@@ -109,7 +127,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
       setCloudflareZoneId('');
       toast.success(
         'Cloud Account Connected',
-        'Credentials securely encrypted with AES-256-GCM in PostgreSQL.'
+        'The login was checked and stored encrypted.'
       );
       onAccountsUpdated();
     } catch (err: any) {
@@ -131,7 +149,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Connect AWS, Azure, GCP, or Cloudflare accounts for automated DNS-01 validation, cloud discovery, and renewals.
+            Connect AWS, Azure, GCP, Oracle Cloud, or Cloudflare accounts for automated DNS-01 validation, cloud discovery, and renewals.
           </p>
         </div>
 
@@ -160,7 +178,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Connect AWS / Azure / GCP / Cloudflare</span>
+            <span>Connect AWS / Azure / GCP / Oracle / Cloudflare</span>
           </button>
         </div>
       ) : (
@@ -259,8 +277,8 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
       <Modal
         isOpen={showAddCloudModal}
         onClose={() => setShowAddCloudModal(false)}
-        title="Connect Cloud Provider (Step 2 Architecture Spec)"
-        description="Credentials are authenticated and encrypted at rest with AES-256-GCM before being stored in PostgreSQL."
+        title="Connect cloud provider"
+        description="CertFlow uses this account to find and manage your certificates there. Your login is checked first and stored encrypted."
         maxWidth="lg"
       >
         <form onSubmit={handleCreateCloudAccount} className="space-y-4">
@@ -270,10 +288,14 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
                 { value: CloudProvider.AZURE, label: 'Azure' },
                 { value: CloudProvider.GCP, label: 'GCP' },
                 { value: CloudProvider.CLOUDFLARE, label: 'Cloudflare' },
+                { value: CloudProvider.OCI, label: 'Oracle Cloud' },
               ]}
               value={cloudProvider}
-              onChange={setCloudProvider}
-              className="bg-[#F8FAFC] border border-slate-100"
+              onChange={(p) => {
+                setCloudProvider(p);
+                // Oracle regions look different, so do not carry the AWS default over.
+                setCloudRegion(p === CloudProvider.OCI ? '' : 'us-east-1');
+              }}
             />
 
         <div>
@@ -283,21 +305,22 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
           <input
             type="text"
             required
-            placeholder={cloudProvider === CloudProvider.CLOUDFLARE ? 'e.g. Cloudflare Production DNS' : 'e.g. AWS Production East'}
+            placeholder={`e.g. ${{ AWS: 'AWS Production East', AZURE: 'Azure Production', GCP: 'Google Cloud Production', CLOUDFLARE: 'Cloudflare Production DNS', OCI: 'Oracle Cloud Production' }[cloudProvider]}`}
             value={cloudAccountName}
             onChange={(e) => setCloudAccountName(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
           />
         </div>
 
-        {cloudProvider !== CloudProvider.CLOUDFLARE && (
+        {(cloudProvider === CloudProvider.AWS || cloudProvider === CloudProvider.OCI) && (
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
               Cloud Region
             </label>
             <input
               type="text"
-              placeholder="us-east-1"
+              placeholder={cloudProvider === CloudProvider.OCI ? 'ap-mumbai-1' : 'us-east-1'}
+              required={cloudProvider === CloudProvider.OCI}
               value={cloudRegion}
               onChange={(e) => setCloudRegion(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
@@ -385,6 +408,19 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
                 className="bg-white"
               />
             </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Key Vault address
+              </label>
+              <input
+                type="text"
+                placeholder="https://your-vault.vault.azure.net"
+                value={azureVaultUri}
+                onChange={(e) => setAzureVaultUri(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Needed to find your Azure certificates. Separate several vaults with commas.</p>
+            </div>
           </div>
         )}
 
@@ -428,7 +464,7 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
               <PasswordInput
                 value={cloudflareApiToken}
                 onChange={(e) => setCloudflareApiToken(e.target.value)}
-                placeholder="cf_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                placeholder="Paste the API token from your Cloudflare profile"
                 className="bg-white"
               />
             </div>
@@ -442,6 +478,76 @@ export const CloudAccounts: React.FC<CloudAccountsProps> = ({
                 value={cloudflareZoneId}
                 onChange={(e) => setCloudflareZoneId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono text-[11px]"
+              />
+            </div>
+          </div>
+        )}
+
+        {cloudProvider === CloudProvider.OCI && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Tenancy OCID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="ocid1.tenancy.oc1.."
+                value={ociTenancyOcid}
+                onChange={(e) => setOciTenancyOcid(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                User OCID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="ocid1.user.oc1.."
+                value={ociUserOcid}
+                onChange={(e) => setOciUserOcid(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                API key fingerprint
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="aa:bb:cc:dd:..."
+                value={ociFingerprint}
+                onChange={(e) => setOciFingerprint(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                API private key (PEM)
+              </label>
+              <textarea
+                required
+                value={ociPrivateKey}
+                onChange={(e) => setOciPrivateKey(e.target.value)}
+                placeholder="-----BEGIN PRIVATE KEY-----"
+                spellCheck={false}
+                autoComplete="off"
+                className="w-full h-24 px-3.5 py-2.5 rounded-xl border border-slate-200 text-[11px] focus:outline-none focus:border-blue-600 bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Compartment OCID (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="Leave empty to use the tenancy"
+                value={ociCompartmentOcid}
+                onChange={(e) => setOciCompartmentOcid(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white font-mono"
               />
             </div>
           </div>

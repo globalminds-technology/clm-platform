@@ -11,7 +11,7 @@ import type {
   IssuerOrderView,
   Product,
 } from '@clm/shared-types';
-import { toast, SkeletonCard, SkeletonTable } from '@clm/ui';
+import { toast, SkeletonCard, SkeletonTable, SegmentTabs } from '@clm/ui';
 import { API_BASE_URL, api } from '../../config/api';
 import { useAuth } from '../../context/AuthContext';
 import { errMsg, fmt, label, money, pill } from '../requests/components/shared';
@@ -57,18 +57,7 @@ export const IssuanceView: React.FC = () => {
         <h1 className="text-xl font-extrabold text-slate-900">Issuance &amp; ACME</h1>
         <p className="text-sm text-slate-500">DNS validation, orders with public CAs and clouds, where each certificate lives, and ACME access for cert-manager / certbot.</p>
       </div>
-      <div className="flex gap-2 flex-wrap">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setSection(t.id)}
-            className={`${btn} ${section === t.id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <SegmentTabs ariaLabel="Issuance sections" value={section} onChange={setSection} tabs={tabs} />
       {section === 'dns' && <DnsPanel canManage={canManage} />}
       {section === 'orders' && <OrdersPanel />}
       {section === 'locations' && <LocationsPanel />}

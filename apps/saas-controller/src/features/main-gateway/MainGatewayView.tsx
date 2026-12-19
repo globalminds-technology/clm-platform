@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Server, RefreshCw, AlertTriangle, CheckCircle2, XCircle, Clock, X, Eye } from 'lucide-react';
-import { toast, Skeleton } from '@clm/ui';
+import { toast, Skeleton, SegmentTabs } from '@clm/ui';
 import { GatewayJobType } from '@clm/shared-types';
 import { api } from '../../config/api';
 import { CustomerMainGateways } from './CustomerMainGateways';
@@ -184,7 +184,7 @@ export const MainGatewayView: React.FC = () => {
               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">{status.warnings.substationsOutdated} not on {status.warnings.latestSubstationVersion}</span>
             )}
             {status?.warnings?.substationCertsExpiring > 0 && (
-              <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 font-semibold">{status.warnings.substationCertsExpiring} client certificates expire within 30 days</span>
+              <span className="px-2 py-0.5 rounded bg-red-100 text-red-800 font-semibold">{status.warnings.substationCertsExpiring} substation certificate(s) did not renew and expire within 6 days</span>
             )}
           </div>
         </div>
@@ -215,7 +215,7 @@ export const MainGatewayView: React.FC = () => {
                     <td className="pr-3">{ago(g.lastPollAt)}</td>
                     <td className="pr-3">{g.pendingJobs}</td>
                     <td className={`pr-3 ${g.failed24h ? 'text-red-700 font-semibold' : ''}`}>{g.failed24h}</td>
-                    <td className={d !== null && d < 30 ? 'text-red-700 font-semibold' : ''}>{d === null ? '—' : `${d} days`}</td>
+                    <td className={d !== null && d < 6 ? 'text-red-700 font-semibold' : ''}>{d === null ? '—' : `${d} days`}</td>
                   </tr>
                 );
               })}
@@ -242,12 +242,7 @@ export const MainGatewayView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div role="tablist" className="flex gap-1 bg-slate-100 rounded-lg p-0.5">
-            {VIEWS.map((v) => (
-              <button key={v.id} role="tab" type="button" aria-selected={view === v.id} onClick={() => pick(v.id)}
-                className={`px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${view === v.id ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}>{v.label}</button>
-            ))}
-          </div>
+          <SegmentTabs ariaLabel="Job views" value={view} onChange={(id) => pick(id)} tabs={VIEWS.map((v) => ({ id: v.id, label: v.label }))} />
           {view === 'upcoming' && (
             <select aria-label="Time range" className={sel} value={range} onChange={(e) => { setRange(e.target.value); setOffset(0); }}>
               <option value="24h">Next 24 hours</option><option value="7d">Next 7 days</option><option value="30d">Next 30 days</option><option value="any">Any time</option>

@@ -134,6 +134,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         viewCompliance: Permission.AUDIT_READ,
         viewGateways: Permission.GATEWAY_READ,
       };
+      // The audit log API admits fewer roles than hold AUDIT_READ; asking anyway is logged as access probing.
+      if (action === 'viewAudit') return [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.AUDITOR].includes(currentUser.role);
       return hasPermission(currentUser.role, need[action]);
     },
     [currentUser?.role],

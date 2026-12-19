@@ -1,5 +1,6 @@
 import { useToasts } from './toast-store';
 import { Toast } from './Toast';
+import { ConnectionBanner } from '../ConnectionBanner';
 import { DURATION, EASE_OUT, prefersReducedMotion } from '../../utils/motion';
 
 export interface ToasterProps {
@@ -9,7 +10,7 @@ export interface ToasterProps {
 export function Toaster({ position = 'bottom-right' }: ToasterProps) {
   const toasts = useToasts();
 
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0) return <ConnectionBanner />;
 
   const positionClasses = {
     'top-right': 'top-4 right-4 flex-col-reverse items-end',
@@ -21,6 +22,8 @@ export function Toaster({ position = 'bottom-right' }: ToasterProps) {
   const reduced = prefersReducedMotion();
 
   return (
+    <>
+    <ConnectionBanner />
     <div
       aria-live="polite"
       aria-atomic="true"
@@ -33,5 +36,6 @@ export function Toaster({ position = 'bottom-right' }: ToasterProps) {
         <Toast key={item.id} item={item} />
       ))}
     </div>
+    </>
   );
 }

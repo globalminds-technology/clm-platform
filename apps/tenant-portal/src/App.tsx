@@ -66,10 +66,10 @@ function AuthenticatedApp() {
     await Promise.all([
       certsHook.fetchCertificates(),
       gatewaysHook.fetchGateways(),
-      settingsHook.fetchAllSettings(),
-      api.audit.list().then(setActivityLogs).catch(() => []),
+      settingsHook.fetchAllSettings(can('manageTeam')),
+      can('viewAudit') ? api.audit.list().then(setActivityLogs).catch(() => []) : Promise.resolve(),
     ]);
-  }, [certsHook.fetchCertificates, gatewaysHook.fetchGateways, settingsHook.fetchAllSettings]);
+  }, [certsHook.fetchCertificates, gatewaysHook.fetchGateways, settingsHook.fetchAllSettings, can]);
 
   useEffect(() => {
     if (currentUser) {
@@ -325,10 +325,6 @@ function AuthenticatedApp() {
           setSettingsSubTab={settingsHook.setSettingsSubTab}
           cloudAccounts={settingsHook.cloudAccounts}
           onCloudAccountsUpdated={settingsHook.fetchCloudAccounts}
-          caIntegrations={settingsHook.caIntegrations}
-          onCaIntegrationsUpdated={settingsHook.fetchCaIntegrations}
-          members={settingsHook.members}
-          onMembersUpdated={settingsHook.fetchMembers}
         />
       )}
     </AppLayout>

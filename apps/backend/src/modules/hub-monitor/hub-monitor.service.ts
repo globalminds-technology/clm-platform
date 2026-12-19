@@ -5,7 +5,11 @@ import { TenantContextService } from '../../shared/tenancy/tenant-context.servic
 const HUB_DOWN_AFTER_SEC = 120;
 /** A job this long past its run time without starting is "stuck". */
 const STUCK_AFTER_MIN = 15;
-const EXPIRY_WARN_DAYS = 30;
+/**
+ * Substation certificates last 30 days and renew themselves 7 days before expiry, so fewer than
+ * 6 days left means a renewal was missed.
+ */
+const EXPIRY_WARN_DAYS = 6;
 
 export interface HubJobsQuery {
   tenantId?: string;
