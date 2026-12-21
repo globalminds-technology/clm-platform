@@ -10,6 +10,8 @@ export interface Organization {
   activeGateways: number;
   onlineGateways?: number;
   paidCaOrders?: number;
+  dedicatedMainGateways?: number;
+  onPremMainGateways?: number;
   billingChannel?: string;
   mrr: string;
   joinedAt: string;

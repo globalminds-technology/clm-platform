@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { TenantStatus, SubscriptionTier, Role, UserStatus, type Tenant } from '@clm/shared-types';
 import { type CreateTenantDto } from './dto/create-tenant.dto';
+import { ensureDefaultMainGateway } from '../../shared/tenancy/default-main-gateway';
 import { type UpdateTenantDto } from './dto/update-tenant.dto';
 
 @Injectable()
@@ -13,6 +14,12 @@ export class TenantsRepository {
 
   async create(dto: CreateTenantDto, passwordHash: string): Promise<Tenant> {
     return this.tenantContextService.withSystemContext(async client => {
+      // One email, one account: it must not be used by any other organization either.
+      const taken = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1;', [dto.adminEmail.toLowerCase().trim()]);
+      if (taken.rows.length > 0) {
+        throw new ConflictException(`The email '${dto.adminEmail}' is already used by an account. Use a different email.`);
+      }
+
       // 1. Insert Tenant record
       const tenantRes = await client.query(
         `INSERT INTO tenants (
@@ -51,6 +58,8 @@ export class TenantsRepository {
           UserStatus.ACTIVE,
         ],
       );
+
+      await ensureDefaultMainGateway(client, row.id, dto.name);
 
       this.logger.log(`Created new tenant '${dto.name}' (${row.id}) with admin '${dto.adminEmail}'`);
       return this.mapRowToTenant(row);
@@ -149,6 +158,8 @@ export class TenantsRepository {
           UserStatus.ACTIVE,
         ],
       );
+
+      await ensureDefaultMainGateway(client, tenantRow.id, dto.organizationName);
 
       const userRow = userRes.rows[0];
       return {

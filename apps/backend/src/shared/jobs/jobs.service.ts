@@ -36,6 +36,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   private boss: PgBoss | null = null;
   private pool: Pool | null = null;
   private started = false;
+  /** Resolves when the runner finished starting (development starts it in the background). */
+  private ready: Promise<void> | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -62,6 +64,20 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
       this.logger.warn('Background jobs disabled (JOBS_ENABLED=false)');
       return;
     }
+    // Setting up every queue is many round trips to the database. Production waits for it, so a
+    // broken job runner stops the deploy. Elsewhere the server starts listening straight away and
+    // send() waits for the runner, so no job is lost.
+    if (process.env.NODE_ENV === 'production') {
+      await this.startRunner();
+      return;
+    }
+    this.logger.log('Background jobs are starting in the background');
+    this.ready = this.startRunner().catch(err => {
+      this.logger.error(`Background jobs failed to start: ${err?.message || err}`);
+    });
+  }
+
+  private async startRunner(): Promise<void> {
     this.pool = createAdminPool(key => this.config.get<string>(key), { max: 5 });
     const pool = this.pool;
     // pg-boss connects with the migration role but always works as the app role, which owns
@@ -141,6 +157,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
   }
 
   async onApplicationShutdown(): Promise<void> {
+    await this.ready;
     if (this.boss) {
       await this.boss.stop({ graceful: true, timeout: 10_000 }).catch(() => undefined);
       this.boss = null;
@@ -154,7 +171,8 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
 
   /** Enqueue a job. Returns the job id, or null when deduplicated by singletonKey/slot. */
   async send<T extends object>(name: string, data: T, options: PgBoss.SendOptions = {}): Promise<string | null> {
-    if (!this.boss) {
+    if (this.ready) await this.ready;
+    if (!this.boss || !this.started) {
       this.logger.warn(`Job ${name} not queued: background jobs are not running`);
       return null;
     }
@@ -163,7 +181,7 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
 
   async queueSizes(): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
-    if (!this.boss) return out;
+    if (!this.boss || !this.started) return out;
     for (const name of this.definitions.keys()) out[name] = await this.boss.getQueueSize(name);
     return out;
   }

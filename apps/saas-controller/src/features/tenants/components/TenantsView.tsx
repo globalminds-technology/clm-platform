@@ -12,6 +12,8 @@ interface TenantsViewProps {
     maxGateways?: number,
   ) => Promise<void>;
   onUpdateStatus: (tenantId: string, status: string) => Promise<void>;
+  /** Open the Main Gateway page. */
+  onOpenMainGateways?: () => void;
 }
 
 const TIERS = ['COMMUNITY', 'AWS_MARKETPLACE_PAYGO', 'PROFESSIONAL', 'ENTERPRISE'];
@@ -20,6 +22,7 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
   organizations,
   onUpdateTier,
   onUpdateStatus,
+  onOpenMainGateways,
 }) => {
   const [editingOrg, setEditingOrg] = useState<Organization | null>(null);
   const [tier, setTier] = useState('COMMUNITY');
@@ -79,6 +82,7 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
                 <th className="py-3 px-4">Tenant UUID &amp; RLS</th>
                 <th className="py-3 px-4">Tier &amp; Quotas</th>
                 <th className="py-3 px-4">Inventory</th>
+                <th className="py-3 px-4">Main gateway</th>
                 <th className="py-3 px-4">Products</th>
                 <th className="py-3 px-4">MRR</th>
                 <th className="py-3 px-4">Status</th>
@@ -109,6 +113,17 @@ export const TenantsView: React.FC<TenantsViewProps> = ({
                   <td className="py-3.5 px-4">
                     <div className="text-slate-900 font-bold">{org.activeCerts} Certs</div>
                     <div className="text-slate-400 text-[10px]">{org.activeGateways} Gateways</div>
+                  </td>
+                  <td className="py-3.5 px-4 text-[11px]">
+                    <div className="font-bold text-slate-900">Shared</div>
+                    {((org.dedicatedMainGateways ?? 0) > 0 || (org.onPremMainGateways ?? 0) > 0) && (
+                      <div className="text-slate-500">
+                        {[(org.dedicatedMainGateways ?? 0) > 0 && `${org.dedicatedMainGateways} dedicated`, (org.onPremMainGateways ?? 0) > 0 && `${org.onPremMainGateways} on-premises`].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                    {onOpenMainGateways && (
+                      <button type="button" onClick={onOpenMainGateways} className="text-blue-600 font-semibold cursor-pointer">View</button>
+                    )}
                   </td>
                   <td className="py-3.5 px-4"><TenantProducts tenantId={org.id} /></td>
                   <td className="py-3.5 px-4 font-bold text-slate-900">{org.mrr}</td>

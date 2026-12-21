@@ -72,6 +72,7 @@ function AuthenticatedSaasController() {
             organizations={filteredOrgs}
             onUpdateTier={updateTenantTier}
             onUpdateStatus={updateTenantStatus}
+            onOpenMainGateways={() => setActiveTab('gateway')}
           />
         )}
         {activeTab === 'gateway' && <MainGatewayView />}

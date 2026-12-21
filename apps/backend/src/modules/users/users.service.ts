@@ -24,9 +24,9 @@ export class UsersService {
 
   async invite(tenantId: string, req: InviteMemberRequest, tenantName ?: string, actorRole?: string): Promise < User & { temporaryPassword?: string } > {
       this.assertAssignable(req.role, actorRole);
-      const existing = await this.usersRepository.findByEmail(tenantId, req.email);
+      const existing = await this.usersRepository.findByEmailGlobal(req.email);
       if(existing) {
-        throw new ConflictException(`User with email '${req.email}' already exists in this tenant.`);
+        throw new ConflictException(`The email '${req.email}' is already used by an account. Use a different email.`);
       }
 
     // Use admin-specified password or generate random 12-char secure temporary password
@@ -86,9 +86,9 @@ export class UsersService {
 
   async create(tenantId: string, dto: CreateUserDto, actorRole?: string): Promise < User > {
       this.assertAssignable(dto.role, actorRole);
-      const existing = await this.usersRepository.findByEmail(tenantId, dto.email);
+      const existing = await this.usersRepository.findByEmailGlobal(dto.email);
       if(existing) {
-        throw new ConflictException(`User with email '${dto.email}' already exists in this tenant.`);
+        throw new ConflictException(`The email '${dto.email}' is already used by an account. Use a different email.`);
       }
 
     const passwordHash = await this.cryptoService.hashPassword(dto.password);

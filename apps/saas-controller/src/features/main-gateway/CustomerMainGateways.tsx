@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building, Cloud, Check, X, Rocket, Loader2, MapPin } from 'lucide-react';
+import { Building, Cloud, Check, X, Rocket, Loader2, MapPin, Users } from 'lucide-react';
 import { Modal, toast, Skeleton } from '@clm/ui';
 import { api } from '../../config/api';
 
@@ -41,7 +41,16 @@ const HUB: Record<string, [string, string]> = {
 
 type Action = { kind: 'approve' | 'reject' | 'activate'; mg: any } | null;
 
-export const CustomerMainGateways: React.FC = () => {
+interface Props {
+  /** Status from the hub monitor: the shared main gateway and the customers on it. */
+  status?: any;
+  /** Show this main gateway's substations ('shared' or a main gateway id). */
+  onShowSubstations?: (mainGatewayId: string) => void;
+  /** Called after staff approve, reject or activate, so the page badges refresh. */
+  onChanged?: () => void;
+}
+
+export const CustomerMainGateways: React.FC<Props> = ({ status, onShowSubstations, onChanged }) => {
   const [d, setD] = useState<any>(null);
   const [filter, setFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
@@ -53,13 +62,15 @@ export const CustomerMainGateways: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setD(await call(filter === 'ALL' ? '' : `?status=${filter}`));
+      const data = await call(filter === 'ALL' ? '' : `?status=${filter}`);
+      setD(data);
+
     } catch (e: any) {
       toast.error('Could not load customer main gateways', e?.message);
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load();
   }, [load]);
@@ -82,6 +93,7 @@ export const CustomerMainGateways: React.FC = () => {
       toast.success('Saved', `${action.mg.name} for ${action.mg.tenantName} updated.`);
       setAction(null);
       load();
+      onChanged?.();
     } catch (e: any) {
       setError(e?.message || 'Failed');
     } finally {
@@ -92,13 +104,20 @@ export const CustomerMainGateways: React.FC = () => {
   const rows: any[] = d?.mainGateways || [];
   const counts = d?.counts || {};
 
+  // The shared main gateway belongs to the platform and serves every customer.
+  const hub = status?.hubs?.[0];
+  const sharedCustomers: Array<{ id: string; name: string; substations: number }> = status?.sharedCustomers || [];
+  const sharedSubs = sharedCustomers.reduce((a, c) => a + c.substations, 0);
+  const showShared = !!status && (filter === 'ALL' || filter === 'ACTIVE');
+  const sharedState = status?.state as string | undefined;
+
   return (
     <div className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900">Customer main gateways</h3>
+          <h3 className="text-sm font-bold text-slate-900">All main gateways</h3>
           <p className="text-xs text-slate-500">
-            Dedicated and on-premises main gateways customers own.
+            The shared one every customer can use, then the dedicated and on-premises ones customers own.
             {counts.REQUESTED ? <b className="text-amber-700"> {counts.REQUESTED} waiting for approval.</b> : ' No requests waiting.'}
           </p>
         </div>
@@ -108,22 +127,52 @@ export const CustomerMainGateways: React.FC = () => {
           ))}
         </select>
       </div>
-      <table className="w-full text-xs">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[980px] text-xs">
         <thead className="text-left text-slate-500 border-b border-slate-200">
           <tr>
-            <th className="py-2 pr-3">Customer</th><th className="pr-3">Main gateway</th><th className="pr-3">Region / location</th>
-            <th className="pr-3">Status</th><th className="pr-3">Hub</th><th className="pr-3">Substations</th><th className="pr-3">Requested</th><th></th>
+            <th className="py-2 pr-4 w-[20%]">Customer</th><th className="pr-4 w-[20%]">Main gateway</th><th className="pr-4 w-[16%]">Region / location</th>
+            <th className="pr-4 whitespace-nowrap">Status</th><th className="pr-4 whitespace-nowrap">Hub</th><th className="pr-4 whitespace-nowrap text-center">Substations</th><th className="pr-4 whitespace-nowrap">Requested</th><th className="text-right whitespace-nowrap">Actions</th>
           </tr>
         </thead>
         <tbody>
+          {showShared && (
+            <tr className="border-b border-slate-100 align-top bg-emerald-50/40">
+              <td className="py-3 pr-4">
+                <div className="font-semibold flex items-center gap-1 whitespace-nowrap"><Users className="h-3.5 w-3.5 text-slate-400" /> All customers</div>
+                <div className="text-[11px] text-slate-500 max-w-[220px] truncate" title={sharedCustomers.map((c) => c.name).join(', ')}>
+                  {sharedCustomers.length === 0 ? 'No customer uses it yet' : `${sharedCustomers.length} using it: ${sharedCustomers.map((c) => c.name).join(', ')}`}
+                </div>
+              </td>
+              <td className="pr-4">
+                <div className="font-semibold flex items-center gap-1 whitespace-nowrap"><Cloud className="h-3.5 w-3.5 text-slate-400" /> Shared main gateway</div>
+                <div className="text-[11px] text-slate-500">Shared · run by CertFlow</div>
+              </td>
+              <td className="pr-4"><span className="inline-flex items-start gap-1"><MapPin className="h-3 w-3 mt-0.5 shrink-0 text-slate-400" />{hub?.hostname || 'CertFlow cloud'}</span></td>
+              <td className="pr-4"><span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">ALWAYS ON</span></td>
+              <td className="pr-4">
+                <span className={`font-semibold ${sharedState === 'UP' ? 'text-emerald-700' : sharedState === 'DOWN' ? 'text-red-700' : 'text-slate-400'}`}>
+                  {sharedState === 'UP' ? 'Connected' : sharedState === 'DOWN' ? 'Not reachable' : 'Not reporting'}
+                </span>
+                {hub?.version && <div className="text-[10px] text-slate-500">version {hub.version}</div>}
+              </td>
+              <td className="pr-4 text-center">{sharedSubs}</td>
+              <td className="pr-4 text-slate-400">—</td>
+              <td className="whitespace-nowrap text-right pr-1">
+                {onShowSubstations && (
+                  <button type="button" onClick={() => onShowSubstations('shared')} className="font-semibold text-blue-600 cursor-pointer">View substations</button>
+                )}
+              </td>
+            </tr>
+          )}
           {rows.map((m) => (
             <tr key={m.id} className="border-b border-slate-100 align-top">
-              <td className="py-2 pr-3">
+              <td className="py-3 pr-4">
                 <div className="font-semibold">{m.tenantName}</div>
                 <div className="text-[11px] text-slate-500">{m.tier} · plan includes {m.included}</div>
               </td>
-              <td className="pr-3">
-                <div className="font-semibold flex items-center gap-1">
+              <td className="pr-4">
+                <div className="font-semibold flex items-center gap-1 whitespace-nowrap">
                   {m.hosting === 'ON_PREM' ? <Building className="h-3.5 w-3.5 text-slate-400" /> : <Cloud className="h-3.5 w-3.5 text-slate-400" />}
                   {m.name}
                 </div>
@@ -132,21 +181,24 @@ export const CustomerMainGateways: React.FC = () => {
                   {m.isAddon && <span className="ml-1 px-1 rounded bg-violet-100 text-violet-800 text-[10px] font-bold">ADD-ON</span>}
                 </div>
               </td>
-              <td className="pr-3"><span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3 text-slate-400" />{m.regionName ? `${m.regionName} (${m.region})` : m.region}</span></td>
-              <td className="pr-3">
+              <td className="pr-4"><span className="inline-flex items-start gap-1"><MapPin className="h-3 w-3 mt-0.5 shrink-0 text-slate-400" />{m.regionName ? `${m.regionName} (${m.region})` : m.region}</span></td>
+              <td className="pr-4">
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${STYLE[m.status] || ''}`}>{LABEL[m.status] || m.status}</span>
                 {m.decisionNote && <div className="text-[11px] text-slate-500 mt-1 max-w-[200px] truncate" title={m.decisionNote}>{m.decisionNote}</div>}
               </td>
-              <td className="pr-3">
+              <td className="pr-4">
                 {m.status === 'ACTIVE' ? <span className={`font-semibold ${(HUB[m.hub.state] ?? HUB.NOT_REPORTING!)[1]}`}>{(HUB[m.hub.state] ?? HUB.NOT_REPORTING!)[0]}</span> : '—'}
                 {m.publicUrl && <div className="font-mono text-[10px] text-slate-500 max-w-[180px] truncate" title={m.publicUrl}>{m.publicUrl}</div>}
               </td>
-              <td className="pr-3">{m.substations}</td>
-              <td className="pr-3 whitespace-nowrap">
+              <td className="pr-4 text-center">{m.substations}</td>
+              <td className="pr-4 whitespace-nowrap">
                 {new Date(m.createdAt).toLocaleDateString()}
                 {m.requestedBy && <div className="text-[11px] text-slate-500">{m.requestedBy}</div>}
               </td>
-              <td className="whitespace-nowrap text-right">
+              <td className="whitespace-nowrap text-right pr-1">
+                {onShowSubstations && m.substations > 0 && (
+                  <button type="button" onClick={() => onShowSubstations(m.id)} className="mr-3 font-semibold text-blue-600 cursor-pointer">View substations</button>
+                )}
                 {m.status === 'REQUESTED' && (
                   <span className="inline-flex gap-2">
                     <button type="button" onClick={() => open('approve', m)} className="inline-flex items-center gap-1 font-semibold text-emerald-700 cursor-pointer"><Check className="h-3.5 w-3.5" /> Approve</button>
@@ -162,12 +214,14 @@ export const CustomerMainGateways: React.FC = () => {
             </tr>
           ))}
           {rows.length === 0 && (
-            loading ? [0, 1, 2, 3].map((i) => (
+            loading && !showShared ? [0, 1, 2, 3].map((i) => (
               <tr key={i} className="border-b border-slate-100"><td colSpan={8} className="py-3"><Skeleton className="h-3 w-full" /></td></tr>
-            )) : <tr><td colSpan={8} className="py-6 text-center text-slate-400">No customer main gateways yet</td></tr>
+            )) : showShared ? <tr><td colSpan={8} className="py-4 text-center text-slate-400">No customer-owned main gateways yet. Customers can ask for a dedicated or on-premises one in their portal.</td></tr>
+              : <tr><td colSpan={8} className="py-6 text-center text-slate-400">No main gateways with this status</td></tr>
           )}
         </tbody>
       </table>
+      </div>
 
       <Modal
         isOpen={!!action}

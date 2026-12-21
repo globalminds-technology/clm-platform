@@ -1,6 +1,6 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { GatewayJobStatus, GatewayJobType, Role } from '@clm/shared-types';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
@@ -13,6 +13,8 @@ const HEALTH = ['HEALTHY', 'LATE', 'MISSED', 'OFFLINE', 'UNKNOWN'];
 class HubJobsQueryDto {
   @IsOptional() @IsUUID() tenantId?: string;
   @IsOptional() @IsUUID() gatewayId?: string;
+  /** A customer main gateway id, or 'shared' for the shared one. */
+  @IsOptional() @Matches(/^(shared|[0-9a-f-]{36})$/i) mainGatewayId?: string;
   @IsOptional() @IsIn(Object.values(GatewayJobType)) type?: string;
   @IsOptional() @IsIn(Object.values(GatewayJobStatus)) status?: string;
   @IsOptional() @IsIn(['upcoming', 'stuck', 'failed', 'all']) view?: 'upcoming' | 'stuck' | 'failed' | 'all';
@@ -25,6 +27,7 @@ class HubJobsQueryDto {
 class HubSubstationsQueryDto {
   @IsOptional() @IsUUID() tenantId?: string;
   @IsOptional() @IsIn(HEALTH) state?: string;
+  @IsOptional() @Matches(/^(shared|[0-9a-f-]{36})$/i) mainGatewayId?: string;
 }
 
 /** Main gateway monitoring for platform staff. View-only: there are no write routes. */

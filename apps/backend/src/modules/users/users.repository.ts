@@ -49,7 +49,7 @@ export class UsersRepository {
    */
   async findByEmailGlobal(email: string): Promise<UserEntityWithPassword | null> {
     return this.tenantContextService.withSystemContext(async client => {
-      const res = await client.query('SELECT * FROM users WHERE email = $1 LIMIT 1;', [
+      const res = await client.query('SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1;', [
         email.toLowerCase().trim(),
       ]);
       if (res.rows.length === 0) return null;
