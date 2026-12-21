@@ -18,11 +18,20 @@ import {
   type User,
   type Tenant,
 } from '@clm/shared-types';
-import { Toaster, toast, PasswordInput } from '@clm/ui';
+import { Toaster, toast, PasswordInput, SearchSelect } from '@clm/ui';
 import ShapeGrid from '../../../components/ShapeGrid/ShapeGrid';
 import { api } from '../../../config/api';
 import { markJustSignedUp } from '../../onboarding/signupFlag';
 import { startSso } from '../sso';
+
+const PLAN_OPTIONS = [
+  { value: SubscriptionTier.COMMUNITY, label: 'Community (free)', description: '50 certificates, 2 substations. The default for trying CertFlow.' },
+  { value: SubscriptionTier.AWS_MARKETPLACE_PAYGO, label: 'Pay as you go', description: '250 certificates, 10 substations. Billed monthly by use.' },
+  { value: SubscriptionTier.PROFESSIONAL, label: 'Professional', description: '500 certificates, 15 substations.' },
+  { value: SubscriptionTier.ENTERPRISE, label: 'Enterprise (dedicated)', description: '1,000+ certificates, 25 substations.' },
+];
+
+const DEPARTMENTS = ['Security (SecOps)', 'DevOps', 'IT', 'Infrastructure', 'Engineering', 'Platform', 'Operations', 'Compliance'];
 
 interface PublicAuthProps {
   onBackToHome: () => void;
@@ -45,10 +54,9 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
   const [authStateCode, setAuthStateCode] = useState('CA');
   const [authState, setAuthState] = useState('California');
   const [authLocality, setAuthLocality] = useState('San Francisco');
-  const [isCustomCity, setIsCustomCity] = useState(false);
-  const [authDepartment, setAuthDepartment] = useState('SecOps');
+  const [authDepartment, setAuthDepartment] = useState('Security (SecOps)');
   const [signupStep, setSignupStep] = useState<1 | 2>(1);
-  const [authTier, setAuthTier] = useState<SubscriptionTier>(SubscriptionTier.PROFESSIONAL);
+  const [authTier, setAuthTier] = useState<SubscriptionTier>(SubscriptionTier.COMMUNITY);
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
   const [emailCheckStatus, setEmailCheckStatus] = useState<{
     checking: boolean;
@@ -79,16 +87,13 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
       const firstCity = cities[0];
       if (firstCity) {
         setAuthLocality(firstCity.name);
-        setIsCustomCity(false);
       } else {
         setAuthLocality('');
-        setIsCustomCity(true);
       }
     } else {
       setAuthStateCode('');
       setAuthState('');
       setAuthLocality('');
-      setIsCustomCity(true);
     }
   };
 
@@ -100,10 +105,8 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
     const firstCity = cities[0];
     if (firstCity) {
       setAuthLocality(firstCity.name);
-      setIsCustomCity(false);
     } else {
       setAuthLocality('');
-      setIsCustomCity(true);
     }
   };
 
@@ -400,7 +403,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                   <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
                     {authMode === 'signup'
-                      ? 'Step 1 of 2'
+                      ? `Step ${signupStep} of 2`
                       : authMode === 'signin'
                         ? 'Direct Access'
                         : 'Account Recovery'}
@@ -548,24 +551,13 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                               <span>Plan Tier</span>
                             </span>
                           </label>
-                          <select
+                          <SearchSelect
+                            aria-label="Plan tier"
+                            searchable={false}
                             value={authTier}
-                            onChange={(e) => setAuthTier(e.target.value as SubscriptionTier)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
-                          >
-                            <option value={SubscriptionTier.COMMUNITY}>
-                              Community Free (50 Certs, 2 Gateways)
-                            </option>
-                            <option value={SubscriptionTier.AWS_MARKETPLACE_PAYGO}>
-                              Pay-as-you-GO (250 Certs, 10 Gateways)
-                            </option>
-                            <option value={SubscriptionTier.PROFESSIONAL}>
-                              Professional (500 Certs, 15 Gateways)
-                            </option>
-                            <option value={SubscriptionTier.ENTERPRISE}>
-                              Enterprise Dedicated (1,000+ Certs, 25 Gateways)
-                            </option>
-                          </select>
+                            onChange={(v) => setAuthTier(v as SubscriptionTier)}
+                            options={PLAN_OPTIONS}
+                          />
                         </div>
 
                         <button
@@ -604,108 +596,56 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                              <span>Country (C) *</span>
-                              <span className="text-[10px] text-blue-600 font-mono font-bold bg-blue-50 px-1.5 py-0.5 rounded">
-                                {authCountry}
-                              </span>
-                            </label>
-                            <select
+                            <label className="block text-xs font-bold text-slate-700">Country *</label>
+                            <SearchSelect
+                              aria-label="Country"
                               value={authCountry}
-                              onChange={(e) => handleCountryChange(e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors cursor-pointer"
-                            >
-                              {countries.map((c) => (
-                                <option key={c.isoCode} value={c.isoCode}>
-                                  {c.flag} {c.name} ({c.isoCode})
-                                </option>
-                              ))}
-                            </select>
-                            <span className="text-[10px] text-slate-400">ISO 3166-1 2-letter Country code</span>
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700">
-                              Department / Unit (OU) *
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              placeholder="e.g. SecOps, DevOps, IT"
-                              value={authDepartment}
-                              onChange={(e) => setAuthDepartment(e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
+                              onChange={handleCountryChange}
+                              options={countries.map((c) => ({ value: c.isoCode, label: c.name, hint: c.isoCode }))}
+                              placeholder="Select a country"
                             />
-                            <span className="text-[10px] text-slate-400">Organizational Unit</span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700">State / Province (ST) *</label>
-                            {availableStates.length > 0 ? (
-                              <select
-                                value={authStateCode}
-                                onChange={(e) => handleStateChange(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors cursor-pointer"
-                              >
-                                {availableStates.map((s) => (
-                                  <option key={s.isoCode} value={s.isoCode}>
-                                    {s.name} ({s.isoCode})
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                required
-                                placeholder="e.g. California, Ontario"
-                                value={authState}
-                                onChange={(e) => setAuthState(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
-                              />
-                            )}
-                            <span className="text-[10px] text-slate-400 truncate block">{authState || 'State / Province'}</span>
+                            <p className="text-[11px] leading-snug text-slate-400">Goes into your certificate requests (C).</p>
                           </div>
 
                           <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <label className="text-xs font-bold text-slate-700">City / Locality (L) *</label>
-                              {availableCities.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setIsCustomCity(!isCustomCity)}
-                                  className="text-[10px] text-blue-600 hover:underline font-semibold cursor-pointer"
-                                >
-                                  {isCustomCity ? 'Pick from list' : 'Custom'}
-                                </button>
-                              )}
-                            </div>
-                            {!isCustomCity && availableCities.length > 0 ? (
-                              <select
-                                value={authLocality}
-                                onChange={(e) => setAuthLocality(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors cursor-pointer"
-                              >
-                                {availableCities.slice(0, 200).map((cty, idx) => (
-                                  <option key={`${cty.name}-${idx}`} value={cty.name}>
-                                    {cty.name}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                required
-                                placeholder="e.g. San Francisco, Bengaluru"
-                                value={authLocality}
-                                onChange={(e) => setAuthLocality(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
-                              />
-                            )}
-                            <span className="text-[10px] text-slate-400 truncate block">{authLocality || 'City / Locality'}</span>
+                            <label className="block text-xs font-bold text-slate-700">Department / Unit *</label>
+                            <SearchSelect
+                              aria-label="Department or unit"
+                              value={authDepartment}
+                              onChange={setAuthDepartment}
+                              options={DEPARTMENTS.map((d) => ({ value: d, label: d }))}
+                              allowCustom
+                              placeholder="Select or type a department"
+                            />
+                            <p className="text-[11px] leading-snug text-slate-400">The team that owns the certificates (OU).</p>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">State / Province *</label>
+                            <SearchSelect
+                              aria-label="State or province"
+                              value={availableStates.length > 0 ? authStateCode : authState}
+                              onChange={(v) => (availableStates.length > 0 ? handleStateChange(v) : setAuthState(v))}
+                              options={availableStates.map((st) => ({ value: st.isoCode, label: st.name, hint: st.isoCode }))}
+                              allowCustom={availableStates.length === 0}
+                              placeholder={availableStates.length > 0 ? 'Select a state' : 'Type your state or province'}
+                            />
+                            <p className="text-[11px] leading-snug text-slate-400">Goes into your certificate requests (ST).</p>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">City / Locality *</label>
+                            <SearchSelect
+                              aria-label="City or locality"
+                              value={authLocality}
+                              onChange={setAuthLocality}
+                              options={availableCities.slice(0, 500).map((cty) => ({ value: cty.name, label: cty.name }))}
+                              allowCustom
+                              placeholder="Select or type your city"
+                            />
+                            <p className="text-[11px] leading-snug text-slate-400">Not listed? Type it and choose “Use …” (L).</p>
                           </div>
                         </div>
 
