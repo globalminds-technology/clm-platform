@@ -27,7 +27,8 @@ function AuthenticatedApp() {
   // First-run guide. `deepLink` opens a page on a given section (e.g. Account > Users);
   // its counter remounts the page so the same link works twice.
   const onboarding = useOnboarding();
-  const [showWizard, setShowWizard] = useState(false);
+  // Right after sign-up the setup page is the first thing shown, not the dashboard.
+  const [showWizard, setShowWizard] = useState(() => peekJustSignedUp() && onboarding.isSetupOwner);
   const [initialSyncDone, setInitialSyncDone] = useState(false);
   const wizardAutoOpened = useRef(false);
   // Read once at start: did this tab just finish signing up a new company?
@@ -80,11 +81,11 @@ function AuthenticatedApp() {
   // The setup wizard opens by itself only right after sign-up. Later sign-ins go straight
   // to the dashboard; the Getting started list can still open it.
   useEffect(() => {
-    if (!justSignedUp || wizardAutoOpened.current || !initialSyncDone || !onboarding.loaded) return;
+    if (!justSignedUp || wizardAutoOpened.current || !onboarding.loaded) return;
     wizardAutoOpened.current = true;
     takeJustSignedUp(); // used up: a reload or later sign-in will not open it again
-    if (onboarding.isSetupOwner && !onboarding.wizardDone) setShowWizard(true);
-  }, [justSignedUp, initialSyncDone, onboarding.loaded, onboarding.isSetupOwner, onboarding.wizardDone]);
+    setShowWizard(onboarding.isSetupOwner && !onboarding.wizardDone);
+  }, [justSignedUp, onboarding.loaded, onboarding.isSetupOwner, onboarding.wizardDone]);
 
   // Back on the dashboard: re-read what the checklist ticks off from (products, alert email).
   useEffect(() => {

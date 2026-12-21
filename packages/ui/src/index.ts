@@ -22,3 +22,4 @@ export * from './components/SegmentTabs';
 export * from './utils/motion';
 export * from './hooks/usePresence';
 
+export * from './components/SearchSelect';
