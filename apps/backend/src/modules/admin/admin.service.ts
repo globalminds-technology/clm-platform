@@ -300,7 +300,9 @@ export class AdminService {
           COALESCE(c.active_certs, 0)::int AS active_certs,
           COALESCE(g.total_gateways, 0)::int AS active_gateways,
           COALESCE(g.online_gateways, 0)::int AS online_gateways,
-          COALESCE(o.paid_orders, 0)::int AS paid_ca_orders
+          COALESCE(o.paid_orders, 0)::int AS paid_ca_orders,
+          COALESCE(m.dedicated, 0)::int AS dedicated_main_gateways,
+          COALESCE(m.on_prem, 0)::int AS on_prem_main_gateways
         FROM tenants t
         LEFT JOIN plans p ON p.tier = t.tier
         LEFT JOIN (
@@ -317,6 +319,12 @@ export class AdminService {
           SELECT tenant_id, COUNT(*) AS paid_orders
           FROM ca_integrations GROUP BY tenant_id
         ) o ON o.tenant_id = t.id
+        LEFT JOIN (
+          SELECT tenant_id,
+            COUNT(*) FILTER (WHERE hosting = 'DEDICATED') AS dedicated,
+            COUNT(*) FILTER (WHERE hosting = 'ON_PREM') AS on_prem
+          FROM main_gateways WHERE status NOT IN ('REQUESTED', 'REJECTED', 'DECOMMISSIONED') GROUP BY tenant_id
+        ) m ON m.tenant_id = t.id
         WHERE t.id != '00000000-0000-0000-0000-000000000000'
         ORDER BY t.created_at DESC;
       `);
@@ -333,6 +341,8 @@ export class AdminService {
         activeGateways: Number(r.active_gateways ?? 0),
         onlineGateways: Number(r.online_gateways ?? 0),
         paidCaOrders: Number(r.paid_ca_orders ?? 0),
+        dedicatedMainGateways: Number(r.dedicated_main_gateways ?? 0),
+        onPremMainGateways: Number(r.on_prem_main_gateways ?? 0),
         priceMonthly: Number(r.plan_price_monthly ?? 0),
         mrr: `$${Number(r.plan_price_monthly ?? 0).toLocaleString('en-US')}/mo`,
         billingChannel: r.aws_customer_identifier ? 'AWS_MARKETPLACE' : 'DIRECT',
