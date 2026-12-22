@@ -1,36 +1,16 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
+import { assertProductionSafe } from './shared/config/http';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+  assertProductionSafe();
   const app = await NestFactory.create(AppModule);
 
-  // Security Middleware
-  app.use(helmet());
-  app.use(cookieParser());
-  app.enableCors({
-    origin: process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : true,
-    credentials: true,
-  });
-
-  // Global Route Prefix
-  app.setGlobalPrefix('api/v1');
-
-  // Input Validation Pipe (Enforcing strict DTO rules per .coderabbit.yaml)
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    }),
-  );
+  configureApp(app);
 
   // OpenAPI / Swagger Documentation
   const swaggerConfig = new DocumentBuilder()
@@ -44,6 +24,8 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT || 4000;
+  // SIGTERM/SIGINT run the shutdown hooks: readiness turns 503, then the DB pool drains.
+  app.enableShutdownHooks();
   await app.listen(port, '0.0.0.0');
   logger.log(`Control plane running at http://localhost:${port}/api/v1`);
   logger.log(`Swagger OpenAPI documentation at http://localhost:${port}/api/docs`);

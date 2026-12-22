@@ -1,0 +1,1 @@
+export { MainGatewayView } from './MainGatewayView';

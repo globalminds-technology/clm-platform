@@ -1,6 +1,6 @@
 import { IsString, IsNotEmpty, IsEmail, IsEnum, MinLength, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { Role } from '@clm/shared-types';
+import { Role, UserStatus } from '@clm/shared-types';
 
 export class CreateUserDto {
   @ApiProperty({ example: 'devops@acme.com' })
@@ -29,3 +29,13 @@ export class CreateUserDto {
   role!: Role;
 }
 
+
+export class UpdateUserRoleDto {
+  @IsEnum(Role)
+  role!: Role;
+}
+
+export class UpdateUserStatusDto {
+  @IsEnum(UserStatus)
+  status!: UserStatus;
+}

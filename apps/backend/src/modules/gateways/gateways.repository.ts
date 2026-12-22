@@ -1,4 +1,4 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
+import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import {
   GatewayStatus,
@@ -6,6 +6,13 @@ import {
   type Gateway,
   type GatewayCommand,
 } from '@clm/shared-types';
+import { assertGatewayQuota, hasCertificateRoom, mainGatewaySubstationCap } from '../../shared/tenancy/quota';
+
+/** "3 of 12 gateways (25%)", from live gateway versions. */
+function adoptionLabel(onVersion: number, total: number): string {
+  if (!total) return 'No gateways enrolled';
+  return `${onVersion} of ${total} gateways (${Math.round((onVersion / total) * 100)}%)`;
+}
 
 @Injectable()
 export class GatewaysRepository {
@@ -23,6 +30,96 @@ export class GatewaysRepository {
         [tenantId],
       );
       return res.rows.map(r => this.mapRowToGateway(r));
+    });
+  }
+
+  async listReleases(): Promise<any[]> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      // Adoption is measured from the gateways that actually report this version.
+      const res = await client.query(`
+        SELECT r.*,
+               (SELECT COUNT(*) FROM gateways g WHERE ltrim(g.version, 'v') = ltrim(r.version, 'v'))::int AS on_version,
+               (SELECT COUNT(*) FROM gateways)::int AS fleet_total
+          FROM gateway_releases r
+         ORDER BY r.released_at DESC, r.created_at DESC;
+      `);
+      return res.rows.map((r) => ({
+        id: r.id,
+        version: r.version,
+        releasedAt: r.released_at instanceof Date ? r.released_at.toISOString() : r.released_at,
+        channel: r.channel,
+        downloadUrl: r.download_url,
+        sha256: r.sha256,
+        summary: r.summary,
+        cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
+        pqcEnabled: Boolean(r.pqc_enabled),
+        adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
+        adoptionRate: adoptionLabel(Number(r.on_version), Number(r.fleet_total)),
+        minSupportedVersion: r.min_supported_version,
+      }));
+    });
+  }
+
+  async findReleaseByVersion(version: string): Promise<any | null> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query('SELECT * FROM gateway_releases WHERE version = $1;', [version]);
+      return res.rows[0] || null;
+    });
+  }
+
+  async createRelease(release: {
+    id: string;
+    version: string;
+    releasedAt: string;
+    channel: string;
+    downloadUrl: string;
+    sha256: string;
+    summary: string;
+    cvePatches: string[];
+    pqcEnabled: boolean;
+    adaptersAdded: string[];
+    minSupportedVersion?: string;
+  }): Promise<any> {
+    return this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query(
+        `INSERT INTO gateway_releases (
+          id, version, released_at, channel, download_url, sha256, summary,
+          cve_patches, pqc_enabled, adapters_added, min_supported_version
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11)
+        RETURNING *;`,
+        [
+          release.id,
+          release.version,
+          release.releasedAt,
+          release.channel,
+          release.downloadUrl,
+          release.sha256,
+          release.summary,
+          JSON.stringify(release.cvePatches || []),
+          release.pqcEnabled,
+          JSON.stringify(release.adaptersAdded || []),
+          release.minSupportedVersion || '1.0.0',
+        ],
+      );
+      const r = res.rows[0];
+      const fleet = await client.query(
+        `SELECT COUNT(*) FILTER (WHERE ltrim(version, 'v') = ltrim($1, 'v'))::int AS on_version, COUNT(*)::int AS total FROM gateways`,
+        [r.version],
+      );
+      return {
+        id: r.id,
+        version: r.version,
+        releasedAt: r.released_at instanceof Date ? r.released_at.toISOString() : r.released_at,
+        channel: r.channel,
+        downloadUrl: r.download_url,
+        sha256: r.sha256,
+        summary: r.summary,
+        cvePatches: typeof r.cve_patches === 'string' ? JSON.parse(r.cve_patches) : r.cve_patches || [],
+        pqcEnabled: Boolean(r.pqc_enabled),
+        adaptersAdded: typeof r.adapters_added === 'string' ? JSON.parse(r.adapters_added) : r.adapters_added || [],
+        adoptionRate: adoptionLabel(fleet.rows[0].on_version, fleet.rows[0].total),
+        minSupportedVersion: r.min_supported_version,
+      };
     });
   }
 
@@ -45,31 +142,65 @@ export class GatewaysRepository {
     });
   }
 
-  async create(tenantId: string, data: { name: string; targetTypesSupported: DeployTargetType[]; labels?: Record<string, any> }): Promise<Gateway> {
+  async create(
+    tenantId: string,
+    data: {
+      name: string;
+      targetTypesSupported: DeployTargetType[];
+      labels?: Record<string, any>;
+      environment?: string;
+      locationType?: string;
+      region?: string;
+      siteLabel?: string;
+      mainGatewayId?: string | null;
+    },
+  ): Promise<Gateway> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
-      const tenantCheck = await client.query('SELECT status FROM tenants WHERE id = $1;', [tenantId]);
-      if (tenantCheck.rows[0]?.status === 'PENDING_APPROVAL') {
-        throw new ForbiddenException('Gateway enrollment is locked. Organization is pending security review.');
-      }
+        const tenantCheck = await client.query(
+          `SELECT t.status, t.tier, COALESCE(t.max_gateways, p.max_gateways, 2) AS effective_max_gateways
+         FROM tenants t
+         LEFT JOIN plans p ON p.tier = t.tier
+         WHERE t.id = $1;`,
+          [tenantId],
+        );
+        const tenantRow = tenantCheck.rows[0];
+        if (tenantRow?.status === 'SUSPENDED') {
+          throw new ForbiddenException('Gateway enrollment is locked. Organization workspace is suspended.');
+        }
 
-      const res = await client.query(
-        `INSERT INTO gateways (
-          tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        await assertGatewayQuota(client, tenantId);
+
+        const res = await client.query(
+          `INSERT INTO gateways (
+          tenant_id, name, hostname, ip_address, version, status, target_types_supported, labels,
+          environment, location_type, region, site_label, main_gateway_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, 'PROD'), COALESCE($10, 'ON_PREM'), $11, $12, $13)
         RETURNING *;`,
-        [
-          tenantId,
-          data.name,
-          'pending-connection',
-          '0.0.0.0',
-          'unknown',
-          GatewayStatus.OFFLINE,
-          data.targetTypesSupported,
-          JSON.stringify(data.labels || {}),
-        ],
-      );
-      return this.mapRowToGateway(res.rows[0]);
-    });
+          [
+            tenantId,
+            data.name,
+            'pending-connection',
+            '0.0.0.0',
+            'unknown',
+            GatewayStatus.OFFLINE,
+            data.targetTypesSupported,
+            JSON.stringify(data.labels || {}),
+            data.environment ?? null,
+            data.locationType ?? null,
+            data.region ?? null,
+            data.siteLabel ?? null,
+            data.mainGatewayId ?? null,
+          ],
+        );
+        // New substations run every enabled product that runs on substations.
+        await client.query(
+          `INSERT INTO gateway_products (tenant_id, gateway_id, product_code)
+           SELECT $1, $2, tp.product_code FROM tenant_products tp JOIN platform_products p ON p.code = tp.product_code
+            WHERE tp.tenant_id = $1 AND tp.enabled AND p.runs_on_substation ON CONFLICT DO NOTHING`,
+          [tenantId, res.rows[0].id],
+        );
+        return this.mapRowToGateway(res.rows[0]);
+      });
   }
 
   async updateLabels(tenantId: string, gatewayId: string, labelsPatch: Record<string, any>): Promise<void> {
@@ -81,6 +212,36 @@ export class GatewaysRepository {
          WHERE id = $2 AND tenant_id = $3;`,
         [JSON.stringify(labelsPatch), gatewayId, tenantId],
       );
+    });
+  }
+
+  /**
+   * The main gateway a substation will use, checked inside the tenant's scope: it must be
+   * ACTIVE and below the per-gateway substation cap. Returns its hub URL and hosting.
+   */
+  async resolveMainGateway(
+    tenantId: string,
+    mainGatewayId: string,
+    excludeGatewayId?: string,
+  ): Promise<{ id: string; hosting: string; publicUrl: string; substations: number }> {
+    return this.tenantContextService.withTenantContext(tenantId, async client => {
+      const r = (
+        await client.query(
+          `SELECT mg.id, mg.hosting, mg.status, mg.public_url,
+                  (SELECT COUNT(*)::int FROM gateways g WHERE g.main_gateway_id = mg.id AND g.id IS DISTINCT FROM $2) AS substations
+             FROM main_gateways mg WHERE mg.id = $1`,
+          [mainGatewayId, excludeGatewayId ?? null],
+        )
+      ).rows[0];
+      if (!r) throw new NotFoundException('Main gateway not found');
+      if (r.status !== 'ACTIVE' || !r.public_url) {
+        throw new BadRequestException('That main gateway is not active yet. Pick an active main gateway or the shared one.');
+      }
+      const cap = mainGatewaySubstationCap();
+      if (r.substations >= cap) {
+        throw new ForbiddenException(`That main gateway already serves ${r.substations} substations (limit ${cap}). Pick another main gateway.`);
+      }
+      return { id: r.id, hosting: r.hosting, publicUrl: r.public_url, substations: r.substations };
     });
   }
 
@@ -118,15 +279,27 @@ export class GatewaysRepository {
     });
   }
 
-  async activateGateway(gatewayId: string, hostname: string, ipAddress: string, version: string): Promise<void> {
+  async activateGateway(gatewayId: string, hostname: string, ipAddress: string, version: string, credentialHash: string): Promise<void> {
     await this.tenantContextService.withSystemContext(async client => {
       await client.query(
         `UPDATE gateways
          SET hostname = $1, ip_address = $2, version = $3, status = $4,
+             credential_hash = $5, credential_issued_at = NOW(),
              last_heartbeat_at = NOW(), updated_at = NOW()
-         WHERE id = $5;`,
-        [hostname, ipAddress, version, GatewayStatus.ONLINE, gatewayId],
+         WHERE id = $6;`,
+        [hostname, ipAddress, version, GatewayStatus.ONLINE, credentialHash, gatewayId],
       );
+    });
+  }
+
+  async findCredential(gatewayId: string): Promise<{ tenantId: string; credentialHash: string | null } | null> {
+    return this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
+        'SELECT tenant_id, credential_hash FROM gateways WHERE id = $1;',
+        [gatewayId],
+      );
+      if (res.rows.length === 0) return null;
+      return { tenantId: res.rows[0].tenant_id, credentialHash: res.rows[0].credential_hash };
     });
   }
 
@@ -178,8 +351,8 @@ export class GatewaysRepository {
           [tenantId, cert.domain],
         );
 
-        const serialNumber = cert.serialNumber || Math.random().toString(16).substring(2, 18);
-        const fingerprint = cert.fingerprintSha256 || Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        const serialNumber = cert.serialNumber || null;
+        const fingerprint = cert.fingerprintSha256 || null;
         const keyAlgorithm = cert.keyAlgorithm || 'RSA_2048';
         const sans = cert.sans && cert.sans.length > 0 ? cert.sans : [cert.domain];
 
@@ -192,7 +365,7 @@ export class GatewaysRepository {
             WHERE id = $10 AND tenant_id = $11; `,
             [sans, status, keyAlgorithm, cert.issuer, serialNumber, fingerprint, notBefore.toISOString(), notAfter.toISOString(), gatewayId, existing.rows[0].id, tenantId],
           );
-        } else {
+        } else if (await hasCertificateRoom(client, tenantId)) {
           await client.query(
             `INSERT INTO certificates(
               tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer,
@@ -221,14 +394,15 @@ export class GatewaysRepository {
     });
   }
 
-  async updateCommandStatus(commandId: string, status: 'COMPLETED' | 'FAILED', errorMessage?: string): Promise<void> {
-    await this.tenantContextService.withSystemContext(async client => {
-      await client.query(
+  async updateCommandStatus(gatewayId: string, commandId: string, status: 'COMPLETED' | 'FAILED', errorMessage?: string): Promise<boolean> {
+    return this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
         `UPDATE gateway_commands
          SET status = $1, error_message = $2, completed_at = NOW()
-         WHERE id = $3; `,
-        [status, errorMessage || null, commandId],
+         WHERE id = $3 AND gateway_id = $4; `,
+        [status, errorMessage || null, commandId, gatewayId],
       );
+      return (res.rowCount ?? 0) > 0;
     });
   }
 
@@ -321,6 +495,17 @@ export class GatewaysRepository {
       labels: typeof row.labels === 'string' ? JSON.parse(row.labels) : row.labels || {},
       managedCertsCount: row.managed_certs_count !== undefined ? parseInt(row.managed_certs_count, 10) : 0,
       lastHeartbeatAt: row.last_heartbeat_at ? new Date(row.last_heartbeat_at).toISOString() : null,
+      agentKind: row.agent_kind,
+      environment: row.environment,
+      locationType: row.location_type,
+      region: row.region ?? null,
+      siteLabel: row.site_label ?? null,
+      mainGatewayId: row.main_gateway_id ?? null,
+      os: row.os ?? null,
+      pollIntervalSec: row.poll_interval_sec,
+      healthState: row.health_state,
+      lastPollAt: row.last_poll_at ? new Date(row.last_poll_at).toISOString() : null,
+      clientCertExpiresAt: row.client_cert_expires_at ? new Date(row.client_cert_expires_at).toISOString() : null,
       enrolledAt: row.enrolled_at ? new Date(row.enrolled_at).toISOString() : new Date().toISOString(),
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
       updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),

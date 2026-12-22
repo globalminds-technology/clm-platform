@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Cloud,
   Zap,
@@ -7,15 +7,13 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Modal, toast } from '@clm/ui';
-import { api, API_BASE_URL } from '../../../config/api';
+import { api } from '../../../config/api';
 import { type DirectCloudGatewayProvisionResponse, type StackEvent } from '@clm/shared-types';
 
 interface EnrollGatewayModalProps {
   isOpen: boolean;
   onClose: () => void;
   enrollToken?: string;
-  onSimulateHandshake?: () => Promise<void>;
-  isSimulatingHandshake?: boolean;
   onDeploymentInitiated?: (gatewayId: string) => void;
 }
 
@@ -29,6 +27,25 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   const [copiedToken, setCopiedToken] = useState(false);
   const [localToken, setLocalToken] = useState(initialEnrollToken || '');
   const [generatedGatewayId, setGeneratedGatewayId] = useState<string | null>(null);
+  const [installCommand, setInstallCommand] = useState('');
+  const [windowsCommand, setWindowsCommand] = useState('');
+  const [environment, setEnvironment] = useState('PROD');
+  const [siteLabel, setSiteLabel] = useState('');
+  // Which main gateway serves the new substation ('' = the shared one). Only active ones are offered.
+  const [mainGatewayId, setMainGatewayId] = useState('');
+  const [mainGateways, setMainGateways] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    if (!isOpen) return;
+    api.http.raw('main-gateways').then(async (res) => {
+      if (!res.ok) return;
+      const d = await res.json();
+      setMainGateways(
+        (d.mainGateways || [])
+          .filter((m: any) => m.status === 'ACTIVE')
+          .map((m: any) => ({ id: m.id, label: `${m.name} · ${m.regionName || m.region}` })),
+      );
+    }).catch(() => undefined);
+  }, [isOpen]);
   const [isGeneratingToken, setIsGeneratingToken] = useState(false);
 
   // Auto Cloud Provisioning Form State (Clean defaults with helpful placeholders)
@@ -38,7 +55,7 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
   const [awsRoleArn, setAwsRoleArn] = useState('');
   const [vpcId, setVpcId] = useState('');
   const [subnetId, setSubnetId] = useState('');
-  const [instanceType, setInstanceType] = useState('t3.medium');
+  const [instanceType, setInstanceType] = useState('t3.micro');
 
   // Deployment In-Progress State
   const [isDeploying, setIsDeploying] = useState(false);
@@ -53,10 +70,17 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
     setIsGeneratingToken(true);
     try {
       const res = await api.gateways.enroll({
-        name: gatewayName.trim() || `on-prem-gateway-${Math.random().toString(16).substring(2, 6)}`,
-        targetTypesSupported: ['AWS_ACM' as any, 'NGINX' as any],
+        name: gatewayName.trim() || `substation-${crypto.randomUUID().slice(0, 6)}`,
+        targetTypesSupported: ['NGINX' as any, 'APACHE' as any],
+        environment: environment as any,
+        locationType: (enrollTab === 'existing-ec2' ? 'AWS' : 'ON_PREM') as any,
+        region: enrollTab === 'existing-ec2' ? region : undefined,
+        siteLabel: siteLabel.trim() || undefined,
+        mainGatewayId: mainGatewayId || undefined,
       });
       setLocalToken(res.token);
+      setInstallCommand(res.installCommand);
+      setWindowsCommand(res.installCommandWindows || '');
       setGeneratedGatewayId(res.gatewayId);
       toast.success('Enrollment Token Generated', 'Ready for installation.');
     } catch (err: any) {
@@ -72,6 +96,16 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
     toast.info('Command Copied', 'Installation command copied to clipboard.');
     setTimeout(() => setCopiedToken(false), 2000);
   };
+
+  // The server builds the install command (hub URL + pinned hub CA); add where the binary comes from.
+  const hubUrl = installCommand.match(/--hub (\S+)/)?.[1] ?? '';
+  const shellCommand = installCommand ? `${installCommand} --download-base <substation release URL>` : '';
+  const userDataScript = shellCommand ? `#!/bin/bash\nset -e\n${shellCommand.replace('| sudo bash', '| bash')}` : '';
+  const dockerCommand = `docker run -d --restart=always --name clm-substation \\
+  -e CLM_HUB_URL="${hubUrl}" \\
+  -e CLM_ENROLL_TOKEN="${localToken}" \\
+  -v clm-substation:/var/lib/clm-substation \\
+  clm-substation:2.0.0`;
 
   const extractAwsResourceId = (value: string, prefix: 'vpc-' | 'subnet-'): string => {
     const trimmed = value.trim();
@@ -309,9 +343,9 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                                 onChange={(e) => setInstanceType(e.target.value)}
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                               >
-                                <option value="t3.micro">t3.micro (2 vCPU, 1 GiB RAM — Free Tier)</option>
+                                <option value="t3.micro">t3.micro (2 vCPU, 1 GiB RAM — Free Tier • Recommended)</option>
                                 <option value="t3.small">t3.small (2 vCPU, 2 GiB RAM)</option>
-                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM — Recommended)</option>
+                                <option value="t3.medium">t3.medium (2 vCPU, 4 GiB RAM)</option>
                                 <option value="t3.large">t3.large (2 vCPU, 8 GiB RAM)</option>
                                 <option value="c6i.large">c6i.large (Compute Optimized)</option>
                               </select>
@@ -499,15 +533,13 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                     <div className="relative group">
                       <div className="p-3.5 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
                         <pre className="whitespace-pre-wrap break-all">
-                          {`curl -fsSL ${API_BASE_URL}/ingress/gateway/install.sh | sudo bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                          {shellCommand}
                         </pre>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
-                          copyToClipboard(
-                            `curl -fsSL ${API_BASE_URL}/ingress/gateway/install.sh | sudo bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
-                          )
+                          copyToClipboard(shellCommand)
                         }
                         className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
                       >
@@ -523,15 +555,13 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                     <div className="relative group">
                       <div className="p-3.5 rounded-xl bg-slate-900 text-blue-300 font-mono text-[11px] overflow-x-auto">
                         <pre className="whitespace-pre-wrap break-all">
-                          {`#!/bin/bash\nset -e\ncurl -fsSL --retry 5 --retry-delay 10 "${API_BASE_URL}/ingress/gateway/install.sh" | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                          {userDataScript}
                         </pre>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
-                          copyToClipboard(
-                            `#!/bin/bash\nset -e\ncurl -fsSL --retry 5 --retry-delay 10 "${API_BASE_URL}/ingress/gateway/install.sh" | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
-                          )
+                          copyToClipboard(userDataScript)
                         }
                         className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
                       >
@@ -565,10 +595,33 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
               <div>
                 <h4 className="text-xs font-bold text-slate-800">1-Line Automated Linux VM Installation</h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Run this command on your on-premises Ubuntu, Debian, or RHEL server. Private keys stay locked in local keystore.
+                  Run this on a Linux server with systemd. The substation only makes outbound HTTPS calls to the hub; private keys are generated on the host and never leave it.
                 </p>
               </div>
 
+              {!localToken && (
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="text-[11px] font-bold text-slate-700">Name
+                    <input value={gatewayName} onChange={(e) => setGatewayName(e.target.value)} placeholder="dc1-substation-01" className="input-sm mt-1 font-mono" />
+                  </label>
+                  <label className="text-[11px] font-bold text-slate-700">Environment
+                    <select value={environment} onChange={(e) => setEnvironment(e.target.value)} className="input-sm mt-1">
+                      {['PROD', 'DR', 'UAT', 'DEV'].map((v) => <option key={v}>{v}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-bold text-slate-700">Site / data centre
+                    <input value={siteLabel} onChange={(e) => setSiteLabel(e.target.value)} placeholder="NTT DC1" className="input-sm mt-1" />
+                  </label>
+                  {mainGateways.length > 0 && (
+                    <label className="text-[11px] font-bold text-slate-700 col-span-3">Main gateway
+                      <select value={mainGatewayId} onChange={(e) => setMainGatewayId(e.target.value)} className="input-sm mt-1">
+                        <option value="">Shared main gateway</option>
+                        {mainGateways.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
               {!localToken ? (
                 <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/60 flex items-center justify-between">
                   <div>
@@ -589,15 +642,13 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                   <div className="relative group">
                     <div className="p-3.5 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
                       <pre className="whitespace-pre-wrap break-all">
-                        {`curl -sSL ${API_BASE_URL}/ingress/gateway/install.sh | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`}
+                        {shellCommand}
                       </pre>
                     </div>
                     <button
                       type="button"
                       onClick={() =>
-                        copyToClipboard(
-                          `curl -sSL ${API_BASE_URL}/ingress/gateway/install.sh | bash -s -- --token "${localToken}" --control-plane "${API_BASE_URL}"`
-                        )
+                        copyToClipboard(shellCommand)
                       }
                       className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
                     >
@@ -605,23 +656,37 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                     </button>
                   </div>
 
+                  {windowsCommand && (
+                    <div className="pt-2 border-t border-slate-200">
+                      <h4 className="text-xs font-bold text-slate-800 mb-1">Windows Server (IIS, SQL Server): run in an elevated PowerShell</h4>
+                      <div className="relative group">
+                        <div className="p-3.5 rounded-xl bg-slate-900 text-sky-300 font-mono text-[11px] overflow-x-auto">
+                          <pre className="whitespace-pre-wrap break-all">{`${windowsCommand} -DownloadBase <substation release URL>`}</pre>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyToClipboard(`${windowsCommand} -DownloadBase <substation release URL>`)}
+                          className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                        >
+                          {copiedToken ? 'Copied' : 'Copy'}
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-1">Installs the CertFlowSubstation Windows service. Keys stay on the server, sealed with a DPAPI machine key.</p>
+                    </div>
+                  )}
+
                   <div className="pt-2 border-t border-slate-200">
-                    <h4 className="text-xs font-bold text-slate-800 mb-1">Docker Container Alternative</h4>
+                    <h4 className="text-xs font-bold text-slate-800 mb-1">Docker alternative (Go substation image)</h4>
                     <div className="relative group">
                       <div className="p-3.5 rounded-xl bg-slate-900 text-blue-300 font-mono text-[11px] overflow-x-auto">
                         <pre className="whitespace-pre-wrap break-all">
-                          {`docker run -d --restart=always --name clm-satellite-gateway \\
-  -e CLM_CONTROL_PLANE_URL="${API_BASE_URL}" \\
-  -e CLM_ENROLLMENT_TOKEN="${localToken}" \\
-  node:20-alpine sh -c "wget -qO- ${API_BASE_URL}/ingress/gateway/runner.js > /runner.js && node /runner.js"`}
+                          {dockerCommand}
                         </pre>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
-                          copyToClipboard(
-                            `docker run -d --restart=always --name clm-satellite-gateway \\\n  -e CLM_CONTROL_PLANE_URL="${API_BASE_URL}" \\\n  -e CLM_ENROLLMENT_TOKEN="${localToken}" \\\n  node:20-alpine sh -c "wget -qO- ${API_BASE_URL}/ingress/gateway/runner.js > /runner.js && node /runner.js"`
-                          )
+                          copyToClipboard(dockerCommand)
                         }
                         className="absolute top-2 right-2 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
                       >

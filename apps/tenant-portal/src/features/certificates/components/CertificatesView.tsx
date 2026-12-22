@@ -3,6 +3,9 @@ import {
   Calendar,
   Filter,
   Download,
+  Globe,
+  Plus,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   type Certificate,
@@ -11,11 +14,13 @@ import {
   type CaIntegration,
   type Tenant,
 } from '@clm/shared-types';
-import { ConfirmDialog } from '@clm/ui';
+import { ConfirmDialog, EmptyState, toast } from '@clm/ui';
 import { api } from '../../../config/api';
+import { CertificatesExample } from './CertificatesExample';
 import { CertificateTable } from './CertificateTable';
 import { CertificateDetail } from './CertificateDetail';
 import { AddCertModal } from './AddCertModal';
+import { CheckExternalDomainModal } from './CheckExternalDomainModal';
 import { RenewalModal } from './RenewalModal';
 import { RevokeModal } from './RevokeModal';
 import { DeployModal } from './DeployModal';
@@ -46,6 +51,9 @@ interface CertificatesViewProps {
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
   currentTenant: Tenant | null;
+  onNavigateToIntegrations?: () => void;
+  /** Opens the quick setup to watch a first website (shown when there are no certificates). */
+  onStartSetup?: () => void;
 }
 
 export const CertificatesView: React.FC<CertificatesViewProps> = ({
@@ -73,6 +81,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   isAddModalOpen,
   setIsAddModalOpen,
   currentTenant,
+  onNavigateToIntegrations,
+  onStartSetup,
 }) => {
   // Modals state
   const [certToRenew, setCertToRenew] = useState<Certificate | null>(null);
@@ -80,6 +90,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   const [certToDeploy, setCertToDeploy] = useState<Certificate | null>(null);
   const [certToDelete, setCertToDelete] = useState<{ id: string; domain: string } | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isCheckDomainOpen, setIsCheckDomainOpen] = useState(false);
 
   return (
     <div className="space-y-5 pr-3 pb-6">
@@ -164,11 +175,32 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
               <Download className="h-3.5 w-3.5" />
               <span>JSON</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setIsCheckDomainOpen(true)}
+              className="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              title="Check external domain TLS & WHOIS"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Check Domain</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* 2-Column Master-Detail Layout */}
+      {certs.length === 0 ? (
+        <div className="bg-white rounded-[24px] soft-card border border-slate-100">
+          <EmptyState
+            preview={<CertificatesExample />}
+            icon={<ShieldCheck className="h-7 w-7" />}
+            title="No certificates yet"
+            description="Start by watching a website you already run: we read its certificate and warn you before it expires. Or issue a brand-new certificate."
+            action={{ label: 'Watch a website', onClick: () => (onStartSetup ? onStartSetup() : setIsCheckDomainOpen(true)), icon: <Globe className="h-4 w-4" /> }}
+            secondaryAction={{ label: 'Issue a new certificate', onClick: () => setIsAddModalOpen(true), icon: <Plus className="h-4 w-4" /> }}
+          />
+        </div>
+      ) : (
+      /* 2-Column Master-Detail Layout */
       <div className="grid grid-cols-12 gap-5">
         {/* Left Column: Master List */}
         <div className="col-span-12 xl:col-span-5">
@@ -189,6 +221,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             selectedCert={selectedCert}
             gateways={gateways}
             cloudAccounts={cloudAccounts}
+            caIntegrations={caIntegrations}
             isReprobingCertId={isReprobingCertId}
             onDownloadPem={onDownloadPem}
             onReprobe={onReprobe}
@@ -197,9 +230,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             onOpenRevoke={(c) => setCertToRevoke(c)}
             onDelete={(id, domain) => setCertToDelete({ id, domain })}
             onOpenInspector={() => setIsDrawerOpen(true)}
+            onCertUpdated={(updated) => {
+              setCerts((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            }}
           />
         </div>
       </div>
+      )}
 
       {/* Inspector Drawer */}
       <InspectorDrawer
@@ -225,6 +262,10 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         currentTenant={currentTenant}
         caIntegrations={caIntegrations}
         cloudAccounts={cloudAccounts}
+        onNavigateToIntegrations={() => {
+          setIsAddModalOpen(false);
+          onNavigateToIntegrations?.();
+        }}
       />
 
       {/* Renewal Wizard Modal */}
@@ -251,6 +292,11 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           });
           setCerts((prev) => prev.map((c) => (c.id === certId ? updated : c)));
           setCertToRevoke(null);
+          if (updated.caRevocationStatus === 'ACTION_REQUIRED') {
+            toast.warning('Revoke at the CA too', updated.caRevocationDetail || 'Also revoke this certificate in the issuing CA console.');
+          } else if (updated.caRevocationStatus === 'PUBLISHED') {
+            toast.success('Certificate revoked', updated.caRevocationDetail || 'Published on the revocation list.');
+          }
         }}
       />
 
@@ -260,12 +306,12 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         gateways={gateways}
         isOpen={!!certToDeploy}
         onClose={() => setCertToDeploy(null)}
-          onDeploy = { async(certId, gatewayId, targetType) => {
-        await api.certificates.deploy(certId, gatewayId, targetType);
+        onDeploy={async (certId, gatewayId, targetType) => {
+          await api.certificates.deploy(certId, gatewayId, targetType);
           setCerts((prev) =>
-            prev.map((c) => (c.id === certId ? {...c, gatewayId} : c))
-      );
-      setCertToDeploy(null);
+            prev.map((c) => (c.id === certId ? { ...c, gatewayId } : c))
+          );
+          setCertToDeploy(null);
         }}
       />
 
@@ -283,6 +329,15 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
         description={`Are you sure you want to permanently remove "${certToDelete?.domain}" from your active monitoring inventory? This action cannot be undone.`}
         confirmLabel="Delete Certificate"
         variant="danger"
+      />
+
+      {/* Check External Domain (TLS + WHOIS) Modal */}
+      <CheckExternalDomainModal
+        isOpen={isCheckDomainOpen}
+        onClose={() => setIsCheckDomainOpen(false)}
+        onDomainVerified={() => {
+          api.certificates.list().then((list) => setCerts(list)).catch(() => {});
+        }}
       />
     </div>
   );

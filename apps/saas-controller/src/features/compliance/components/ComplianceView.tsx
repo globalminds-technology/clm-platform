@@ -1,17 +1,25 @@
+<<<<<<< HEAD
 import React, { useState } from 'react';
 import { Download, ShieldCheck, FileText, CheckCircle2 } from 'lucide-react';
 import type { Organization, ProductType } from '../../../types';
 import { api } from '../../../config/api';
+=======
+import React from 'react';
+import { Download } from 'lucide-react';
+import { InfoBubble, StatusBadge } from '@clm/ui';
+import type { Organization } from '../../../types';
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
 
 interface ComplianceViewProps {
   organizations: Organization[];
-  selectedProduct: ProductType;
+  regulatoryLogs: any[];
 }
 
 export const ComplianceView: React.FC<ComplianceViewProps> = ({
   organizations,
-  selectedProduct,
+  regulatoryLogs,
 }) => {
+<<<<<<< HEAD
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExportCompliancePackage = async () => {
@@ -101,13 +109,90 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
             <Download className="w-4 h-4" />
             <span>{isExporting ? 'Generating Attestation...' : 'Export SOC2 Audit Report (JSON)'}</span>
           </button>
+=======
+  const handleExportJson = () => {
+    const pkg = {
+      exportTimestamp: new Date().toISOString(),
+      tenants: {
+        total: organizations.length,
+        active: organizations.filter((o) => o.status === 'ACTIVE').length,
+        suspended: organizations.filter((o) => o.status === 'SUSPENDED').length,
+      },
+      regulatoryAuditEvents: regulatoryLogs,
+    };
+
+    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `clm-regulatory-audit-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCsv = () => {
+    const headers = ['Timestamp', 'Tenant', 'Actor', 'Action', 'ResourceType', 'ResourceId'];
+    const rows = regulatoryLogs.map((l) => [
+      l.timestamp,
+      l.tenantName,
+      l.actor,
+      l.action,
+      l.resourceType,
+      l.resourceId,
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `clm-regulatory-audit-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6 mr-3">
+      <div className="bg-white rounded-[28px] soft-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-base font-bold text-slate-900">Regulatory Audit &amp; SOC2 Assurance</h3>
+            <InfoBubble
+              variant="info"
+              title="Regulatory Audit & SOC2 Assurance"
+              content="PostgreSQL audit_logs filtered for compliance and legal events (CERT_ISSUED, CERT_REVOKED, CERT_RENEWED, USER_ROLE_CHANGED, TENANT_CREATED)."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="primary-gradient-btn flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export JSON</span>
+            </button>
+          </div>
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
         </div>
 
-        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2">
-          <div className="flex items-center gap-2 text-emerald-800 font-bold text-xs">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            Zero-Trust Cryptographic Audit Assertion
+        {regulatoryLogs.length === 0 ? (
+          <div className="py-10 text-center text-xs font-semibold text-slate-400">
+            No regulatory audit events recorded yet.
           </div>
+<<<<<<< HEAD
           <p className="text-xs text-emerald-900/80 leading-relaxed">
             The CLM Central Control Plane guarantees that zero private keys have ever been generated, transmitted, or stored on SaaS servers.
             All private keys remain isolated in customer edge VPCs inside POSIX 0600 root-protected keystores or Hardware Security Modules (AWS KMS / Cloud HSM).
@@ -135,6 +220,40 @@ export const ComplianceView: React.FC<ComplianceViewProps> = ({
             </p>
           </div>
         </div>
+=======
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-semibold uppercase border-y border-slate-100">
+                <tr>
+                  <th className="py-3 px-4">Timestamp</th>
+                  <th className="py-3 px-4">Tenant</th>
+                  <th className="py-3 px-4">Actor</th>
+                  <th className="py-3 px-4">Compliance Event</th>
+                  <th className="py-3 px-4 text-right">Resource</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium">
+                {regulatoryLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/50">
+                    <td className="py-3 px-4 font-mono text-slate-500">
+                      {new Date(log.timestamp).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-4 font-bold text-slate-900">{log.tenantName}</td>
+                    <td className="py-3 px-4 text-slate-700">{log.actor}</td>
+                    <td className="py-3 px-4">
+                      <StatusBadge variant="healthy" label={log.action} />
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-slate-500">
+                      {log.resourceType}:{log.resourceId}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
       </div>
     </div>
   );

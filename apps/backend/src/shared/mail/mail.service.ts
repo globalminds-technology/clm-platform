@@ -25,7 +25,12 @@ export interface CertificateExpiryAlertPayload {
   issuer: string;
   tenantName: string;
   portalUrl?: string;
+  /** Marks the message as a test of the alert settings. */
+  test?: boolean;
 }
+
+const escapeHtml = (v: unknown) =>
+  String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 
 @Injectable()
@@ -86,7 +91,7 @@ Security Notice: This is a system-generated credential. Never share this with an
 
     const htmlContent = `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; rounded: 16px;">
-  <div style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
+  <div style="background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
     <h2 style="margin: 0; font-size: 20px;">Welcome to ${tenantName}</h2>
     <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 13px;">Certificate Lifecycle Management Platform</p>
   </div>
@@ -96,7 +101,7 @@ Security Notice: This is a system-generated credential. Never share this with an
     <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin: 16px 0; font-family: monospace; font-size: 14px;">
       <p style="margin: 4px 0;"><strong>Portal:</strong> <a href="${portalUrl}">${portalUrl}</a></p>
       <p style="margin: 4px 0;"><strong>Username:</strong> ${email}</p>
-      <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <span style="color: #2563eb; font-weight: bold;">${tempPassword}</span></p>
+      <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <span style="color: #1E1B4B; font-weight: bold;">${tempPassword}</span></p>
     </div>
     <p style="font-size: 12px; color: #64748b;">Please log in and change your password immediately.</p>
   </div>
@@ -121,6 +126,11 @@ Security Notice: This is a system-generated credential. Never share this with an
       }
     }
 
+    // Secrets are printed to the console only outside production, for local development.
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(`Invitation email to ${email} was NOT sent: SMTP is not configured or failed.`);
+      return false;
+    }
     // Console formatted fallback box
     console.log('\n' + '='.repeat(64));
     console.log('📨 [DEV CONSOLE MAIL FALLBACK] INVITATION DISPATCHED');
@@ -157,15 +167,15 @@ If you did not request a password reset, please ignore this email or notify your
 
     const htmlContent = `
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px;">
-  <div style="background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
+  <div style="background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%); padding: 20px; border-radius: 12px; color: white; text-align: center;">
     <h2 style="margin: 0; font-size: 20px;">Password Reset Request</h2>
     <p style="margin: 4px 0 0 0; opacity: 0.9; font-size: 13px;">Certificate Lifecycle Management Platform</p>
   </div>
   <div style="padding: 24px 0;">
     <p>Hello <strong>${name || email}</strong>,</p>
     <p>A password reset was requested for your CLM account. Use the verification code below to set a new password:</p>
-    <div style="background: #f8fafc; border: 2px dashed #2563eb; border-radius: 12px; padding: 20px; margin: 20px 0; text-align: center;">
-      <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; color: #2563eb;">${resetCode}</span>
+    <div style="background: #f8fafc; border: 2px dashed #1E1B4B; border-radius: 12px; padding: 20px; margin: 20px 0; text-align: center;">
+      <span style="font-family: monospace; font-size: 32px; letter-spacing: 8px; font-weight: bold; color: #1E1B4B;">${resetCode}</span>
     </div>
     <p style="font-size: 12px; color: #64748b;">This code expires in <strong>${expiresInMinutes} minutes</strong>. If you did not make this request, you can safely ignore this email.</p>
   </div>
@@ -190,6 +200,11 @@ If you did not request a password reset, please ignore this email or notify your
       }
     }
 
+    // Secrets are printed to the console only outside production, for local development.
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(`Password reset email to ${email} was NOT sent: SMTP is not configured or failed.`);
+      return false;
+    }
     // Console formatted fallback box
     console.log('\n' + '='.repeat(64));
     console.log('🔑 [DEV CONSOLE MAIL FALLBACK] PASSWORD RESET CODE');
@@ -203,13 +218,16 @@ If you did not request a password reset, please ignore this email or notify your
   }
 
   async sendCertificateExpiryWarning(payload: CertificateExpiryAlertPayload): Promise<boolean> {
-    const { email, domain, daysRemaining, expiryDate, issuer, tenantName, portalUrl = 'http://localhost:3000' } = payload;
+    const { email, daysRemaining, test } = payload;
     const fromAddress = process.env.SMTP_FROM || `"CertFlow CLM Security" <${process.env.SMTP_USER || 'no-reply@clm-platform.com'}>`;
     const isCritical = daysRemaining <= 7;
-    const subject = `[${isCritical ? 'URGENT CRITICAL' : 'WARNING'}] Certificate for ${domain} expires in ${daysRemaining} days`;
+    const dayWord = daysRemaining === 1 ? 'day' : 'days';
+    const subject = `${test ? '[TEST] ' : ''}[${isCritical ? 'URGENT' : 'WARNING'}] Certificate for ${payload.domain} expires in ${daysRemaining} ${dayWord}`;
+    // Plain-text values as given; the HTML copy below uses escaped values.
+    const { domain, expiryDate, issuer, tenantName, portalUrl = 'http://localhost:3000' } = payload;
 
-    const textContent = `
-CRITICAL CERTIFICATE EXPIRATION ALERT
+    const textContent = `${test ? 'TEST MESSAGE: your CLM alert settings work. No certificate needs action.\n\n' : ''}
+CERTIFICATE EXPIRY ALERT
 Organization: ${tenantName}
 Domain:       ${domain}
 Days Left:    ${daysRemaining} days (Expires ${expiryDate})
@@ -228,7 +246,7 @@ CertFlow CLM Platform Automated Security Watchdog
 <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
   <div style="background: ${isCritical ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'}; padding: 20px; border-radius: 12px; color: white; text-align: center;">
     <h2 style="margin: 0; font-size: 20px;">${isCritical ? '⚠️ Critical Expiry Alert' : '⚡ Certificate Expiry Warning'}</h2>
-    <p style="margin: 4px 0 0 0; opacity: 0.95; font-size: 13px;">${tenantName} &bull; Automated Lifecycle Watchdog</p>
+    <p style="margin: 4px 0 0 0; opacity: 0.95; font-size: 13px;">${escapeHtml(tenantName)} &bull; Automated Lifecycle Watchdog</p>
   </div>
   <div style="padding: 24px 0;">
     <p style="font-size: 14px; color: #334155;">Hello,</p>
@@ -238,25 +256,25 @@ CertFlow CLM Platform Automated Security Watchdog
       <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
         <tr>
           <td style="padding: 6px 0; color: #64748b; width: 140px;">Primary Domain:</td>
-          <td style="padding: 6px 0; font-weight: bold; color: #0f172a; font-family: monospace;">${domain}</td>
+          <td style="padding: 6px 0; font-weight: bold; color: #0f172a; font-family: monospace;">${escapeHtml(domain)}</td>
         </tr>
         <tr>
           <td style="padding: 6px 0; color: #64748b;">Remaining Days:</td>
-          <td style="padding: 6px 0; font-weight: 800; color: ${isCritical ? '#e11d48' : '#d97706'}; font-size: 16px;">${daysRemaining} days left</td>
+          <td style="padding: 6px 0; font-weight: 800; color: ${isCritical ? '#e11d48' : '#d97706'}; font-size: 16px;">${daysRemaining} ${dayWord} left</td>
         </tr>
         <tr>
           <td style="padding: 6px 0; color: #64748b;">Expiration Date:</td>
-          <td style="padding: 6px 0; color: #334155;">${expiryDate}</td>
+          <td style="padding: 6px 0; color: #334155;">${escapeHtml(expiryDate)}</td>
         </tr>
         <tr>
           <td style="padding: 6px 0; color: #64748b;">CA Issuer:</td>
-          <td style="padding: 6px 0; color: #334155;">${issuer}</td>
+          <td style="padding: 6px 0; color: #334155;">${escapeHtml(issuer)}</td>
         </tr>
       </table>
     </div>
 
     <div style="text-align: center; margin-top: 24px;">
-      <a href="${portalUrl}" style="display: inline-block; background: #2563eb; color: white; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 13px;">Open CLM Portal & Renew</a>
+      <a href="${escapeHtml(portalUrl)}" style="display: inline-block; background: #1E1B4B; color: white; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 13px;">Open CLM Portal & Renew</a>
     </div>
   </div>
   <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 16px 0;" />
@@ -289,6 +307,23 @@ CertFlow CLM Platform Automated Security Watchdog
     console.log('='.repeat(64) + '\n');
     return false;
   }
+
+  /** True when SMTP is set up; otherwise messages only go to the server log. */
+  get canSend(): boolean {
+    return this.isConfigured;
+  }
+
+  /** Plain-text security alert (anomaly detection). */
+  async sendSecurityAlert(email: string, subject: string, text: string): Promise<boolean> {
+    if (this.isConfigured && this.transporter) {
+      try {
+        await this.transporter.sendMail({ from: process.env.SMTP_FROM || '"CLM Security Team" <no-reply@clm-platform.com>', to: email, subject, text });
+        return true;
+      } catch (err: any) {
+        this.logger.error(`Failed to send security alert to ${email}: ${err.message}`);
+      }
+    }
+    this.logger.warn(`[DEV MAIL FALLBACK] security alert to ${email}: ${subject}`);
+    return false;
+  }
 }
-
-

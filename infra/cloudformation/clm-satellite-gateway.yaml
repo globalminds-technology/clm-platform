@@ -10,19 +10,14 @@ Parameters:
     Type: AWS::EC2::Subnet::Id
     Description: Subnet where the Gateway EC2 instance will run (Public subnet or private subnet with NAT).
 
-  EnrollmentToken:
+  InstallCommand:
     Type: String
     NoEcho: true
-    Description: Single-use bootstrap enrollment token generated from the CLM Customer Portal.
-
-  ControlPlaneUrl:
-    Type: String
-    Default: 'https://api.clm-platform.com/api/v1'
-    Description: Central CLM SaaS Control Plane API URL for outbound mTLS/HTTPS polling.
+    Description: One-line Go substation installer from the CLM portal (holds the single-use enrollment token).
 
   InstanceType:
     Type: String
-    Default: 't3.medium'
+    Default: 't3.micro'
     AllowedValues:
       - 't3.nano'
       - 't3.micro'
@@ -30,8 +25,6 @@ Parameters:
       - 't3.medium'
       - 't3.large'
       - 'c6i.large'
-      - 't4g.micro'
-      - 't4g.small'
     Description: EC2 Instance Type for the Gateway daemon.
 
 Resources:
@@ -67,8 +60,12 @@ Resources:
     Properties:
       GroupDescription: 'CLM Satellite Gateway - Outbound-only zero-trust security group'
       VpcId: !Ref VpcId
-      SecurityGroupIngress: []
       SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8443
+          ToPort: 8443
+          CidrIp: 0.0.0.0/0
+          Description: 'Outbound mTLS to the CLM hub'
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
@@ -102,8 +99,8 @@ Resources:
         Fn::Base64: !Sub |
           #!/bin/bash
           set -e
-          echo "Bootstrapping CLM Satellite Gateway..."
-          curl -sSL "${ControlPlaneUrl}/ingress/gateway/install.sh" | bash -s -- --token "${EnrollmentToken}" --control-plane "${ControlPlaneUrl}"
+          echo "Installing the CLM substation..."
+          ${InstallCommand}
 
 Outputs:
   GatewayInstanceId:

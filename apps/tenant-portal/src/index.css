@@ -5,8 +5,8 @@
 :root {
   --background: #f4f6fb;
   --surface: #ffffff;
-  --primary-blue: #2563eb;
-  --primary-indigo: #4f46e5;
+  --primary-blue: #1E1B4B; /* brand navy-indigo (packages/config/tailwind-brand.js) */
+  --primary-indigo: #0F172A;
   --text-primary: #0f172a;
   --text-secondary: #64748b;
   --border-subtle: #edf2f7;
@@ -37,20 +37,20 @@ body {
 
       /* Vibrant Primary Gradient */
       .primary-gradient {
-        background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+        background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
       }
 
 
         .primary-gradient-btn {
-          background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+          background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
           color: #ffffff;
-          box-shadow: 0 4px 14px 0 rgba(37, 99, 235, 0.28);
+          box-shadow: 0 4px 14px 0 rgba(30, 27, 75, 0.28);
           transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
           .primary-gradient-btn:hover {
             opacity: 0.95;
-            box-shadow: 0 6px 20px 0 rgba(37, 99, 235, 0.38);
+            box-shadow: 0 6px 20px 0 rgba(30, 27, 75, 0.38);
             transform: translateY(-1px);
           }
 
@@ -61,9 +61,9 @@ body {
 
               /* Pill Tabs */
               .pill-tab-active {
-                background: #2563eb;
+                background: #1E1B4B;
                 color: #ffffff;
-                box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+                box-shadow: 0 2px 8px rgba(30, 27, 75, 0.25);
               }
 
               .pill-tab-inactive {
@@ -75,3 +75,8 @@ body {
                 background: #f1f5f9;
                 color: #0f172a;
               }
+@layer components {
+  .input-sm {
+    @apply w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30;
+  }
+}

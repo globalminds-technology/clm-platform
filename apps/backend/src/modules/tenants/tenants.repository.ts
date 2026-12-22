@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
+import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { TenantStatus, SubscriptionTier, Role, UserStatus, type Tenant } from '@clm/shared-types';
 import { type CreateTenantDto } from './dto/create-tenant.dto';
 import { type UpdateTenantDto } from './dto/update-tenant.dto';
@@ -12,6 +13,12 @@ export class TenantsRepository {
 
   async create(dto: CreateTenantDto, passwordHash: string): Promise<Tenant> {
     return this.tenantContextService.withSystemContext(async client => {
+      // One email, one account: it must not be used by any other organization either.
+      const taken = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1;', [dto.adminEmail.toLowerCase().trim()]);
+      if (taken.rows.length > 0) {
+        throw new ConflictException(`The email '${dto.adminEmail}' is already used by an account. Use a different email.`);
+      }
+
       // 1. Insert Tenant record
       const tenantRes = await client.query(
         `INSERT INTO tenants (
@@ -102,6 +109,14 @@ export class TenantsRepository {
         orgMetadata,
       };
 
+      const requestedTier = (dto as any).tier || SubscriptionTier.COMMUNITY;
+      const planRes = await client.query(
+        'SELECT max_certificates, max_gateways FROM plans WHERE tier = $1 LIMIT 1;',
+        [requestedTier],
+      );
+      const planMaxCerts = Number(planRes.rows[0]?.max_certificates) || 50;
+      const planMaxGateways = Number(planRes.rows[0]?.max_gateways) || 2;
+
       // 1. Insert Tenant with ACTIVE status immediately (no admin approval delay required)
       const tenantRes = await client.query(
         `INSERT INTO tenants (
@@ -112,9 +127,9 @@ export class TenantsRepository {
           dto.organizationName,
           dto.slug,
           TenantStatus.ACTIVE,
-          SubscriptionTier.COMMUNITY,
-          50,
-          2,
+          requestedTier,
+          planMaxCerts,
+          planMaxGateways,
           JSON.stringify(settings),
         ],
       );
@@ -158,14 +173,22 @@ export class TenantsRepository {
   }
 
   async updateStatus(id: string, status: TenantStatus): Promise<Tenant | null> {
-    return this.tenantContextService.withSystemContext(async client => {
+    const tenant = await this.tenantContextService.withSystemContext(async client => {
       const res = await client.query(
         'UPDATE tenants SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *;',
         [status, id],
       );
       if (res.rows.length === 0) return null;
+      if (['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) {
+        await client.query(
+          `UPDATE auth_sessions SET revoked_at = NOW(), revoke_reason = 'TENANT_' || $2 WHERE tenant_id = $1 AND revoked_at IS NULL`,
+          [id, String(status)],
+        );
+      }
       return this.mapRowToTenant(res.rows[0]);
     });
+    if (tenant && ['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(String(status))) notifySessionsRevoked({ tenantId: id });
+    return tenant;
   }
 
   async findAll(): Promise<Tenant[]> {

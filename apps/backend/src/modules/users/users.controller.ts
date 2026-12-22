@@ -1,3 +1,4 @@
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
 import {
   Controller,
   Get,
@@ -10,9 +11,9 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
-import { Role, UserStatus, AuditActorType, AuditAction, type User, type InviteMemberRequest } from '@clm/shared-types';
+import { Role, AuditActorType, AuditAction, type User, type InviteMemberRequest, Permission } from '@clm/shared-types';
 import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create-user.dto';
+import { CreateUserDto, UpdateUserRoleDto, UpdateUserStatusDto } from './dto/create-user.dto';
 import { CurrentTenant } from '../../shared/tenancy/current-tenant.decorator';
 import { CurrentUser } from '../../shared/auth/current-user.decorator';
 import { Roles } from '../../shared/auth/roles.decorator';
@@ -40,7 +41,7 @@ export class UsersController {
 
   @Post('invite')
   @HttpCode(HttpStatus.CREATED)
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN)
+  @RequirePermission(Permission.USER_MANAGE)
   @ApiOperation({ summary: 'Invite a new team member and dispatch temporary credentials via email' })
   @ApiResponse({ status: 201, description: 'Member invited successfully' })
   @ApiResponse({ status: 409, description: 'User already exists in tenant' })
@@ -49,7 +50,7 @@ export class UsersController {
     @Body() body: InviteMemberRequest,
     @CurrentUser() user: any,
   ): Promise<User> {
-    const invitedUser = await this.usersService.invite(tenantId, body);
+    const invitedUser = await this.usersService.invite(tenantId, body, undefined, user?.role);
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
@@ -65,16 +66,16 @@ export class UsersController {
   }
 
   @Patch(':id/role')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN)
+  @RequirePermission(Permission.USER_MANAGE)
   @ApiOperation({ summary: 'Update employee role within tenant' })
   @ApiResponse({ status: 200, description: 'Role updated successfully' })
   async updateRole(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
-    @Body() body: { role: Role },
+    @Body() body: UpdateUserRoleDto,
     @CurrentUser() user: any,
   ): Promise<User> {
-    const updated = await this.usersService.updateRole(tenantId, id, body.role);
+    const updated = await this.usersService.updateRole(tenantId, id, body.role, user?.role);
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
@@ -90,13 +91,13 @@ export class UsersController {
   }
 
   @Patch(':id/status')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN)
+  @RequirePermission(Permission.USER_MANAGE)
   @ApiOperation({ summary: 'Activate or deactivate employee within tenant' })
   @ApiResponse({ status: 200, description: 'Status updated successfully' })
   async updateStatus(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
-    @Body() body: { status: UserStatus },
+    @Body() body: UpdateUserStatusDto,
     @CurrentUser() user: any,
   ): Promise<User> {
     const updated = await this.usersService.updateStatus(tenantId, id, body.status);
@@ -128,7 +129,7 @@ export class UsersController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN)
+  @RequirePermission(Permission.USER_MANAGE)
   @ApiOperation({ summary: 'Create a new user with Argon2id hashed password' })
   @ApiResponse({ status: 201, description: 'User created successfully' })
   @ApiResponse({ status: 409, description: 'Email already exists in tenant' })
@@ -137,7 +138,7 @@ export class UsersController {
     @Body() dto: CreateUserDto,
     @CurrentUser() user: any,
   ): Promise<User> {
-    const created = await this.usersService.create(tenantId, dto);
+    const created = await this.usersService.create(tenantId, dto, user?.role);
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,

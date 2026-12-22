@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1225" width="1600" height="1225" font-family="Segoe UI, Inter, Arial, sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker>
+</defs>
+<rect x="0" y="0" width="1600" height="1225" rx="0" fill="#f8fafc"/>
+<text x="40" y="46" font-size="28" font-weight="700" fill="#0f172a">CertFlow Platform — Architecture v3</text>
+<text x="40" y="72" font-size="14" font-weight="400" fill="#475569">Platform owner (us) → Tenants (our customers) → Products (CLM now, Monitoring later) → one Main Gateway per tenant → Substations</text>
+<text x="1560" y="46" font-size="13" font-weight="400" fill="#64748b" text-anchor="end">Updated 2026-12-09</text>
+<text x="1560" y="66" font-size="13" font-weight="400" fill="#64748b" text-anchor="end">Works like AWS: account → services → agent</text>
+<rect x="40" y="95" width="1100" height="182" rx="10" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1"/>
+<text x="56" y="116" font-size="12" font-weight="700" fill="#3730a3">PLATFORM OWNER — US  (only our staff)</text>
+<rect x="56" y="127" width="530" height="138" rx="10" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="72" y="153" font-size="17" font-weight="700" fill="#1e3a8a">Super Admin Portal :3002</text>
+<text x="72" y="173" font-size="12.5" font-weight="600" fill="#2563eb">Infrastructure &amp; operations</text>
+<circle cx="78" cy="196" r="3" fill="#2563eb"/>
+<text x="90" y="200" font-size="12" font-weight="400" fill="#1e293b">All main gateways &amp; substations</text>
+<circle cx="78" cy="216" r="3" fill="#2563eb"/>
+<text x="90" y="220" font-size="12" font-weight="400" fill="#1e293b">CA provider &amp; platform health</text>
+<circle cx="78" cy="236" r="3" fill="#2563eb"/>
+<text x="90" y="240" font-size="12" font-weight="400" fill="#1e293b">Never sees customer keys</text>
+<circle cx="330" cy="196" r="3" fill="#2563eb"/>
+<text x="342" y="200" font-size="12" font-weight="400" fill="#1e293b">Security events (anomalies)</text>
+<circle cx="330" cy="216" r="3" fill="#2563eb"/>
+<text x="342" y="220" font-size="12" font-weight="400" fill="#1e293b">Global audit (SOC 2)</text>
+<circle cx="330" cy="236" r="3" fill="#2563eb"/>
+<text x="342" y="240" font-size="12" font-weight="400" fill="#1e293b">Owner staff users &amp; roles</text>
+<rect x="602" y="127" width="522" height="138" rx="10" fill="#fff" stroke="#059669" stroke-width="1.5"/>
+<text x="618" y="153" font-size="17" font-weight="700" fill="#064e3b">SaaS Controller — Owner area :3001</text>
+<text x="618" y="173" font-size="12.5" font-weight="600" fill="#059669">Business, billing &amp; product governance</text>
+<circle cx="624" cy="196" r="3" fill="#059669"/>
+<text x="636" y="200" font-size="12" font-weight="400" fill="#1e293b">Tenants &amp; verification</text>
+<circle cx="624" cy="216" r="3" fill="#059669"/>
+<text x="636" y="220" font-size="12" font-weight="400" fill="#1e293b">Plans: monthly · quarterly · yearly</text>
+<circle cx="624" cy="236" r="3" fill="#059669"/>
+<text x="636" y="240" font-size="12" font-weight="400" fill="#1e293b">Agent &amp; product releases</text>
+<circle cx="872" cy="196" r="3" fill="#059669"/>
+<text x="884" y="200" font-size="12" font-weight="400" fill="#1e293b">Public listing + private offers</text>
+<circle cx="872" cy="216" r="3" fill="#059669"/>
+<text x="884" y="220" font-size="12" font-weight="400" fill="#1e293b">Metering → AWS bills tenant</text>
+<circle cx="872" cy="236" r="3" fill="#059669"/>
+<text x="884" y="240" font-size="12" font-weight="400" fill="#1e293b">Provision tenant main gateway</text>
+<rect x="40" y="290" width="1100" height="232" rx="10" fill="#faf5ff" stroke="#e9d5ff" stroke-width="1"/>
+<text x="56" y="311" font-size="12" font-weight="700" fill="#6b21a8">TENANT — OUR CUSTOMER  (like an AWS account · sees only its own data)</text>
+<rect x="56" y="322" width="350" height="190" rx="10" fill="#fff" stroke="#0d9488" stroke-width="1.5"/>
+<text x="72" y="348" font-size="16" font-weight="700" fill="#134e4a">SaaS Controller — Tenant area</text>
+<text x="72" y="368" font-size="12.5" font-weight="600" fill="#0d9488">Account console (like AWS console home)</text>
+<circle cx="78" cy="390" r="3" fill="#0d9488"/>
+<text x="90" y="394" font-size="12.5" font-weight="400" fill="#1e293b">Subscription &amp; bills (view)</text>
+<circle cx="78" cy="410" r="3" fill="#0d9488"/>
+<text x="90" y="414" font-size="12.5" font-weight="400" fill="#1e293b">Enabled products: CLM · Monitoring</text>
+<circle cx="78" cy="430" r="3" fill="#0d9488"/>
+<text x="90" y="434" font-size="12.5" font-weight="400" fill="#1e293b">Main Gateway — given at signup</text>
+<circle cx="78" cy="450" r="3" fill="#0d9488"/>
+<text x="90" y="454" font-size="12.5" font-weight="400" fill="#1e293b">Substations: register · enable products</text>
+<circle cx="78" cy="470" r="3" fill="#0d9488"/>
+<text x="90" y="474" font-size="12.5" font-weight="400" fill="#1e293b">Users, roles &amp; SSO</text>
+<circle cx="78" cy="490" r="3" fill="#0d9488"/>
+<text x="90" y="494" font-size="12.5" font-weight="400" fill="#1e293b">Request plan change / cancel</text>
+<rect x="420" y="322" width="360" height="190" rx="10" fill="#fff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="436" y="348" font-size="16" font-weight="700" fill="#4c1d95">Product 1: CLM — Tenant Portal :3000</text>
+<text x="436" y="368" font-size="12.5" font-weight="600" fill="#7c3aed">Certificate lifecycle (like EC2: a service)</text>
+<circle cx="442" cy="390" r="3" fill="#7c3aed"/>
+<text x="454" y="394" font-size="12.5" font-weight="400" fill="#1e293b">Inventory: cloud · expiry · bought from</text>
+<circle cx="442" cy="410" r="3" fill="#7c3aed"/>
+<text x="454" y="414" font-size="12.5" font-weight="400" fill="#1e293b">Purchase: new · renew · import manual</text>
+<circle cx="442" cy="430" r="3" fill="#7c3aed"/>
+<text x="454" y="434" font-size="12.5" font-weight="400" fill="#1e293b">Approvals by product owners (1..N)</text>
+<circle cx="442" cy="450" r="3" fill="#7c3aed"/>
+<text x="454" y="454" font-size="12.5" font-weight="400" fill="#1e293b">Execution profiles: OS · DB · cloud paths</text>
+<circle cx="442" cy="470" r="3" fill="#7c3aed"/>
+<text x="454" y="474" font-size="12.5" font-weight="400" fill="#1e293b">Substation jobs: allocated · done · failed</text>
+<circle cx="442" cy="490" r="3" fill="#7c3aed"/>
+<text x="454" y="494" font-size="12.5" font-weight="400" fill="#1e293b">Compliance policies &amp; expiry alerts</text>
+<rect x="794" y="322" width="330" height="190" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="810" y="348" font-size="16" font-weight="700" fill="#92400e">Product 2: Monitoring</text>
+<rect x="986" y="334" width="122" height="20" rx="10" fill="#fde68a"/>
+<text x="1047" y="348" font-size="10.5" font-weight="700" fill="#92400e" text-anchor="middle">COMING LATER</text>
+<text x="810" y="368" font-size="12.5" font-weight="600" fill="#d97706">Logs &amp; metrics (like CloudWatch)</text>
+<circle cx="816" cy="390" r="3" fill="#d97706"/>
+<text x="828" y="394" font-size="12.5" font-weight="400" fill="#1e293b">Logs: collect · search · filter</text>
+<circle cx="816" cy="410" r="3" fill="#d97706"/>
+<text x="828" y="414" font-size="12.5" font-weight="400" fill="#1e293b">Metrics: CPU · memory · disk · uptime</text>
+<circle cx="816" cy="430" r="3" fill="#d97706"/>
+<text x="828" y="434" font-size="12.5" font-weight="400" fill="#1e293b">Alarms: email · Slack · SMS</text>
+<circle cx="816" cy="450" r="3" fill="#d97706"/>
+<text x="828" y="454" font-size="12.5" font-weight="400" fill="#1e293b">Dashboards</text>
+<circle cx="816" cy="470" r="3" fill="#d97706"/>
+<text x="828" y="474" font-size="12.5" font-weight="400" fill="#1e293b">Only on substations where enabled</text>
+<path d="M231,512 V547" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M600,512 V547" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M959,512 V547" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="40" y="549" width="1100" height="58" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="60" y="573" font-size="15" font-weight="700" fill="#9a3412">Keycloak — single sign-on for every portal (OIDC / SAML)</text>
+<text x="60" y="595" font-size="12" font-weight="400" fill="#7c2d12">Owner realm with MFA (us) · one organization per tenant · Entra ID · On-prem AD / LDAP · Google · AWS IAM Identity Center · Okta · roles per product</text>
+<path d="M187,607 V676" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="40" y="630" width="1100" height="172" rx="12" fill="#1e3a8a"/>
+<text x="60" y="657" font-size="19" font-weight="700" fill="#fff">Platform Control Plane (NestJS)</text>
+<text x="1120" y="657" font-size="12" font-weight="400" fill="#bfdbfe" text-anchor="end">Shared by all products · tenant isolation (RLS) everywhere</text>
+<rect x="60" y="672" width="254" height="118" rx="8" fill="#eff6ff"/>
+<text x="74" y="696" font-size="14" font-weight="700" fill="#1e3a8a">Platform Core</text>
+<text x="74" y="717" font-size="12" font-weight="400" fill="#1e293b">Accounts · plans · metering</text>
+<text x="74" y="735" font-size="12" font-weight="400" fill="#1e293b">Product enablement</text>
+<text x="74" y="753" font-size="12" font-weight="400" fill="#1e293b">RBAC per product</text>
+<text x="74" y="771" font-size="12" font-weight="400" fill="#1e293b">Audit (append-only)</text>
+<rect x="328" y="672" width="254" height="118" rx="8" fill="#eff6ff"/>
+<text x="342" y="696" font-size="14" font-weight="700" fill="#1e3a8a">CLM Service</text>
+<text x="342" y="717" font-size="12" font-weight="400" fill="#1e293b">Request → Approve →</text>
+<text x="342" y="735" font-size="12" font-weight="400" fill="#1e293b">Procure → Deploy</text>
+<text x="342" y="753" font-size="12" font-weight="400" fill="#1e293b">Policy · CAA · budget</text>
+<text x="342" y="771" font-size="12" font-weight="400" fill="#1e293b">CA &amp; DNS workers</text>
+<rect x="596" y="672" width="254" height="118" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="610" y="696" font-size="14" font-weight="700" fill="#92400e">Monitoring Service (later)</text>
+<text x="610" y="717" font-size="12" font-weight="400" fill="#1e293b">Log &amp; metric ingest</text>
+<text x="610" y="735" font-size="12" font-weight="400" fill="#1e293b">Alarm rules</text>
+<text x="610" y="753" font-size="12" font-weight="400" fill="#1e293b">Dashboards</text>
+<text x="610" y="771" font-size="12" font-weight="400" fill="#1e293b">Retention per plan</text>
+<rect x="864" y="672" width="254" height="118" rx="8" fill="#dbeafe" stroke="#60a5fa" stroke-width="2"/>
+<text x="878" y="696" font-size="14" font-weight="700" fill="#1e3a8a">Main Gateway (hub)</text>
+<text x="878" y="717" font-size="12" font-weight="400" fill="#1e293b">One per tenant (logical)</text>
+<text x="878" y="735" font-size="12" font-weight="400" fill="#1e293b">mTLS ingress :4443</text>
+<text x="878" y="753" font-size="12" font-weight="400" fill="#1e293b">Job queue &amp; schedules</text>
+<text x="878" y="771" font-size="12" font-weight="400" fill="#1e293b">Jobs signed with KMS key</text>
+<path d="M300,805 V820" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="40" y="822" width="540" height="62" rx="10" fill="#fff" stroke="#334155" stroke-width="1.5"/>
+<text x="58" y="848" font-size="16" font-weight="700" fill="#0f172a">PostgreSQL 16</text>
+<text x="58" y="869" font-size="12" font-weight="400" fill="#64748b">Data &amp; isolation</text>
+<text x="200" y="846" font-size="12" font-weight="400" fill="#1e293b">RLS on every tenant table · accounts &amp; subscriptions</text>
+<text x="200" y="866" font-size="12" font-weight="400" fill="#1e293b">Gateways · jobs · certificates · approvals · audit</text>
+<path d="M723,805 V820" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="596" y="822" width="254" height="62" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="612" y="848" font-size="14" font-weight="700" fill="#92400e">Log &amp; metric store (later)</text>
+<text x="612" y="869" font-size="12" font-weight="400" fill="#78350f">Time-series + log search</text>
+<text x="560" y="912" font-size="12.5" font-weight="700" fill="#1d4ed8" text-anchor="middle">OUTBOUND ONLY · substation → main gateway · mTLS (client cert = identity) · poll every 5–10 min</text>
+<text x="560" y="932" font-size="12" font-weight="400" fill="#1e293b" text-anchor="middle">Pulls signed jobs for its enabled products only · pushes results (and logs/metrics later) · jobs prefetched ≤ 90 days</text>
+<g stroke="#1d4ed8" stroke-width="2.2" fill="none">
+<line x1="226" y1="972" x2="226" y2="946"/>
+<line x1="594" y1="972" x2="594" y2="946"/>
+<line x1="957" y1="972" x2="957" y2="946"/>
+<line x1="226" y1="946" x2="991" y2="946"/>
+</g>
+<path d="M991,946 V794" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#b)"/>
+<text x="1004" y="850" font-size="11" font-weight="400" fill="#b91c1c">Missed poll</text>
+<text x="1004" y="865" font-size="11" font-weight="400" fill="#b91c1c">→ health alert</text>
+<rect x="40" y="958" width="1100" height="202" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 5"/>
+<rect x="50" y="972" width="353" height="152" rx="10" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="66" y="997" font-size="15" font-weight="700" fill="#0f172a">NetMagic DC1</text>
+<rect x="337" y="983" width="52" height="20" rx="10" fill="#dcfce7"/>
+<text x="363" y="997" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">PROD</text>
+<text x="66" y="1015" font-size="12" font-weight="400" fill="#64748b">On-prem Linux VM · primary data center</text>
+<rect x="62" y="1024" width="329" height="24" rx="6" fill="#eff6ff"/>
+<text x="226.5" y="1041" font-size="12.5" font-weight="700" fill="#1e3a8a" text-anchor="middle">Substation agent (Linux)</text>
+<text x="66" y="1072" font-size="12" font-weight="600" fill="#334155">Products:</text>
+<rect x="130" y="1058" width="64" height="21" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+<text x="162" y="1073" font-size="11.5" font-weight="700" fill="#4c1d95" text-anchor="middle">CLM ✓</text>
+<rect x="202" y="1058" width="104" height="21" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+<text x="254" y="1073" font-size="11.5" font-weight="700" fill="#92400e" text-anchor="middle">Monitoring ✓</text>
+<text x="66" y="1096" font-size="12" font-weight="400" fill="#1e293b">• Local job cache — keeps running offline</text>
+<text x="66" y="1114" font-size="12" font-weight="400" fill="#1e293b">• NGINX · Apache · PostgreSQL · MongoDB</text>
+<rect x="418" y="972" width="353" height="152" rx="10" fill="#fff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="434" y="997" font-size="15" font-weight="700" fill="#0f172a">NTT DR1</text>
+<rect x="705" y="983" width="52" height="20" rx="10" fill="#fef3c7"/>
+<text x="731" y="997" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">DR</text>
+<text x="434" y="1015" font-size="12" font-weight="400" fill="#64748b">Windows Server · disaster recovery site</text>
+<rect x="430" y="1024" width="329" height="24" rx="6" fill="#eff6ff"/>
+<text x="594.5" y="1041" font-size="12.5" font-weight="700" fill="#1e3a8a" text-anchor="middle">Substation agent (Windows)</text>
+<text x="434" y="1072" font-size="12" font-weight="600" fill="#334155">Products:</text>
+<rect x="498" y="1058" width="64" height="21" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+<text x="530" y="1073" font-size="11.5" font-weight="700" fill="#4c1d95" text-anchor="middle">CLM ✓</text>
+<rect x="570" y="1058" width="104" height="21" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="622" y="1073" font-size="11.5" font-weight="600" fill="#64748b" text-anchor="middle">Monitoring off</text>
+<text x="434" y="1096" font-size="12" font-weight="400" fill="#1e293b">• Local job cache — keeps running offline</text>
+<text x="434" y="1114" font-size="12" font-weight="400" fill="#1e293b">• IIS · Windows cert store · MS SQL</text>
+<rect x="786" y="972" width="342" height="152" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+<text x="802" y="997" font-size="15" font-weight="700" fill="#0f172a">AWS ap-south-1</text>
+<rect x="1062" y="983" width="52" height="20" rx="10" fill="#dcfce7"/>
+<text x="1088" y="997" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">PROD</text>
+<text x="802" y="1015" font-size="12" font-weight="400" fill="#64748b">EC2 / EKS in customer VPC (IAM role)</text>
+<rect x="798" y="1024" width="318" height="24" rx="6" fill="#fef3c7"/>
+<text x="957" y="1041" font-size="12.5" font-weight="700" fill="#92400e" text-anchor="middle">Substation agent (cloud)</text>
+<text x="802" y="1072" font-size="12" font-weight="600" fill="#334155">Products:</text>
+<rect x="866" y="1058" width="64" height="21" rx="10" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+<text x="898" y="1073" font-size="11.5" font-weight="700" fill="#4c1d95" text-anchor="middle">CLM ✓</text>
+<rect x="938" y="1058" width="104" height="21" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+<text x="990" y="1073" font-size="11.5" font-weight="700" fill="#92400e" text-anchor="middle">Monitoring ✓</text>
+<text x="802" y="1096" font-size="12" font-weight="400" fill="#1e293b">• Local job cache — keeps running offline</text>
+<text x="802" y="1114" font-size="12" font-weight="400" fill="#1e293b">• ACM · ALB · Kubernetes secrets</text>
+<text x="60" y="1148" font-size="12.5" font-weight="600" fill="#0f172a">Substations named by origin: SELF Gateway 1 · NetMagic DC1 · DR1 · GCP · Azure · OCI — one agent, products switched on per substation (like CloudWatch per EC2)</text>
+<rect x="1180" y="95" width="380" height="182" rx="10" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<text x="1196" y="119" font-size="14" font-weight="700" fill="#0f172a">Same model as AWS</text>
+<text x="1196" y="146" font-size="12" font-weight="400" fill="#64748b">AWS</text>
+<text x="1350" y="146" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="146" font-size="12" font-weight="600" fill="#1e293b">Us (platform owner)</text>
+<text x="1196" y="167" font-size="12" font-weight="400" fill="#64748b">AWS account</text>
+<text x="1350" y="167" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="167" font-size="12" font-weight="600" fill="#1e293b">Tenant (our customer)</text>
+<text x="1196" y="188" font-size="12" font-weight="400" fill="#64748b">IAM users / roles</text>
+<text x="1350" y="188" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="188" font-size="12" font-weight="600" fill="#1e293b">Tenant users via SSO</text>
+<text x="1196" y="209" font-size="12" font-weight="400" fill="#64748b">Console home · billing</text>
+<text x="1350" y="209" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="209" font-size="12" font-weight="600" fill="#1e293b">SaaS Controller tenant area</text>
+<text x="1196" y="230" font-size="12" font-weight="400" fill="#64748b">EC2 · CloudWatch</text>
+<text x="1350" y="230" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="230" font-size="12" font-weight="600" fill="#1e293b">CLM · Monitoring</text>
+<text x="1196" y="251" font-size="12" font-weight="400" fill="#64748b">CloudWatch agent</text>
+<text x="1350" y="251" font-size="12" font-weight="400" fill="#94a3b8">→</text>
+<text x="1370" y="251" font-size="12" font-weight="600" fill="#1e293b">Substation agent</text>
+<rect x="1180" y="290" width="380" height="232" rx="10" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<text x="1196" y="314" font-size="14" font-weight="700" fill="#0f172a">Roles (from Keycloak groups, per product)</text>
+<text x="1196" y="342" font-size="12" font-weight="700" fill="#1e3a8a">Owner staff</text>
+<text x="1318" y="342" font-size="12" font-weight="400" fill="#334155">Super Admin · Operator · Billing</text>
+<text x="1196" y="364" font-size="12" font-weight="700" fill="#4c1d95">Tenant Admin</text>
+<text x="1318" y="364" font-size="12" font-weight="400" fill="#334155">account, substations, users, SSO</text>
+<text x="1196" y="386" font-size="12" font-weight="700" fill="#4c1d95">Cert Manager</text>
+<text x="1318" y="386" font-size="12" font-weight="400" fill="#334155">create · allocate · import (CLM)</text>
+<text x="1196" y="408" font-size="12" font-weight="700" fill="#4c1d95">Cert Creator</text>
+<text x="1318" y="408" font-size="12" font-weight="400" fill="#334155">purchase · import · choose targets</text>
+<text x="1196" y="430" font-size="12" font-weight="700" fill="#4c1d95">Approver</text>
+<text x="1318" y="430" font-size="12" font-weight="400" fill="#334155">approve only (product owner)</text>
+<text x="1196" y="452" font-size="12" font-weight="700" fill="#92400e">Monitoring user</text>
+<text x="1318" y="452" font-size="12" font-weight="400" fill="#334155">logs · alarms (later)</text>
+<text x="1196" y="474" font-size="12" font-weight="700" fill="#4c1d95">Auditor</text>
+<text x="1318" y="474" font-size="12" font-weight="400" fill="#334155">read-only (default for SSO)</text>
+<text x="1196" y="504" font-size="11.5" font-weight="400" fill="#64748b" font-style="italic">e.g. Approver in CLM, Viewer in Monitoring</text>
+<rect x="1180" y="549" width="380" height="58" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1196" y="572" font-size="13" font-weight="700" fill="#991b1b">Removed: Edge Console (:8080)</text>
+<text x="1196" y="592" font-size="12" font-weight="400" fill="#7f1d1d">No inbound access to any substation</text>
+<path d="M1140,700 H1160" fill="none" stroke="#475569" stroke-width="1.6"/>
+<path d="M1160,690 V990" fill="none" stroke="#475569" stroke-width="1.6"/>
+<path d="M1160,690 H1178" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1160,815 H1178" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1160,900 H1178" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M1160,990 H1178" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="1180" y="630" width="380" height="142" rx="10" fill="#fff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="1196" y="652" font-size="14" font-weight="700" fill="#155e75">Certificate issuers (CLM)</text>
+<text x="1196" y="672" font-size="12" font-weight="700" fill="#0e7490">Cloud-native — key stays in the cloud</text>
+<text x="1196" y="689" font-size="12" font-weight="400" fill="#1e293b">AWS ACM (export / no export) · GCP CM</text>
+<text x="1196" y="706" font-size="12" font-weight="400" fill="#1e293b">Azure Key Vault · Oracle OCI Certificates</text>
+<text x="1196" y="726" font-size="12" font-weight="700" fill="#0e7490">CSR-based — key made on the substation</text>
+<text x="1196" y="743" font-size="12" font-weight="400" fill="#1e293b">DigiCert · GlobalSign · Sectigo · GoDaddy (CA)</text>
+<text x="1196" y="760" font-size="12" font-weight="400" fill="#1e293b">Namecheap (resells Sectigo) · + Manual import</text>
+<rect x="1180" y="782" width="380" height="70" rx="10" fill="#fff" stroke="#0891b2" stroke-width="1.5"/>
+<text x="1196" y="803" font-size="14" font-weight="700" fill="#155e75">DNS providers (CNAME / TXT)</text>
+<text x="1196" y="822" font-size="12" font-weight="400" fill="#1e293b">Route 53 · Azure · Cloud DNS · Cloudflare · GoDaddy</text>
+<text x="1196" y="839" font-size="12" font-weight="400" fill="#1e293b">auto-insert CNAME, or show it for manual add</text>
+<rect x="1180" y="860" width="380" height="92" rx="10" fill="#fff" stroke="#059669" stroke-width="1.5"/>
+<text x="1196" y="882" font-size="14" font-weight="700" fill="#064e3b">Cloud marketplaces</text>
+<text x="1196" y="902" font-size="12" font-weight="400" fill="#1e293b">AWS (first) · Azure · GCP · Oracle</text>
+<text x="1196" y="920" font-size="12" font-weight="400" fill="#1e293b">Public listing + private offers · usage metering</text>
+<text x="1196" y="938" font-size="12" font-weight="400" fill="#1e293b">AWS bills the tenant and pays us — no invoices</text>
+<rect x="1180" y="964" width="380" height="54" rx="10" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<text x="1196" y="986" font-size="14" font-weight="700" fill="#0f172a">KMS + Private CA</text>
+<text x="1196" y="1006" font-size="12" font-weight="400" fill="#1e293b">Job-signing key · substation mTLS certificates</text>
+<rect x="1180" y="1030" width="380" height="130" rx="10" fill="#1e3a8a"/>
+<text x="1196" y="1054" font-size="14" font-weight="700" fill="#fff">Products on one platform</text>
+<text x="1196" y="1076" font-size="12" font-weight="400" fill="#dbeafe">• Product 1: CLM — now</text>
+<text x="1196" y="1095" font-size="12" font-weight="400" fill="#dbeafe">• Product 2: Monitoring — later</text>
+<text x="1196" y="1114" font-size="12" font-weight="400" fill="#dbeafe">• Same substations, same SSO, same billing</text>
+<text x="1196" y="1133" font-size="12" font-weight="400" fill="#dbeafe">• Enable a product per tenant, then per substation</text>
+<text x="1196" y="1152" font-size="12" font-weight="400" fill="#dbeafe">• Each product adds its own job types</text>
+<rect x="40" y="1174" width="1520" height="36" rx="8" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
+<text x="800" y="1197" font-size="14" fill="#14532d" text-anchor="middle"><tspan font-weight="700">Security: </tspan>Private keys are generated on the substation or stay in the cloud (ACM / KMS) — the platform only handles CSRs, public certificates and ciphertext it cannot decrypt.</text>
+</svg>

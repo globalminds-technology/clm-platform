@@ -1,11 +1,14 @@
-import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
+import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus, NotFoundException, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import * as fs from 'fs';
 import * as path from 'path';
 import { GatewaysService } from './gateways.service';
 import { Public } from '../../shared/auth/public.decorator';
 import { GatewayHeartbeatDto } from './dto/gateway-heartbeat.dto';
 import { GatewayCommandAckDto } from './dto/gateway-command-ack.dto';
+import { GatewayCredentialGuard } from './gateway-credential.guard';
+import { LegacyIngressGuard } from './legacy-ingress.guard';
 import { IsString, IsNotEmpty } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -32,15 +35,17 @@ export class IngressEnrollDto {
 }
 
 @ApiTags('Gateway Ingress')
+@SkipThrottle() // substations behind one NAT address poll often; they authenticate per request
 @Controller('ingress/gateway')
 export class GatewayIngressController {
   constructor(private readonly gatewaysService: GatewaysService) {}
 
   @Public()
+  @UseGuards(LegacyIngressGuard)
   @Post('enroll')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Satellite gateway enrollment handshake via bootstrap token' })
-  @ApiResponse({ status: 200, description: 'Gateway registered and activated' })
+  @ApiResponse({ status: 200, description: 'Gateway activated. Response includes gatewaySecret, shown only once.' })
   async enroll(@Body() dto: IngressEnrollDto) {
     return this.gatewaysService.enrollWithToken(
       dto.token,
@@ -51,6 +56,9 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @UseGuards(LegacyIngressGuard, GatewayCredentialGuard)
+  @ApiBearerAuth()
+  @ApiHeader({ name: 'X-Gateway-Id', required: true })
   @Post('heartbeat')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Satellite gateway heartbeat beacon and pending command fetch' })
@@ -60,6 +68,9 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @UseGuards(LegacyIngressGuard, GatewayCredentialGuard)
+  @ApiBearerAuth()
+  @ApiHeader({ name: 'X-Gateway-Id', required: true })
   @Post('command-ack')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Satellite gateway command completion acknowledgment' })
@@ -88,6 +99,32 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @Get('install.ps1')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  @ApiOperation({ summary: 'Windows installer for the substation (PowerShell)' })
+  getWindowsInstaller(): string {
+    for (const p of [
+      path.resolve(__dirname, '../../../../gateway/scripts/install.ps1'),
+      path.resolve(process.cwd(), 'apps/gateway/scripts/install.ps1'),
+      path.resolve(process.cwd(), '../gateway/scripts/install.ps1'),
+      path.resolve(__dirname, '../../../gateway/scripts/install.ps1'),
+    ]) {
+      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
+    }
+    return `throw "[ERROR] Installer script not found on the control plane."`;
+  }
+
+  @Public()
+  @Get('hub-ca.pem')
+  @Header('Content-Type', 'application/x-pem-file')
+  @ApiOperation({ summary: 'CA certificate the substation uses to verify the hub (public data)' })
+  getHubCa(): string {
+    const pem = this.gatewaysService.hubCaPem();
+    if (!pem) throw new NotFoundException('Hub CA is not configured on this control plane (HUB_CA_CERT_FILE)');
+    return pem;
+  }
+
+  @Public()
   @Get('cloudformation.yaml')
   @Header('Content-Type', 'text/yaml')
   @Header('Content-Disposition', 'attachment; filename="clm-satellite-gateway.yaml"')
@@ -107,6 +144,7 @@ export class GatewayIngressController {
   }
 
   @Public()
+  @UseGuards(LegacyIngressGuard)
   @Get('runner.js')
   @Header('Content-Type', 'application/javascript')
   @ApiOperation({ summary: 'Download standalone satellite gateway runner script' })

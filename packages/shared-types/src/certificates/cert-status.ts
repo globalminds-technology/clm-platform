@@ -5,6 +5,8 @@ export enum CertStatus {
   REVOKED = 'REVOKED',
   PENDING_VALIDATION = 'PENDING_VALIDATION',
   PENDING_DEPLOYMENT = 'PENDING_DEPLOYMENT',
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
+  AWAITING_CA_VERIFICATION = 'AWAITING_CA_VERIFICATION',
   RENEWAL_FAILED = 'RENEWAL_FAILED',
 }
 
@@ -29,6 +31,7 @@ export enum CertificateTrackingMode {
   MANAGED_CLOUD = 'MANAGED_CLOUD', // AWS ACM, CloudFront, Route53 zero-touch
   MANAGED_GATEWAY = 'MANAGED_GATEWAY', // Satellite Gateway on-prem / VM webserver
   PRIVATE_PKI = 'PRIVATE_PKI', // Internal service mesh / mTLS
+  ACME_CLIENT = 'ACME_CLIENT', // Issued to an ACME client (cert-manager, certbot) by the CertFlow ACME server
 }
 
 

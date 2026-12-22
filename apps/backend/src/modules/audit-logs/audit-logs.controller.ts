@@ -29,8 +29,8 @@ export class AuditLogsController {
   }
 
   @Get('global')
-  @Roles(Role.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Retrieve system-wide global audit ledger across all tenants (Super Admin only)' })
+  @Roles(Role.SUPER_ADMIN, Role.SAAS_OPERATOR)
+  @ApiOperation({ summary: 'Retrieve system-wide global audit ledger across all tenants (Super Admin / SaaS Operator)' })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
   @ApiResponse({ status: 200, description: 'Global audit ledger returned' })

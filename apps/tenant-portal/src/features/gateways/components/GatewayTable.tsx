@@ -5,11 +5,11 @@ import {
   Shield,
   Search,
   Plus,
-  Lock,
   Eye,
 } from 'lucide-react';
-import { GatewayStatus, TenantStatus, type Gateway, type Tenant } from '@clm/shared-types';
-import { StatusBadge, ConfirmDialog } from '@clm/ui';
+import { GatewayStatus, type Gateway, type Tenant } from '@clm/shared-types';
+import { StatusBadge, ConfirmDialog, EmptyState } from '@clm/ui';
+import { SubstationExample } from './SubstationExample';
 
 interface GatewayTableProps {
   gateways: Gateway[];
@@ -24,7 +24,7 @@ interface GatewayTableProps {
 
 export const GatewayTable: React.FC<GatewayTableProps> = ({
   gateways,
-  currentTenant,
+  currentTenant: _currentTenant,
   onOpenEnroll,
   onDeleteGateway,
   onDeleteOfflineGateways,
@@ -37,7 +37,6 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
   const [gatewayToDelete, setGatewayToDelete] = useState<Gateway | null>(null);
   const [showCleanOfflineConfirm, setShowCleanOfflineConfirm] = useState(false);
 
-  const isPendingApproval = currentTenant?.status === TenantStatus.PENDING_APPROVAL;
 
   const offlineCount = gateways.filter((g) => g.status === GatewayStatus.OFFLINE).length;
   const onlineCount = gateways.filter((g) => g.status === GatewayStatus.ONLINE).length;
@@ -57,32 +56,14 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
 
   if (gateways.length === 0) {
     return (
-      <div className="p-12 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-3">
-        <div className="h-12 w-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-          <Server className="h-6 w-6" />
-        </div>
-        <div className="space-y-1">
-          <div className="font-extrabold text-sm text-[#0F172A]">No Gateways Enrolled</div>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Your workspace does not have any active satellite daemons connected. Click below to enroll your first gateway.
-          </p>
-        </div>
-        {isPendingApproval ? (
-          <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-400 text-xs font-bold border border-slate-200 cursor-not-allowed">
-            <Lock className="h-4 w-4 text-slate-400" />
-            <span>Enrollment Locked During Review</span>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={onOpenEnroll}
-            className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Enroll Gateway Daemon</span>
-          </button>
-        )}
-      </div>
+      <EmptyState
+        icon={<Server className="h-7 w-7" />}
+        title="Connect your first substation"
+        description="A substation is a small program on your server. It installs and renews certificates there by itself, using only outgoing connections."
+        action={{ label: 'Add a substation', onClick: onOpenEnroll, icon: <Plus className="h-4 w-4" /> }}
+        className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40"
+        preview={<SubstationExample />}
+      />
     );
   }
 
@@ -193,15 +174,22 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                         <div className="flex items-center gap-3">
                           <div
                             className={`h-9 w-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${isOnline
-                                ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
-                                : 'bg-slate-100 text-slate-400'
+                              ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
+                              : 'bg-slate-100 text-slate-400'
                               }`}
                           >
                             <Server className="h-4.5 w-4.5" />
                           </div>
                           <div>
                             <div className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                              <span>{gw.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => onViewDetails(gw)}
+                                className="hover:text-blue-600 transition-colors cursor-pointer text-left"
+                                title="View Gateway Details"
+                              >
+                                {gw.name}
+                              </button>
                               {isOnline && (
                                 <span className="relative flex h-2 w-2" title="Actively Heartbeating">
                                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -220,7 +208,15 @@ export const GatewayTable: React.FC<GatewayTableProps> = ({
                       <td className="py-3.5 px-4">
                         <StatusBadge
                           variant={isOnline ? 'healthy' : isProvisioning ? 'warning' : 'critical'}
-                          label={isOnline ? 'ONLINE' : isProvisioning ? 'IN PROGRESS' : gw.status}
+                          label={
+                            isOnline
+                              ? 'ONLINE'
+                              : (gw.labels as any)?.awsTerminationStatus === 'TERMINATED_IN_AWS'
+                                ? 'TERMINATED IN AWS'
+                                : isProvisioning
+                                  ? 'IN PROGRESS'
+                                  : gw.status
+                          }
                         />
                       </td>
 

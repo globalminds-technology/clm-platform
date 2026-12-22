@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Upload, Download } from 'lucide-react';
-import { Modal } from '@clm/ui';
+import { Modal, InfoBubble } from '@clm/ui';
 import type { Release } from '../../../types';
 
 interface ReleasesViewProps {
   releases: Release[];
+<<<<<<< HEAD
   onPublishRelease: (data: {
     version: string;
     summary: string;
@@ -13,6 +14,9 @@ interface ReleasesViewProps {
     downloadUrl?: string;
     cvePatches?: string[];
   }) => Promise<void>;
+=======
+  onPublishRelease: (version: string, summary: string, downloadUrl: string, sha256: string) => Promise<void>;
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
 }
 
 export const ReleasesView: React.FC<ReleasesViewProps> = ({
@@ -22,6 +26,7 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [newVersion, setNewVersion] = useState('v1.3.0');
   const [newSummary, setNewSummary] = useState('');
+<<<<<<< HEAD
   const [channel, setChannel] = useState<'STABLE_ENTERPRISE' | 'BETA' | 'SECURITY_CRITICAL'>('STABLE_ENTERPRISE');
   const [sha256, setSha256] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
@@ -48,17 +53,34 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+=======
+  const [downloadUrl, setDownloadUrl] = useState('');
+  const [sha256, setSha256] = useState('');
+  const canPublish = !!newVersion && /^https:\/\//.test(downloadUrl.trim()) && /^[0-9a-fA-F]{64}$/.test(sha256.trim());
+
+  const handlePublish = async () => {
+    if (!canPublish) return;
+    await onPublishRelease(newVersion, newSummary, downloadUrl, sha256);
+    setShowModal(false);
+    setNewSummary('');
+    setDownloadUrl('');
+    setSha256('');
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
   };
 
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-[28px] soft-card p-6 mr-3 space-y-4">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-slate-900">Gateway Version Release Manager</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts.
-            </p>
+            <InfoBubble
+              variant="info"
+              title="Gateway Version Release Manager"
+              content="Publish official daemon binaries. Connected customer gateways in Tenant Portals receive automated 1-click rolling upgrade prompts. Tracks adoption rates and SHA256 verification."
+              iconClassName="h-3.5 w-3.5 text-slate-400"
+              className="shrink-0"
+            />
           </div>
           <button
             type="button"
@@ -127,6 +149,7 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
             />
           </div>
           <div>
+<<<<<<< HEAD
             <label className="text-xs font-bold text-slate-700">Release Channel</label>
             <select
               value={channel}
@@ -137,6 +160,27 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
               <option value="BETA">BETA</option>
               <option value="SECURITY_CRITICAL">SECURITY_CRITICAL</option>
             </select>
+=======
+            <label className="text-xs font-bold text-slate-700">Binary download URL (https)</label>
+            <input
+              type="url"
+              value={downloadUrl}
+              onChange={(e) => setDownloadUrl(e.target.value)}
+              placeholder="https://releases.example.com/substation/2.1.0/clm-substation-linux-amd64"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-700">SHA-256 of the binary</label>
+            <input
+              type="text"
+              value={sha256}
+              onChange={(e) => setSha256(e.target.value)}
+              placeholder="64 hex characters"
+              className="w-full mt-1 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">Substations verify the download against this hash before upgrading.</p>
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
           </div>
           <div>
             <label className="text-xs font-bold text-slate-700">Release Changelog & Security Advisories</label>
@@ -190,7 +234,11 @@ export const ReleasesView: React.FC<ReleasesViewProps> = ({
             <button
               type="button"
               onClick={handlePublish}
+<<<<<<< HEAD
               disabled={isSubmitting || !newVersion || !newSummary}
+=======
+              disabled={!canPublish}
+>>>>>>> 1114100fefd5e9fa512c50f104d88888d61c982b
               className="primary-gradient-btn px-4 py-2 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
             >
               {isSubmitting ? 'Publishing...' : 'Publish Release'}

@@ -1,0 +1,330 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" width="1600" height="1200" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1200" fill="#f8fafc"/>
+
+  <!-- ============ HEADER ============ -->
+  <text x="40" y="46" font-size="28" font-weight="700" fill="#0f172a">CertFlow — CLM Architecture v2</text>
+  <text x="40" y="72" font-size="14" fill="#475569">Hub (main station) + substations · Pull-only over mTLS · Keycloak SSO · Product-owner approvals · Cloud marketplace billing</text>
+  <text x="1560" y="46" font-size="13" fill="#64748b" text-anchor="end">Updated 2026-12-08</text>
+  <text x="1560" y="66" font-size="13" fill="#64748b" text-anchor="end">Replaces v1 (Edge Console removed)</text>
+
+  <!-- ============ PORTALS ============ -->
+  <!-- Super Admin -->
+  <rect x="40" y="95" width="356" height="250" rx="12" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <path d="M52,95 h332 a12,12 0 0 1 12,12 v55 h-356 v-55 a12,12 0 0 1 12,-12 z" fill="#dbeafe"/>
+  <text x="58" y="124" font-size="18" font-weight="700" fill="#1e3a8a">Super Admin Portal :3002</text>
+  <text x="58" y="148" font-size="13" font-weight="600" fill="#2563eb">Infrastructure &amp; Operations (vendor)</text>
+  <g font-size="13" fill="#1e293b">
+    <circle cx="62" cy="179" r="3" fill="#2563eb"/><text x="74" y="183">Fleet substations: versions &amp; health</text>
+    <circle cx="62" cy="200" r="3" fill="#2563eb"/><text x="74" y="204">On-premises VMs</text>
+    <circle cx="62" cy="221" r="3" fill="#2563eb"/><text x="74" y="225">CA provider health</text>
+    <circle cx="62" cy="242" r="3" fill="#2563eb"/><text x="74" y="246">Platform health</text>
+    <circle cx="62" cy="263" r="3" fill="#2563eb"/><text x="74" y="267">Security events (anomaly alerts)</text>
+    <circle cx="62" cy="284" r="3" fill="#2563eb"/><text x="74" y="288">Operational &amp; global audit (SOC 2)</text>
+    <circle cx="62" cy="305" r="3" fill="#2563eb"/><text x="74" y="309">Vendor users &amp; roles (RBAC)</text>
+  </g>
+  <text x="58" y="334" font-size="12" font-style="italic" fill="#64748b">Sees health &amp; usage only — never customer keys</text>
+
+  <!-- SaaS Controller -->
+  <rect x="411" y="95" width="356" height="250" rx="12" fill="#ffffff" stroke="#059669" stroke-width="1.5"/>
+  <path d="M423,95 h332 a12,12 0 0 1 12,12 v55 h-356 v-55 a12,12 0 0 1 12,-12 z" fill="#d1fae5"/>
+  <text x="429" y="124" font-size="18" font-weight="700" fill="#064e3b">SaaS Controller Portal :3001</text>
+  <text x="429" y="148" font-size="13" font-weight="600" fill="#059669">Business, Governance &amp; Billing (vendor)</text>
+  <g font-size="13" fill="#1e293b">
+    <circle cx="433" cy="179" r="3" fill="#059669"/><text x="445" y="183">Organizations &amp; verification queue</text>
+    <circle cx="433" cy="200" r="3" fill="#059669"/><text x="445" y="204">Plans: one-time · monthly · quarterly · yearly</text>
+    <circle cx="433" cy="221" r="3" fill="#059669"/><text x="445" y="225">Marketplace: public listing + private deals</text>
+    <circle cx="433" cy="242" r="3" fill="#059669"/><text x="445" y="246">Private offers (AWS · Azure · GCP · OCI)</text>
+    <circle cx="433" cy="263" r="3" fill="#059669"/><text x="445" y="267">Subscriptions &amp; change/cancel requests</text>
+    <circle cx="433" cy="284" r="3" fill="#059669"/><text x="445" y="288">Usage metering → AWS bills the customer</text>
+    <circle cx="433" cy="305" r="3" fill="#059669"/><text x="445" y="309">Gateway agent releases</text>
+    <circle cx="433" cy="326" r="3" fill="#059669"/><text x="445" y="330">Vendor users &amp; roles (RBAC)</text>
+  </g>
+
+  <!-- Tenant Portal -->
+  <rect x="782" y="95" width="356" height="250" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5"/>
+  <path d="M794,95 h332 a12,12 0 0 1 12,12 v55 h-356 v-55 a12,12 0 0 1 12,-12 z" fill="#ede9fe"/>
+  <text x="800" y="124" font-size="18" font-weight="700" fill="#4c1d95">Tenant Portal (CLM Admin) :3000</text>
+  <text x="800" y="148" font-size="13" font-weight="600" fill="#7c3aed">Customer CLM Workspace</text>
+  <g font-size="13" fill="#1e293b">
+    <circle cx="804" cy="179" r="3" fill="#7c3aed"/><text x="816" y="183">Inventory: cloud · expiry · bought from</text>
+    <circle cx="804" cy="200" r="3" fill="#7c3aed"/><text x="816" y="204">Purchase: new · renew · import manual</text>
+    <circle cx="804" cy="221" r="3" fill="#7c3aed"/><text x="816" y="225">Approvals by product owners (1 or many)</text>
+    <circle cx="804" cy="242" r="3" fill="#7c3aed"/><text x="816" y="246">Substation install, health &amp; job counts</text>
+    <circle cx="804" cy="263" r="3" fill="#7c3aed"/><text x="816" y="267">Execution profiles: OS · DB · cloud paths</text>
+    <circle cx="804" cy="284" r="3" fill="#7c3aed"/><text x="816" y="288">Integrations: CA · cloud · DNS</text>
+    <circle cx="804" cy="305" r="3" fill="#7c3aed"/><text x="816" y="309">Compliance policies &amp; alerts</text>
+    <circle cx="804" cy="326" r="3" fill="#7c3aed"/><text x="816" y="330">Team &amp; SSO: roles, approvers, products</text>
+  </g>
+
+  <!-- portal -> keycloak arrows -->
+  <g stroke="#475569" stroke-width="1.6" fill="none">
+    <line x1="218" y1="345" x2="218" y2="373" marker-end="url(#arr)"/>
+    <line x1="589" y1="345" x2="589" y2="373" marker-end="url(#arr)"/>
+    <line x1="960" y1="345" x2="960" y2="373" marker-end="url(#arr)"/>
+  </g>
+
+  <!-- ============ KEYCLOAK ============ -->
+  <rect x="40" y="375" width="1100" height="65" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="60" y="402" font-size="16" font-weight="700" fill="#9a3412">Keycloak — Identity broker (OIDC / SAML)</text>
+  <text x="1120" y="402" font-size="12.5" font-weight="600" fill="#ea580c" text-anchor="end">Single sign-on for all portals</text>
+  <text x="60" y="426" font-size="12.5" fill="#7c2d12">One organization per tenant · Microsoft Entra ID · On-prem AD / LDAP · Google · AWS IAM Identity Center · Okta · Vendor realm with MFA</text>
+
+  <line x1="187" y1="440" x2="187" y2="513" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)"/>
+
+  <!-- ============ CONTROL PLANE ============ -->
+  <rect x="40" y="470" width="1100" height="170" rx="12" fill="#1e3a8a"/>
+  <text x="60" y="500" font-size="20" font-weight="700" fill="#ffffff">NestJS Control Plane</text>
+  <text x="1120" y="500" font-size="12.5" fill="#bfdbfe" text-anchor="end">Shared backend · stateless · horizontally scaled</text>
+
+  <g>
+    <rect x="60" y="515" width="254" height="113" rx="8" fill="#eff6ff"/>
+    <rect x="328" y="515" width="254" height="113" rx="8" fill="#eff6ff"/>
+    <rect x="596" y="515" width="254" height="113" rx="8" fill="#eff6ff"/>
+    <rect x="864" y="515" width="254" height="113" rx="8" fill="#dbeafe" stroke="#60a5fa" stroke-width="2"/>
+  </g>
+  <g font-size="14" font-weight="700" fill="#1e3a8a">
+    <text x="74" y="539">Portal API :4000</text>
+    <text x="342" y="539">Certificate Workflow</text>
+    <text x="610" y="539">Workers (pg-boss)</text>
+    <text x="878" y="539">Substation Ingress :4443</text>
+  </g>
+  <g font-size="12" fill="#1e293b">
+    <text x="74" y="560">OIDC / JWT (Keycloak JWKS)</text>
+    <text x="74" y="578">RBAC + project scope guard</text>
+    <text x="74" y="596">Tenant context → RLS</text>
+    <text x="74" y="614">Audit on every action</text>
+
+    <text x="342" y="560">Request → Approve →</text>
+    <text x="342" y="578">Procure → Deploy</text>
+    <text x="342" y="596">Policy · CAA · product budget</text>
+    <text x="342" y="614">Product-owner approvals (1..N)</text>
+
+    <text x="610" y="560">CA ordering &amp; wallet checks</text>
+    <text x="610" y="578">DNS validation polling</text>
+    <text x="610" y="596">Renewals · gateway health</text>
+    <text x="610" y="614">Marketplace metering</text>
+
+    <text x="878" y="560">mTLS only · client cert = identity</text>
+    <text x="878" y="578">Poll · claim · progress · result</text>
+    <text x="878" y="596">Jobs signed with KMS key</text>
+    <text x="878" y="614">Discovery inventory intake</text>
+  </g>
+
+  <!-- CP <-> DB -->
+  <line x1="390" y1="643" x2="390" y2="667" stroke="#475569" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+
+  <!-- ============ POSTGRES ============ -->
+  <rect x="40" y="670" width="700" height="82" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+  <text x="60" y="702" font-size="18" font-weight="700" fill="#0f172a">PostgreSQL 16</text>
+  <text x="60" y="726" font-size="12.5" fill="#64748b">Data &amp; isolation layer</text>
+  <line x1="240" y1="684" x2="240" y2="738" stroke="#cbd5e1"/>
+  <text x="256" y="702" font-size="12.5" fill="#1e293b">RLS on every tenant table · Cert requests &amp; approvals</text>
+  <text x="256" y="722" font-size="12.5" fill="#1e293b">Gateway jobs &amp; events · Subscriptions &amp; metering</text>
+  <text x="256" y="742" font-size="12.5" fill="#1e293b">Audit logs (append-only) · Security events</text>
+
+  <!-- ============ OUTBOUND CHANNEL ============ -->
+  <g font-size="12" fill="#1e293b">
+    <text x="758" y="684" font-weight="700" fill="#1d4ed8">OUTBOUND ONLY · substation → hub</text>
+    <text x="758" y="704">mTLS — client cert = identity</text>
+    <text x="758" y="722">Poll every 5–10 min (+ jitter)</text>
+    <text x="758" y="740">Pull signed jobs, push results</text>
+    <text x="758" y="758">Jobs prefetched ≤ 90 days ahead</text>
+  </g>
+  <text x="1006" y="700" font-size="11" fill="#b91c1c">Missed poll</text>
+  <text x="1006" y="715" font-size="11" fill="#b91c1c">→ health alert</text>
+
+  <g stroke="#1d4ed8" stroke-width="2.2" fill="none">
+    <line x1="226" y1="820" x2="226" y2="790"/>
+    <line x1="594" y1="820" x2="594" y2="790"/>
+    <line x1="962" y1="820" x2="962" y2="790"/>
+    <line x1="226" y1="790" x2="991" y2="790"/>
+    <line x1="991" y1="790" x2="991" y2="632" marker-end="url(#arrB)"/>
+  </g>
+
+  <!-- ============ CUSTOMER INFRASTRUCTURE ============ -->
+  <rect x="40" y="805" width="1100" height="235" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 5"/>
+
+  <!-- Gateway 1 -->
+  <rect x="50" y="822" width="353" height="152" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="66" y="848" font-size="15" font-weight="700" fill="#0f172a">NetMagic DC1</text>
+  <rect x="337" y="834" width="52" height="20" rx="10" fill="#dcfce7"/><text x="363" y="848" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">PROD</text>
+  <text x="66" y="866" font-size="12" fill="#64748b">On-prem VM · primary data center</text>
+  <rect x="62" y="876" width="329" height="26" rx="6" fill="#eff6ff"/>
+  <text x="226" y="894" font-size="12.5" font-weight="700" fill="#1e3a8a" text-anchor="middle">CLM Substation (Go agent, Linux)</text>
+  <g font-size="12" fill="#1e293b">
+    <text x="66" y="922">• Local job cache — keeps running offline</text>
+    <text x="66" y="940">• Local keystore — keys generated here</text>
+    <text x="66" y="958">• NGINX · Apache · PostgreSQL · MongoDB</text>
+  </g>
+
+  <!-- Gateway 2 -->
+  <rect x="418" y="822" width="353" height="152" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="434" y="848" font-size="15" font-weight="700" fill="#0f172a">NTT DR1</text>
+  <rect x="705" y="834" width="52" height="20" rx="10" fill="#fef3c7"/><text x="731" y="848" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">DR</text>
+  <text x="434" y="866" font-size="12" fill="#64748b">Windows Server · disaster recovery site</text>
+  <rect x="430" y="876" width="329" height="26" rx="6" fill="#eff6ff"/>
+  <text x="594" y="894" font-size="12.5" font-weight="700" fill="#1e3a8a" text-anchor="middle">CLM Substation (Go agent, Windows)</text>
+  <g font-size="12" fill="#1e293b">
+    <text x="434" y="922">• Local job cache — keeps running offline</text>
+    <text x="434" y="940">• Local keystore — keys generated here</text>
+    <text x="434" y="958">• IIS · Windows cert store · MS SQL</text>
+  </g>
+
+  <!-- Gateway 3 -->
+  <rect x="786" y="822" width="342" height="152" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="802" y="848" font-size="15" font-weight="700" fill="#0f172a">AWS ap-south-1</text>
+  <rect x="1062" y="834" width="52" height="20" rx="10" fill="#dcfce7"/><text x="1088" y="848" font-size="11" font-weight="700" fill="#166534" text-anchor="middle">PROD</text>
+  <text x="802" y="866" font-size="12" fill="#64748b">EC2 / EKS in customer VPC (IAM role)</text>
+  <rect x="798" y="876" width="318" height="26" rx="6" fill="#fef3c7"/>
+  <text x="957" y="894" font-size="12.5" font-weight="700" fill="#92400e" text-anchor="middle">CLM Substation (Go agent, cloud)</text>
+  <g font-size="12" fill="#1e293b">
+    <text x="802" y="922">• Local job cache — keeps running offline</text>
+    <text x="802" y="940">• ACM export / import via local IAM role</text>
+    <text x="802" y="958">• ALB · K8s Secrets · NGINX ingress</text>
+  </g>
+
+  <text x="60" y="1002" font-size="14" font-weight="700" fill="#0f172a">Customer infrastructure — substations named by origin: SELF Gateway 1 · NetMagic · DR1 · GCP · Azure · OCI</text>
+  <text x="60" y="1026" font-size="12.5" fill="#334155"><tspan font-weight="700">Apply jobs:</tspan> CSR · install to customer paths (Linux · Windows · DB · cloud) · reload · verify · rollback   <tspan font-weight="700">Data jobs:</tspan> LBs · subdomains · certs → hub</text>
+
+  <!-- ============ RIGHT COLUMN ============ -->
+  <!-- Removed -->
+  <rect x="1180" y="95" width="380" height="88" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="1196" y="119" font-size="13.5" font-weight="700" fill="#991b1b">Removed: Edge Console (Gateway Portal :8080)</text>
+  <text x="1196" y="140" font-size="12" fill="#7f1d1d">Gateway health, jobs and mTLS status now live in</text>
+  <text x="1196" y="157" font-size="12" fill="#7f1d1d">Tenant Portal → Substations. No SSO jump and no</text>
+  <text x="1196" y="174" font-size="12" fill="#7f1d1d">inbound connection to any substation.</text>
+
+  <!-- Roles -->
+  <rect x="1180" y="198" width="380" height="164" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="1196" y="222" font-size="14" font-weight="700" fill="#0f172a">Roles (from Keycloak SSO groups)</text>
+  <g font-size="12">
+    <text x="1196" y="248" font-weight="700" fill="#1e3a8a">Vendor roles</text><text x="1305" y="248" fill="#334155">Super Admin · Operator · Billing</text>
+    <text x="1196" y="268" font-weight="700" fill="#4c1d95">Tenant Admin</text><text x="1305" y="268" fill="#334155">substations, updates, users, certs</text>
+    <text x="1196" y="288" font-weight="700" fill="#4c1d95">Cert Manager</text><text x="1305" y="288" fill="#334155">create · allocate to substation · import</text>
+    <text x="1196" y="308" font-weight="700" fill="#4c1d95">Cert Creator</text><text x="1305" y="308" fill="#334155">purchase · import · choose targets</text>
+    <text x="1196" y="328" font-weight="700" fill="#4c1d95">Approver</text><text x="1305" y="328" fill="#334155">approve only (product owner)</text>
+    <text x="1196" y="348" font-weight="700" fill="#4c1d95">Auditor</text><text x="1305" y="348" fill="#334155">read-only (default for SSO users)</text>
+  </g>
+
+  <!-- CP -> externals bus -->
+  <g stroke="#475569" stroke-width="1.6" fill="none">
+    <line x1="1140" y1="555" x2="1160" y2="555"/>
+    <line x1="1160" y1="535" x2="1160" y2="872"/>
+    <line x1="1160" y1="535" x2="1178" y2="535" marker-end="url(#arr)"/>
+    <line x1="1160" y1="685" x2="1178" y2="685" marker-end="url(#arr)"/>
+    <line x1="1160" y1="782" x2="1178" y2="782" marker-end="url(#arr)"/>
+    <line x1="1160" y1="872" x2="1178" y2="872" marker-end="url(#arr)"/>
+  </g>
+
+  <!-- Issuers -->
+  <rect x="1180" y="470" width="380" height="166" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+  <text x="1196" y="494" font-size="14" font-weight="700" fill="#155e75">Certificate issuers</text>
+  <g font-size="12" fill="#1e293b">
+    <text x="1196" y="516" font-weight="700" fill="#0e7490">Cloud-native — key never leaves the cloud</text>
+    <text x="1196" y="534">AWS ACM (export / no export) · GCP CM (classic /</text>
+    <text x="1196" y="552">regional) · Azure Key Vault · Oracle OCI Certificates</text>
+    <text x="1196" y="574" font-weight="700" fill="#0e7490">CSR-based — key generated on the substation</text>
+    <text x="1196" y="592">DigiCert · GlobalSign · Sectigo · GoDaddy (own CA) ·</text>
+    <text x="1196" y="610">Namecheap (resells Sectigo) · Let's Encrypt</text>
+    <text x="1196" y="628" font-weight="600" fill="#7c3aed">+ Manual import (key sealed to substation)</text>
+  </g>
+
+  <!-- DNS -->
+  <rect x="1180" y="650" width="380" height="72" rx="10" fill="#ffffff" stroke="#0891b2" stroke-width="1.5"/>
+  <text x="1196" y="673" font-size="14" font-weight="700" fill="#155e75">DNS providers (CNAME / TXT validation)</text>
+  <text x="1196" y="693" font-size="12" fill="#1e293b">Route 53 · Azure DNS · Cloud DNS · Cloudflare ·</text>
+  <text x="1196" y="711" font-size="12" fill="#1e293b">GoDaddy · Namecheap — auto-inject or manual add</text>
+
+  <!-- Marketplaces -->
+  <rect x="1180" y="736" width="380" height="94" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.5"/>
+  <text x="1196" y="759" font-size="14" font-weight="700" fill="#064e3b">Cloud marketplaces</text>
+  <text x="1196" y="779" font-size="12" fill="#1e293b">AWS · Azure · GCP · Oracle Cloud</text>
+  <text x="1196" y="797" font-size="12" fill="#1e293b">Entitlements · private offers · usage metering</text>
+  <text x="1196" y="815" font-size="12" fill="#1e293b">Cloud bills the buyer and pays out — no invoices</text>
+
+  <!-- KMS -->
+  <rect x="1180" y="844" width="380" height="60" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
+  <text x="1196" y="867" font-size="14" font-weight="700" fill="#0f172a">KMS + Private CA</text>
+  <text x="1196" y="888" font-size="12" fill="#1e293b">Job-signing key · gateway mTLS issuing CA</text>
+
+  <!-- What changed -->
+  <rect x="1180" y="918" width="380" height="122" rx="10" fill="#1e3a8a"/>
+  <text x="1196" y="942" font-size="14" font-weight="700" fill="#ffffff">What changed in v2</text>
+  <g font-size="12" fill="#dbeafe">
+    <text x="1196" y="963">• Pull-only substations over mTLS, offline continuity</text>
+    <text x="1196" y="981">• Request → Approve → Procure → Deploy workflow</text>
+    <text x="1196" y="999">• One cert → DC + DR placements · Linux + Windows</text>
+    <text x="1196" y="1017">• Product-owner approvals · Cert Creator / Manager</text>
+    <text x="1196" y="1035">• Oracle issuer · public + private marketplace deals</text>
+  </g>
+
+  <!-- ============ SECURITY BANNER ============ -->
+  <rect x="40" y="1055" width="1520" height="36" rx="8" fill="#ecfdf5" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="800" y="1078" font-size="14" fill="#14532d" text-anchor="middle"><tspan font-weight="700">Security: </tspan>Private keys are generated on the substation or stay in the cloud (ACM / KMS) — the hub only handles CSRs, public certificates and ciphertext it cannot decrypt.</text>
+
+  <!-- ============ STORY ============ -->
+  <g font-size="11.5" fill="#334155">
+    <g>
+      <rect x="40" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="60" cy="1126" r="11" fill="#1e3a8a"/><text x="60" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+      <text x="78" y="1131" font-size="13" font-weight="700" fill="#0f172a">Request</text>
+      <text x="52" y="1153">Cert Manager: type, issuer,</text>
+      <text x="52" y="1169">placements, apply mode</text>
+    </g>
+    <g>
+      <rect x="259" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="279" cy="1126" r="11" fill="#1e3a8a"/><text x="279" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+      <text x="297" y="1131" font-size="13" font-weight="700" fill="#0f172a">Policy check</text>
+      <text x="271" y="1153">Validity, algorithms,</text>
+      <text x="271" y="1169">wildcard &amp; issuer rules</text>
+    </g>
+    <g>
+      <rect x="478" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="498" cy="1126" r="11" fill="#1e3a8a"/><text x="498" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+      <text x="516" y="1131" font-size="13" font-weight="700" fill="#0f172a">Approve</text>
+      <text x="490" y="1153">Product owner(s) approve</text>
+      <text x="490" y="1169">before purchase (budget)</text>
+    </g>
+    <g>
+      <rect x="697" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="717" cy="1126" r="11" fill="#1e3a8a"/><text x="717" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+      <text x="735" y="1131" font-size="13" font-weight="700" fill="#0f172a">Procure</text>
+      <text x="709" y="1153">Funds check, CSR from</text>
+      <text x="709" y="1169">substation, place order</text>
+    </g>
+    <g>
+      <rect x="916" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="936" cy="1126" r="11" fill="#1e3a8a"/><text x="936" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+      <text x="954" y="1131" font-size="13" font-weight="700" fill="#0f172a">Validate DNS</text>
+      <text x="928" y="1153">CNAME auto-injected</text>
+      <text x="928" y="1169">or shown for manual add</text>
+    </g>
+    <g>
+      <rect x="1135" y="1106" width="203" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+      <circle cx="1155" cy="1126" r="11" fill="#1e3a8a"/><text x="1155" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+      <text x="1173" y="1131" font-size="13" font-weight="700" fill="#0f172a">Issue</text>
+      <text x="1147" y="1153">Cloud-native stays in cloud;</text>
+      <text x="1147" y="1169">others: public cert stored</text>
+    </g>
+    <g>
+      <rect x="1354" y="1106" width="206" height="72" rx="10" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+      <circle cx="1374" cy="1126" r="11" fill="#16a34a"/><text x="1374" y="1130" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">7</text>
+      <text x="1392" y="1131" font-size="13" font-weight="700" fill="#0f172a">Deploy</text>
+      <text x="1366" y="1153">Auto / Manual / Scheduled;</text>
+      <text x="1366" y="1169">substation pulls &amp; reloads</text>
+    </g>
+  </g>
+  <g font-size="16" font-weight="700" fill="#94a3b8" text-anchor="middle">
+    <text x="251" y="1148">›</text><text x="470" y="1148">›</text><text x="689" y="1148">›</text>
+    <text x="908" y="1148">›</text><text x="1127" y="1148">›</text><text x="1346" y="1148">›</text>
+  </g>
+</svg>

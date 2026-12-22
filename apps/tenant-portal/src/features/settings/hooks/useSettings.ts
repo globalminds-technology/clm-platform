@@ -8,7 +8,7 @@ import { api } from '../../../config/api';
 
 export function useSettings() {
   const [settingsSubTab, setSettingsSubTab] = useState<
-    'general' | 'cloud-accounts' | 'team' | 'ca-integrations'
+    'general' | 'cloud-accounts'
   >('general');
   const [cloudAccounts, setCloudAccounts] = useState<CloudAccount[]>([]);
   const [caIntegrations, setCaIntegrations] = useState<CaIntegration[]>([]);
@@ -42,12 +42,13 @@ export function useSettings() {
     }
   }, []);
 
-  const fetchAllSettings = useCallback(async () => {
+  // withMembers: only admins may list users; asking without that right is logged as access probing.
+  const fetchAllSettings = useCallback(async (withMembers: boolean) => {
     setIsLoading(true);
     await Promise.all([
       fetchCloudAccounts(),
       fetchCaIntegrations(),
-      fetchMembers(),
+      withMembers ? fetchMembers() : Promise.resolve(),
     ]);
     setIsLoading(false);
   }, [fetchCloudAccounts, fetchCaIntegrations, fetchMembers]);
@@ -60,7 +61,6 @@ export function useSettings() {
     caIntegrations,
     setCaIntegrations,
     members,
-    setMembers,
     isLoading,
     fetchCloudAccounts,
     fetchCaIntegrations,

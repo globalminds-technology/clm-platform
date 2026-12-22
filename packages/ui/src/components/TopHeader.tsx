@@ -6,6 +6,7 @@ export interface TopHeaderProps {
   icon?: React.ReactNode;
   title: string;
   subtitle?: string;
+  infoIcon?: React.ReactNode;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
@@ -20,6 +21,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   icon,
   title,
   subtitle,
+  infoIcon,
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Search...',
@@ -37,8 +39,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {icon}
           </div>
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex items-center gap-2">
           <h2 className="text-xl font-extrabold tracking-tight text-[#0F172A] leading-tight">{title}</h2>
+          {infoIcon}
           {subtitle && <p className="text-xs text-slate-500 font-medium leading-snug">{subtitle}</p>}
         </div>
       </div>

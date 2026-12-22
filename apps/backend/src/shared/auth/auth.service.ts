@@ -1,6 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, UnauthorizedException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { UsersService } from '../../modules/users/users.service';
 import { CryptoService } from '../crypto/crypto.service';
@@ -10,12 +8,19 @@ import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { type User } from '@clm/shared-types';
+import { Optional } from '@nestjs/common';
+import { SecurityEventsService } from '../../modules/security/security-events.service';
+import { IssuedTokens, SessionMeta, SessionsService } from './sessions.service';
 
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
+export interface RequestMeta {
+  ip?: string | null;
+  userAgent?: string | null;
 }
+
+export type AuthTokens = IssuedTokens;
+
+/** Wrong guesses allowed on one password reset code before it is burned. */
+const MAX_RESET_ATTEMPTS = 5;
 
 export interface AuthResult {
   tokens: AuthTokens;
@@ -30,110 +35,88 @@ export class AuthService {
   constructor(
     private readonly usersService: UsersService,
     private readonly cryptoService: CryptoService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
     private readonly mailService: MailService,
     private readonly tenantContextService: TenantContextService,
+    private readonly sessions: SessionsService,
+    @Optional() private readonly security?: SecurityEventsService,
   ) {}
 
 
-  createTokensForUser(user: { id: string; email: string; tenantId: string; role: any }): AuthTokens {
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      tenantId: user.tenantId,
-      role: user.role,
-    };
-
-    const jwtExpiry = (this.configService.get<string>('JWT_EXPIRES_IN') || '7d') as any;
-
-    const accessToken = this.jwtService.sign(payload, {
-      expiresIn: jwtExpiry,
-    });
-
-    const refreshSecret = this.configService.get<string>(
-      'JWT_REFRESH_SECRET',
-      'clm-refresh-jwt-secret-key-change-in-production-32bytes!',
-    );
-
-    const refreshToken = this.jwtService.sign(
-      { sub: user.id, tenantId: user.tenantId },
-      {
-        secret: refreshSecret,
-        expiresIn: '30d',
-      },
-    );
-
-    return {
-      accessToken,
-      refreshToken,
-      expiresIn: 7 * 24 * 60 * 60,
-    };
+  /** Starts a revocable session for a signed-in user and returns its tokens. */
+  async createTokensForUser(
+    user: { id: string; email: string; tenantId: string; role: any },
+    meta: SessionMeta = {},
+  ): Promise<IssuedTokens> {
+    return this.sessions.issue({ id: user.id, email: user.email, tenantId: user.tenantId, role: user.role }, meta);
   }
 
-  async login(dto: LoginDto): Promise<AuthResult> {
+  async login(dto: LoginDto, meta: RequestMeta & SessionMeta = {}): Promise<AuthResult> {
+    const sec = (e: Partial<Parameters<SecurityEventsService['record']>[0]> & { eventType: string; message: string }) =>
+      void this.security?.record({ category: 'AUTH', severity: 'INFO', sourceIp: meta.ip, userAgent: meta.userAgent, actorEmail: dto.email, ...e } as any);
     const userWithPassword = await this.usersService.findByEmailGlobal(dto.email);
     if (!userWithPassword) {
+      sec({ eventType: 'LOGIN_FAILED', severity: 'LOW', outcome: 'FAILURE', message: 'Sign-in failed: unknown account', details: { reason: 'unknown_account' } });
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const isMatch = await this.cryptoService.verifyPassword(
+    // SSO-only accounts have no password.
+    const isMatch = !!userWithPassword.passwordHash && (await this.cryptoService.verifyPassword(
       dto.password,
       userWithPassword.passwordHash,
-    );
+    ));
     if (!isMatch) {
       this.logger.warn(`Failed login attempt for email: ${dto.email}`);
+      sec({
+        tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_FAILED', severity: 'LOW', outcome: 'FAILURE',
+        message: userWithPassword.passwordHash ? 'Sign-in failed: wrong password' : 'Password sign-in attempted on an SSO-only account',
+        details: { reason: userWithPassword.passwordHash ? 'bad_password' : 'sso_only' },
+      });
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (!['ACTIVE', 'INVITED'].includes(String((userWithPassword as any).status || 'ACTIVE'))) {
+      sec({ tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_BLOCKED', severity: 'MEDIUM', outcome: 'BLOCKED', message: 'Sign-in blocked: user account is not active' });
+      throw new ForbiddenException('Your account is not active. Contact your administrator.');
+    }
+
+    // Enforce tenant suspension / status check
+    const tenantRow = await this.tenantContextService.withSystemContext(async (client) => {
+      const res = await client.query('SELECT status, password_login_enabled FROM tenants WHERE id = $1;', [
+        userWithPassword.tenantId,
+      ]);
+      return res.rows[0] as { status?: string; password_login_enabled?: boolean } | undefined;
+    });
+    const tenantStatus = tenantRow?.status;
+    // Company SSO enforced: only a Tenant Admin keeps password sign-in (break-glass).
+    if (tenantRow?.password_login_enabled === false && userWithPassword.role !== 'TENANT_ADMIN' && userWithPassword.role !== 'SUPER_ADMIN') {
+      sec({ tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_BLOCKED', severity: 'LOW', outcome: 'BLOCKED', message: 'Password sign-in blocked: company SSO is required' });
+      throw new ForbiddenException('Your organization requires company single sign-on. Use "Continue with SSO".');
+    }
+
+    if (tenantStatus && ['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'].includes(tenantStatus)) {
+      this.logger.warn(`Blocked login for suspended tenant ${userWithPassword.tenantId} (${dto.email})`);
+      sec({ tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, eventType: 'LOGIN_BLOCKED', severity: 'MEDIUM', outcome: 'BLOCKED', message: 'Sign-in blocked: organization is suspended' });
+      throw new ForbiddenException('Your organization workspace is currently suspended. Contact support.');
     }
 
     // Update last login timestamp in tenant context
     await this.usersService.updateLastLogin(userWithPassword.tenantId, userWithPassword.id);
 
-    const tokens = this.createTokensForUser(userWithPassword);
+    const tokens = await this.createTokensForUser(userWithPassword, meta);
 
     // Strip out passwordHash
     const { passwordHash: _, ...safeUser } = userWithPassword;
 
     this.logger.log(`User logged in successfully: ${userWithPassword.id} (${userWithPassword.email})`);
+    sec({
+      tenantId: userWithPassword.tenantId, actorId: userWithPassword.id, actorEmail: userWithPassword.email, eventType: 'LOGIN_SUCCEEDED',
+      message: 'Signed in with password', details: { method: 'password', role: userWithPassword.role },
+    });
 
     return {
       tokens,
       user: safeUser,
     };
-  }
-
-  async refreshToken(token: string): Promise<AuthTokens> {
-    const refreshSecret = this.configService.get<string>(
-      'JWT_REFRESH_SECRET',
-      'clm-refresh-jwt-secret-key-change-in-production-32bytes!',
-    );
-
-    try {
-      const decoded = this.jwtService.verify(token, { secret: refreshSecret });
-      const user = await this.usersService.findById(decoded.tenantId, decoded.sub);
-
-      const payload = {
-        sub: user.id,
-        email: user.email,
-        tenantId: user.tenantId,
-        role: user.role,
-      };
-
-      const jwtExpiry = (this.configService.get<string>('JWT_EXPIRES_IN') || '7d') as any;
-      const newAccessToken = this.jwtService.sign(payload, { expiresIn: jwtExpiry });
-      const newRefreshToken = this.jwtService.sign(
-        { sub: user.id, tenantId: user.tenantId },
-        { secret: refreshSecret, expiresIn: '30d' },
-      );
-
-      return {
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-        expiresIn: 7 * 24 * 60 * 60,
-      };
-    } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
-    }
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string; devCode?: string }> {
@@ -146,7 +129,7 @@ export class AuthService {
     }
 
     // Generate random 6-digit numeric verification code
-    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const resetCode = crypto.randomInt(100000, 1000000).toString();
     const tokenHash = crypto.createHash('sha256').update(resetCode).digest('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes expiration
 
@@ -176,40 +159,58 @@ export class AuthService {
 
     return {
       message: 'If an account with that email exists, password reset instructions have been sent.',
-      devCode: process.env.NODE_ENV !== 'production' ? resetCode : undefined,
+      // Only in local development, never in production or shared environments.
+      devCode: process.env.NODE_ENV === 'development' || process.env.EXPOSE_RESET_CODE === 'true' ? resetCode : undefined,
     };
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const email = dto.email.toLowerCase().trim();
     const tokenHash = crypto.createHash('sha256').update(dto.token.trim()).digest('hex');
+    const invalid = 'Invalid or expired password reset verification code. Please request a new code.';
 
-    const tokenRecord = await this.tenantContextService.withSystemContext(async client => {
+    // Only the newest live code counts; every wrong guess is counted and the
+    // code is burned after MAX_RESET_ATTEMPTS, so it cannot be brute-forced.
+    const outcome = await this.tenantContextService.withSystemContext(async client => {
       const res = await client.query(
-        `SELECT * FROM password_reset_tokens 
-         WHERE email = $1 AND token_hash = $2 AND used_at IS NULL AND expires_at > NOW()
-         ORDER BY created_at DESC LIMIT 1;`,
-        [dto.email.toLowerCase().trim(), tokenHash],
+        `SELECT id, token_hash, failed_attempts FROM password_reset_tokens
+          WHERE email = $1 AND used_at IS NULL AND expires_at > NOW()
+          ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+        [email],
       );
-      return res.rows[0] || null;
+      const row = res.rows[0];
+      if (!row) return { ok: false as const };
+      const match = row.token_hash.length === tokenHash.length
+        && crypto.timingSafeEqual(Buffer.from(row.token_hash), Buffer.from(tokenHash));
+      if (!match) {
+        const attempts = Number(row.failed_attempts) + 1;
+        await client.query(
+          `UPDATE password_reset_tokens SET failed_attempts = $2::int, used_at = CASE WHEN $2::int >= $3::int THEN NOW() ELSE used_at END WHERE id = $1`,
+          [row.id, attempts, MAX_RESET_ATTEMPTS],
+        );
+        return { ok: false as const, locked: attempts >= MAX_RESET_ATTEMPTS };
+      }
+      await client.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1', [row.id]);
+      return { ok: true as const };
     });
 
-    if (!tokenRecord) {
-      throw new BadRequestException('Invalid or expired password reset verification code. Please request a new code.');
+    if (!outcome.ok) {
+      if (outcome.locked) {
+        this.logger.warn(`Password reset code locked after too many wrong attempts for ${email}`);
+        void this.security?.record({ category: 'AUTH', severity: 'MEDIUM', outcome: 'BLOCKED', eventType: 'PASSWORD_RESET_LOCKED', actorEmail: email,
+          message: 'Password reset code locked after too many wrong attempts' } as any);
+      }
+      throw new BadRequestException(invalid);
     }
 
     // Hash the new password with Argon2id OWASP parameters
     const newPasswordHash = await this.cryptoService.hashPassword(dto.newPassword);
+    const userIds = await this.tenantContextService.withSystemContext(async client =>
+      (await client.query('UPDATE users SET password_hash = $1, updated_at = NOW() WHERE email = $2 RETURNING id;', [newPasswordHash, email]))
+        .rows.map(r => r.id as string));
 
-    await this.tenantContextService.withSystemContext(async client => {
-      await client.query(
-        'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE email = $2;',
-        [newPasswordHash, dto.email.toLowerCase().trim()],
-      );
-      await client.query(
-        'UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1;',
-        [tokenRecord.id],
-      );
-    });
+    // A new password ends every existing sign-in.
+    for (const id of userIds) await this.sessions.revokeAllForUser(id, 'PASSWORD_RESET');
 
     this.logger.log(`Password reset successfully executed for user: ${dto.email}`);
 
@@ -218,5 +219,3 @@ export class AuthService {
     };
   }
 }
-
-

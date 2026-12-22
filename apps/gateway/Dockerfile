@@ -1,29 +1,19 @@
-# ==============================================================================
-# CLM Satellite Gateway Production Minimal Dockerfile
-# ==============================================================================
-# Build Stage
-FROM golang:1.22-alpine AS builder
+# CLM substation (Go). Build from the repository root:
+#   docker build -f apps/gateway/Dockerfile -t clm-substation .
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+COPY packages/gateway-protocol ./packages/gateway-protocol
+COPY apps/gateway/go.mod apps/gateway/go.sum* ./apps/gateway/
+COPY apps/gateway/cmd ./apps/gateway/cmd
+COPY apps/gateway/internal ./apps/gateway/internal
+WORKDIR /src/apps/gateway
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/clm-substation ./cmd/substation
 
-WORKDIR /app
-COPY go.mod ./
-COPY cmd ./cmd
-COPY internal ./internal
-
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o gateway ./cmd/gateway
-
-# Production Minimal Stage
 FROM alpine:3.20
-
-RUN apk --no-cache add ca-certificates tzdata
-
-WORKDIR /app
-COPY --from=builder /app/gateway /app/gateway
-
-ENV CLM_CONTROL_PLANE_URL="https://api.clm-platform.com/api/v1"
-ENV CLM_ENROLLMENT_TOKEN=""
-ENV CLM_GATEWAY_WEB_PORT=8080
-
-EXPOSE 8080
-
-ENTRYPOINT ["/app/gateway"]
-
+RUN apk --no-cache add ca-certificates tzdata && adduser -D -u 10001 clm
+COPY --from=build /out/clm-substation /usr/local/bin/clm-substation
+ENV CLM_STATE_DIR=/var/lib/clm-substation
+RUN mkdir -p /var/lib/clm-substation && chown clm /var/lib/clm-substation
+USER clm
+# No EXPOSE: the substation only makes outbound connections.
+ENTRYPOINT ["/usr/local/bin/clm-substation"]

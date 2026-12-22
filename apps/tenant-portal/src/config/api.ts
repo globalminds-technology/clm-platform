@@ -5,6 +5,9 @@ export const API_BASE_URL: string =
 
 export const api = createApiClient({
   baseUrl: API_BASE_URL,
+  appId: 'tenant',
+  // Access tokens last minutes; the client renews them from the httpOnly refresh cookie.
+  onTokenRefreshed: token => localStorage.setItem('clm_tenant_jwt', token),
       getAuthToken: () => localStorage.getItem('clm_tenant_jwt') || localStorage.getItem('clm_access_token'),
         onUnauthorized: () => {
           if (localStorage.getItem('clm_tenant_jwt') || localStorage.getItem('clm_access_token')) {

@@ -5,8 +5,8 @@
 :root {
   --background: #f4f6fb;
   --surface: #ffffff;
-  --primary-blue: #2563eb;
-  --primary-indigo: #4f46e5;
+  --primary-blue: #1E1B4B; /* brand navy-indigo (packages/config/tailwind-brand.js) */
+  --primary-indigo: #0F172A;
   --text-primary: #0f172a;
   --text-secondary: #64748b;
   --border-subtle: #edf2f7;
@@ -35,19 +35,19 @@ body {
 
 /* Vibrant Primary Gradient */
 .primary-gradient {
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
 }
 
 .primary-gradient-btn {
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%);
   color: #ffffff;
-  box-shadow: 0 4px 14px 0 rgba(37, 99, 235, 0.28);
+  box-shadow: 0 4px 14px 0 rgba(30, 27, 75, 0.28);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .primary-gradient-btn:hover {
   opacity: 0.95;
-  box-shadow: 0 6px 20px 0 rgba(37, 99, 235, 0.38);
+  box-shadow: 0 6px 20px 0 rgba(30, 27, 75, 0.38);
   transform: translateY(-1px);
 }
 

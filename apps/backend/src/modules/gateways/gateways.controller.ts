@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { RequirePermission } from '../../shared/auth/permissions.decorator';
+import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import {
   Role,
@@ -13,6 +14,7 @@ import {
   type PublishGatewayReleaseRequest,
   type TriggerGatewayUpgradeRequest,
   type TriggerGatewayUpgradeResponse,
+  Permission,
 } from '@clm/shared-types';
 import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
@@ -66,7 +68,7 @@ export class GatewaysController {
     @Body() dto: PublishGatewayReleaseRequest,
     @CurrentUser() user: any,
   ): Promise<GatewayVersionRelease> {
-    const release = this.gatewaysService.publishRelease(dto);
+    const release = await this.gatewaysService.publishRelease(dto);
 
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
@@ -99,7 +101,7 @@ export class GatewaysController {
   }
 
   @Post('enroll')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_ENROLL)
   @ApiOperation({ summary: 'Generate a single-use token to enroll a new gateway daemon' })
   @ApiResponse({ status: 201, description: 'Enrollment token generated' })
   async enroll(
@@ -148,7 +150,7 @@ export class GatewaysController {
   }
 
   @Delete('cleanup/offline')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Clean up all offline/unused gateways' })
   @ApiResponse({ status: 200, description: 'Offline gateways deleted' })
   async deleteOffline(
@@ -171,15 +173,17 @@ export class GatewaysController {
   }
 
   @Delete(':id')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
-  @ApiOperation({ summary: 'Delete a gateway daemon registration' })
+  @RequirePermission(Permission.GATEWAY_MANAGE)
+  @ApiOperation({ summary: 'Delete a gateway daemon registration (and optionally its AWS CloudFormation stack)' })
   @ApiResponse({ status: 200, description: 'Gateway deleted' })
   async delete(
     @CurrentTenant() tenantId: string,
     @Param('id') id: string,
     @CurrentUser() user: any,
+    @Query('deleteAwsStack') deleteAwsStack?: string,
   ) {
-    const res = await this.gatewaysService.delete(tenantId, id);
+    const shouldDeleteStack = deleteAwsStack === 'true';
+    const res = await this.gatewaysService.delete(tenantId, id, shouldDeleteStack);
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
       actorId: user?.id || 'system',
@@ -187,9 +191,19 @@ export class GatewaysController {
       action: AuditAction.GATEWAY_DECOMMISSIONED,
       resourceType: 'GATEWAY',
       resourceId: id,
-      metadata: { deleted: true },
+      metadata: { deleted: true, deleteAwsStack: shouldDeleteStack, awsStackDeleted: res.awsStackDeleted },
     });
     return res;
+  }
+
+  @Post(':id/sync-aws-status')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER, Role.SECURITY_LEAD)
+  @ApiOperation({ summary: 'Check whether the gateway AWS CloudFormation stack is still active or terminated in AWS' })
+  async syncAwsStatus(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+  ) {
+    return this.gatewaysService.syncAwsTerminationStatus(tenantId, id);
   }
 
   @Get(':id/certificates')
@@ -204,7 +218,7 @@ export class GatewaysController {
   }
 
   @Post('provision-cloud')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_ENROLL)
   @ApiOperation({ summary: 'Automated direct cloud gateway deployment into customer VPC (CloudFormation)' })
   @ApiResponse({ status: 201, description: 'CloudFormation stack deployment initiated' })
   async provisionCloud(
@@ -244,7 +258,7 @@ export class GatewaysController {
   }
 
   @Post(':id/upgrade')
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)
+  @RequirePermission(Permission.GATEWAY_MANAGE)
   @ApiOperation({ summary: 'Trigger rolling upgrade of a gateway daemon to a target version' })
   @ApiResponse({ status: 200, description: 'Upgrade command dispatched' })
   async triggerUpgrade(
@@ -269,5 +283,22 @@ export class GatewaysController {
     });
 
     return res;
+  }
+
+  @Post(':id/scan-network')
+  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER, Role.SECURITY_LEAD)
+  @ApiOperation({ summary: 'Dispatch an in-VPC TLS network scan command to a Satellite Gateway' })
+  @ApiResponse({ status: 201, description: 'Network scan command queued for gateway' })
+  async dispatchNetworkScan(
+    @CurrentTenant() tenantId: string,
+    @Param('id') id: string,
+    @Body() body: { targets: string[]; ports?: number[] },
+  ) {
+    return this.gatewaysService.dispatchNetworkScan(
+      tenantId,
+      id,
+      body.targets || [],
+      body.ports || [443],
+    );
   }
 }

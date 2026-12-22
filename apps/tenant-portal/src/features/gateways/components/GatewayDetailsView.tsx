@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Server,
   Shield,
-  ExternalLink,
   Zap,
   Loader2,
   Cloud,
@@ -13,15 +12,19 @@ import {
   Cpu,
   RefreshCw,
   Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import {
+  CloudProvider,
   GatewayStatus,
   type Gateway,
   type GatewayVersionRelease,
   type StackEvent,
 } from '@clm/shared-types';
-import { StatusBadge, ConfirmDialog, toast } from '@clm/ui';
+import { StatusBadge, ConfirmDialog, toast, SkeletonList } from '@clm/ui';
 import { api } from '../../../config/api';
+import { useAuth } from '../../../context/AuthContext';
+import { SubstationPanel } from './SubstationPanel';
 
 interface GatewayDetailsViewProps {
   gateway: Gateway;
@@ -41,7 +44,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const [releases, setReleases] = useState<GatewayVersionRelease[]>([]);
   const [isLoadingReleases, setIsLoadingReleases] = useState(false);
   const [upgradingVersion, setUpgradingVersion] = useState<string | null>(null);
-  const [isJumpingSso, setIsJumpingSso] = useState(false);
+  const [isScanningVpc, setIsScanningVpc] = useState(false);
+  const [isSyncingAcm, setIsSyncingAcm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Live AWS CloudFormation Stack Status
@@ -49,6 +53,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
   const [stackStatus, setStackStatus] = useState<string | null>(null);
   const [isLoadingStack, setIsLoadingStack] = useState(false);
 
+  const { can } = useAuth();
+  const isSubstation = gateway.agentKind === 'SUBSTATION';
   const labels = (gateway.labels as Record<string, any>) || {};
   const isAwsCloudFormation = Boolean(labels.cloudFormationStackId || labels.stackName);
   const isOnline = gateway.status === GatewayStatus.ONLINE;
@@ -101,6 +107,15 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     return () => clearInterval(timer);
   }, [isInProgress, loadStackStatus, onGatewayUpdated]);
 
+  // Live heartbeat & telemetry refresh every 15 seconds while ONLINE
+  useEffect(() => {
+    if (!isOnline) return;
+    const timer = setInterval(() => {
+      onGatewayUpdated?.();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [isOnline, onGatewayUpdated]);
+
   const displayVersion =
     gateway.version && gateway.version !== 'unknown'
       ? `v${gateway.version}`
@@ -122,20 +137,81 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
     }
   };
 
-  const handleSsoJump = async () => {
-    setIsJumpingSso(true);
+  const deriveSubnetCidr = (ip?: string | null): string => {
+    const cleanIp = (ip || '').replace(/^::ffff:/, '').trim();
+    const parts = cleanIp.split('.');
+    if (parts.length === 4 && parts.every((p) => /^\d+$/.test(p))) {
+      return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+    }
+    return cleanIp || '127.0.0.1';
+  };
+
+  const handleScanVpcNow = async () => {
+    if (!isOnline) {
+      toast.error('Gateway Offline', `${gateway.name} must be ONLINE to run an in-VPC scan.`);
+      return;
+    }
+    const targetCidr = (labels.vpcCidr as string) || deriveSubnetCidr(gateway.ipAddress);
+    setIsScanningVpc(true);
     try {
-      const res = await api.auth.createGatewayJumpToken({
-        gatewayId: gateway.id,
-        gatewayHost: gateway.ipAddress || 'localhost',
-        gatewayPort: 8080,
+      const resp = await api.http.raw(`gateways/${gateway.id}/scan-network`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targets: [targetCidr], ports: [443] }),
       });
-      toast.success('SSO Jump Initiated', `Opening Edge Gateway Console for ${gateway.name}`);
-      window.open(res.jumpUrl, '_blank');
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to queue in-VPC scan on Satellite Gateway');
+      }
+      toast.success(
+        'In-VPC Scan Queued',
+        `${gateway.name} will scan ${targetCidr} (port 443) on its next heartbeat and auto-sync discovered certificates.`,
+      );
+      onGatewayUpdated?.();
     } catch (err: any) {
-      toast.error('SSO Jump Failed', err.message || 'Could not generate SSO jump token');
+      toast.error('VPC Scan Failed', err.message || 'Could not dispatch scan to gateway');
     } finally {
-      setIsJumpingSso(false);
+      setIsScanningVpc(false);
+    }
+  };
+
+  const handleSyncAwsAcm = async () => {
+    setIsSyncingAcm(true);
+    try {
+      const accounts = await api.cloudAccounts.list();
+      const targetAwsAccountId = labels.awsAccountId as string | undefined;
+      const targetAwsRoleArn = labels.awsRoleArn as string | undefined;
+      let matched =
+        accounts.find((a) => targetAwsAccountId && a.awsAccountId === targetAwsAccountId) ||
+        accounts.find((a) => String(a.provider).toUpperCase() === 'AWS');
+
+      if (!matched && targetAwsRoleArn) {
+        matched = await api.cloudAccounts.create({
+          name: `AWS (${gateway.name})`,
+          provider: CloudProvider.AWS,
+          region: (labels.region as string) || 'us-east-1',
+          awsRoleArn: targetAwsRoleArn,
+        });
+      }
+
+      if (!matched) {
+        toast.warning(
+          'No AWS Cloud Account Linked',
+          'Link your AWS Cross-Account Role in Settings → Cloud Accounts (or deploy via CloudFormation) first.',
+        );
+        return;
+      }
+
+      const res = await api.cloudAccounts.syncAcm(matched.id);
+      toast.success(
+        'AWS ACM Synchronized',
+        `Discovered ${res.discovered ?? 0} certificate(s) (${res.updated ?? 0} updated) from ${matched.name}.`,
+      );
+      onGatewayUpdated?.();
+    } catch (err: any) {
+      toast.error('ACM Sync Failed', err.message || 'Could not pull certificates from AWS ACM.');
+    } finally {
+      setIsSyncingAcm(false);
     }
   };
 
@@ -155,8 +231,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
 
           <div
             className={`h-12 w-12 rounded-2xl flex items-center justify-center shrink-0 ${isOnline
-                ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
-                : 'bg-slate-100 text-slate-500'
+              ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20'
+              : 'bg-slate-100 text-slate-500'
               }`}
           >
             <Server className="h-6 w-6" />
@@ -179,6 +255,40 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!isSubstation && (
+          <button
+            type="button"
+            onClick={handleScanVpcNow}
+            disabled={!isOnline || isScanningVpc}
+            title={isOnline ? 'Scan this gateway subnet for TLS certificates' : 'Gateway must be ONLINE'}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isScanningVpc ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Activity className="h-3.5 w-3.5" />
+            )}
+            <span>{isScanningVpc ? 'Queuing Scan...' : 'Scan VPC Now'}</span>
+          </button>
+          )}
+
+          {(isAwsCloudFormation || Boolean(labels.awsRoleArn)) && (
+            <button
+              type="button"
+              onClick={handleSyncAwsAcm}
+              disabled={isSyncingAcm}
+              title="Sync certificates from linked AWS ACM account"
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isSyncingAcm ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Cloud className="h-3.5 w-3.5" />
+              )}
+              <span>{isSyncingAcm ? 'Syncing ACM...' : 'Sync AWS ACM'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => onViewCertificates(gateway)}
@@ -186,20 +296,6 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           >
             <Shield className="h-3.5 w-3.5" />
             <span>View Certificates ({gateway.managedCertsCount ?? 0})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSsoJump}
-            disabled={isJumpingSso}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {isJumpingSso ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ExternalLink className="h-3.5 w-3.5" />
-            )}
-            <span>Open Edge Console (SSO)</span>
           </button>
 
           <button
@@ -212,6 +308,30 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {isSubstation && <SubstationPanel gatewayId={gateway.id} canOperate={can('enrollGateway')} />}
+
+      {/* Terminated in AWS Warning Banner */}
+      {labels.awsTerminationStatus === 'TERMINATED_IN_AWS' && (
+        <div className="bg-rose-50 border border-rose-200 rounded-[24px] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-xs font-extrabold text-rose-900">Terminated in AWS</h4>
+              <p className="text-[11px] text-rose-700 mt-0.5">
+                The AWS CloudFormation stack / EC2 instance for this gateway no longer exists in AWS. You can safely delete this gateway registration from the portal.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDeleteConfirm(true)}
+            className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            Remove Registration
+          </button>
+        </div>
+      )}
 
       {/* Live Manual / On-Prem / Client-EC2 Connection Tracker */}
       {!isAwsCloudFormation && !isOnline && isWithinBootstrapWindow && (
@@ -278,8 +398,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
             </div>
             <div
               className={`p-3 rounded-2xl border ${stackEvents.some((e) => e.resource === 'GatewaySecurityGroup' && e.status === 'CREATE_COMPLETE') || stackStatus === 'CREATE_COMPLETE'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-blue-50 border-blue-200 text-blue-900'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
                 }`}
             >
               <div className="flex justify-center mb-1">
@@ -293,8 +413,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
             </div>
             <div
               className={`p-3 rounded-2xl border ${stackStatus === 'CREATE_COMPLETE'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-blue-50 border-blue-200 text-blue-900'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
                 }`}
             >
               <div className="flex justify-center mb-1">
@@ -308,8 +428,8 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
             </div>
             <div
               className={`p-3 rounded-2xl border ${stackStatus === 'CREATE_COMPLETE'
-                  ? 'bg-blue-50 border-blue-200 text-blue-900'
-                  : 'bg-slate-50 border-slate-200 text-slate-500'
+                ? 'bg-blue-50 border-blue-200 text-blue-900'
+                : 'bg-slate-50 border-slate-200 text-slate-500'
                 }`}
             >
               <div className="flex justify-center mb-1">
@@ -456,7 +576,7 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
               <Zap className="h-4 w-4 text-amber-500" />
-              <span>Gateway Releases &amp; Rolling Upgrades</span>
+              <span>Gateway Agent Version &amp; Updates</span>
             </div>
             <span className="text-xs font-mono text-slate-500">
               Current: <strong>{displayVersion}</strong>
@@ -464,61 +584,78 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
           </div>
 
           {isLoadingReleases ? (
-            <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading published releases...</span>
-            </div>
+            <SkeletonList rows={2} />
           ) : releases.length === 0 ? (
-            <div className="text-xs text-slate-400 py-6 text-center">No published releases found.</div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-500">
+              Running initial baseline release ({displayVersion}). Future updates published by your platform administrator will appear here.
+            </div>
           ) : (
             <div className="space-y-3">
-              {releases.map((rel) => {
-                const isCurrent = gateway.version === rel.version;
-                return (
-                  <div
-                    key={rel.id}
-                    className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-extrabold text-slate-900 font-mono">
-                          v{rel.version}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
-                          {rel.channel}
-                        </span>
-                        {rel.pqcEnabled && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                            PQC Ready
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1">{rel.summary}</p>
+              {
+                releases[0] && gateway.version === releases[0].version && (
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 text-emerald-800 font-bold">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>Up to Date — Running latest published release (v{releases[0].version})</span>
                     </div>
-
-                    {isCurrent ? (
-                      <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 shrink-0">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Installed</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleUpgrade(rel.version)}
-                        disabled={upgradingVersion === rel.version}
-                        className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        {upgradingVersion === rel.version ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Zap className="h-3.5 w-3.5 text-amber-600" />
-                        )}
-                        <span>Deploy v{rel.version}</span>
-                      </button>
-                    )}
+                    <span className="text-[11px] font-semibold text-emerald-700 shrink-0">No updates pending</span>
                   </div>
-                );
-              })}
+                )
+              }
+              {
+                releases.map((rel, idx) => {
+                  const isCurrent = gateway.version === rel.version;
+                  const isNewerThanCurrent = idx === 0 && !isCurrent && gateway.version && gateway.version !== 'unknown';
+                  return (
+                    <div
+                      key={rel.id}
+                      className="p-4 rounded-2xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-extrabold text-slate-900 font-mono">
+                            v{rel.version}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                            {rel.channel}
+                          </span>
+                          {rel.pqcEnabled && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                              PQC Ready
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">{rel.summary}</p>
+                      </div>
+
+                      {isCurrent ? (
+                        <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 shrink-0">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Up to Date</span>
+                        </span>
+                      ) : isNewerThanCurrent ? (
+                        <button
+                          type="button"
+                          onClick={() => handleUpgrade(rel.version)}
+                          disabled={upgradingVersion === rel.version}
+                          className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {upgradingVersion === rel.version ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Zap className="h-3.5 w-3.5 text-amber-600" />
+                          )}
+                          <span>Upgrade to v{rel.version}</span>
+                        </button>
+                      ) : (
+                        <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold shrink-0">
+                          Baseline
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+              }
             </div>
           )}
         </div>
@@ -536,10 +673,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
               {stackStatus && (
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${stackStatus === 'CREATE_COMPLETE'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS'
-                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : stackStatus === 'FAILED' || stackStatus === 'ROLLBACK_IN_PROGRESS'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}
                 >
                   {stackStatus}
@@ -575,10 +712,10 @@ export const GatewayDetailsView: React.FC<GatewayDetailsViewProps> = ({
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${evt.status === 'CREATE_COMPLETE'
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : evt.status?.includes('FAILED') || evt.status?.includes('ROLLBACK')
-                          ? 'bg-rose-100 text-rose-700'
-                          : 'bg-amber-100 text-amber-700'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : evt.status?.includes('FAILED') || evt.status?.includes('ROLLBACK')
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-amber-100 text-amber-700'
                       }`}
                   >
                     {evt.status}

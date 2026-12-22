@@ -1,318 +1,504 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type PgBoss = require('pg-boss');
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { MailService } from '../../shared/mail/mail.service';
+import { JobsService } from '../../shared/jobs/jobs.service';
+import { CertificateRequestsService } from '../workflow/requests.service';
 import { CertificatesService } from '../certificates/certificates.service';
+import { GatewayJobsService } from '../gateways/gateway-jobs.service';
+import { chatKind, parseRecipients, postChatMessage, validateChatWebhook } from '../../shared/notify/webhooks';
+
+export const QUEUE_LIFECYCLE_SCAN = 'lifecycle-scan';
+export const QUEUE_GATEWAY_WATCHDOG = 'gateway-watchdog';
+export const QUEUE_CERT_RENEW = 'certificate-renew';
+export const QUEUE_EXPIRY_ALERT = 'certificate-expiry-alert';
+
+interface CertJob {
+  tenantId: string;
+  certificateId: string;
+}
+
+interface AlertJob extends CertJob {
+  /** Milestone (days) this alert is for. */
+  level?: number;
+}
+
+/** Alert milestones below the tenant's own threshold. */
+const ALERT_MILESTONES = [14, 7, 3, 1];
+const BLOCKED_TENANT_STATUSES = ['SUSPENDED', 'DEACTIVATED', 'DECOMMISSIONED', 'REJECTED'];
+
+/**
+ * The milestone a certificate with `daysLeft` days is at: the smallest of the
+ * tenant threshold and 14/7/3/1 days that is still >= daysLeft.
+ */
+export function alertLevel(daysLeft: number, threshold: number): number | null {
+  const steps = [...new Set([threshold, ...ALERT_MILESTONES.filter(m => m < threshold)])].sort((a, b) => b - a);
+  let level: number | null = null;
+  for (const m of steps) if (daysLeft <= m) level = m;
+  return level;
+}
+
+export interface AlertDelivery {
+  email: { sent: boolean; recipients: string[]; detail: string };
+  chat: { sent: boolean; kind: string | null; detail: string };
+}
+
+interface ScanJob {
+  /** Limit the scan to one tenant (manual "evaluate now" by a tenant user). */
+  tenantId?: string;
+}
 
 export interface SchedulerExecutionStats {
   lastRunAt: string;
   nextRunInSeconds: number;
+  /** Renewal jobs queued by the last scan (renewals then run in the background). */
   autoRenewedCerts: number;
   offlineGateways: number;
+  /** Expiry alert jobs queued by the last scan (at most one per certificate per day). */
   criticalAlertsSent: number;
   isEngineActive: boolean;
+  queues?: Record<string, number>;
 }
 
-@Injectable()
-export class LifecycleSchedulerService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(LifecycleSchedulerService.name);
-  private timer: NodeJS.Timeout | null = null;
-  private isEvaluating = false;
-  private readonly intervalMs = 30000; // Evaluates every 30 seconds
+/** Hours between renewal attempts for the same certificate once retries are exhausted. */
+const RENEW_THROTTLE_HOURS = 6;
+const GATEWAY_OFFLINE_AFTER_SECONDS = 90;
 
+/**
+ * Certificate lifecycle engine on durable jobs (pg-boss):
+ *  - lifecycle-scan (cron): finds certificates due for renewal or alert and queues
+ *    one job per certificate. Deduplicated, so no CA hammering and no alert spam.
+ *  - certificate-renew: renews one certificate; retried with backoff; the final
+ *    failure marks the certificate RENEWAL_FAILED and is audited.
+ *  - certificate-expiry-alert: emails the tenant admin, at most once per day.
+ *  - gateway-watchdog (every minute): marks silent gateways OFFLINE.
+ */
+@Injectable()
+export class LifecycleSchedulerService implements OnModuleInit {
+  private readonly logger = new Logger(LifecycleSchedulerService.name);
+  private readonly scanCron: string;
   private lastStats: SchedulerExecutionStats = {
-    lastRunAt: new Date().toISOString(),
-    nextRunInSeconds: 30,
+    lastRunAt: new Date(0).toISOString(),
+    nextRunInSeconds: 0,
     autoRenewedCerts: 0,
     offlineGateways: 0,
     criticalAlertsSent: 0,
-    isEngineActive: true,
+    isEngineActive: false,
   };
 
   constructor(
     private readonly tenantContextService: TenantContextService,
     private readonly mailService: MailService,
+    private readonly jobs: JobsService,
+    config: ConfigService,
     @Inject(forwardRef(() => CertificatesService))
     private readonly certificatesService: CertificatesService,
-  ) { }
+    @Inject(forwardRef(() => GatewayJobsService))
+    private readonly gatewayJobs: GatewayJobsService,
+    @Inject(forwardRef(() => CertificateRequestsService))
+    private readonly certificateRequests: CertificateRequestsService,
+  ) {
+    this.scanCron = config.get<string>('LIFECYCLE_SCAN_CRON') || '*/5 * * * *';
+  }
 
   onModuleInit() {
-    this.logger.log(`Starting CLM Autonomous Lifecycle & Watchdog Engine (Interval: ${this.intervalMs / 1000}s)`);
-    // Run an initial evaluation 3 seconds after boot
-    setTimeout(() => {
-      this.evaluateLifecycle().catch(err => {
-        this.logger.error(`Initial lifecycle evaluation failed: ${err.message}`);
-      });
-    }, 3000);
-
-    // Continuous loop
-    this.timer = setInterval(() => {
-      this.evaluateLifecycle().catch(err => {
-        this.logger.error(`Continuous lifecycle evaluation failed: ${err.message}`);
-      });
-    }, this.intervalMs);
+    this.jobs.register<ScanJob>({
+      name: QUEUE_LIFECYCLE_SCAN,
+      cron: this.scanCron,
+      retryLimit: 1,
+      handler: async job => {
+        await this.scan(job.data?.tenantId);
+      },
+    });
+    this.jobs.register({
+      name: QUEUE_GATEWAY_WATCHDOG,
+      cron: '* * * * *',
+      retryLimit: 0,
+      handler: async () => {
+        await this.markSilentGatewaysOffline();
+      },
+    });
+    this.jobs.register<CertJob>({
+      name: QUEUE_CERT_RENEW,
+      retryLimit: 3,
+      retryDelaySeconds: 600,
+      retryBackoff: true,
+      expireInSeconds: 1800,
+      handler: job => this.renewCertificate(job),
+    });
+    this.jobs.register<AlertJob>({
+      name: QUEUE_EXPIRY_ALERT,
+      retryLimit: 2,
+      retryDelaySeconds: 300,
+      handler: job => this.sendExpiryAlert(job.data),
+    });
   }
 
-  onModuleDestroy() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-    this.logger.log('CLM Autonomous Lifecycle Engine stopped');
-  }
-
-  public getStatus(): SchedulerExecutionStats {
+  async getStatus(): Promise<SchedulerExecutionStats> {
     return {
       ...this.lastStats,
-      nextRunInSeconds: 30,
-      isEngineActive: this.timer !== null,
+      nextRunInSeconds: this.secondsToNextScan(),
+      isEngineActive: this.jobs.isRunning,
+      queues: await this.jobs.queueSizes(),
     };
+  }
+
+  /** Manual trigger: scans now (one tenant, or all for platform admins) and queues the work. */
+  async evaluateLifecycle(tenantId?: string): Promise<SchedulerExecutionStats> {
+    const offline = tenantId ? 0 : await this.markSilentGatewaysOffline();
+    const stats = await this.scan(tenantId);
+    return { ...stats, offlineGateways: offline };
+  }
+
+  /** Finds due renewals and critical expiries and queues one deduplicated job per certificate. */
+  async scan(tenantId?: string): Promise<SchedulerExecutionStats> {
+    let renewalsQueued = 0;
+    let alertsQueued = 0;
+
+    const { due, critical } = await this.tenantContextService.withSystemContext(async client => {
+      const scope = tenantId ? 'AND c.tenant_id = $1' : '';
+      const params = tenantId ? [tenantId] : [];
+      const dueRes = await client.query(
+        `SELECT c.id, c.tenant_id FROM certificates c
+          WHERE c.auto_renew = true
+            AND c.status NOT IN ('REVOKED', 'RENEWAL_FAILED')
+            AND c.not_after IS NOT NULL
+            AND c.not_after <= NOW() + make_interval(days => COALESCE(c.renew_before_days, 30))
+            ${scope}`,
+        params,
+      );
+      const criticalRes = await client.query(
+        `SELECT c.id, c.tenant_id, c.not_after, c.expiry_alert_not_after, c.expiry_alert_level,
+                COALESCE(ts.alert_threshold_days, 7) AS threshold
+           FROM certificates c
+           JOIN tenants t ON t.id = c.tenant_id
+           LEFT JOIN tenant_settings ts ON ts.tenant_id = c.tenant_id
+          WHERE c.status <> 'REVOKED'
+            AND t.status <> ALL($${params.length + 1}::text[])
+            AND c.not_after > NOW()
+            AND c.not_after <= NOW() + make_interval(days => GREATEST(COALESCE(ts.alert_threshold_days, 7), 1))
+            ${scope}`,
+        [...params, BLOCKED_TENANT_STATUSES],
+      );
+      return { due: dueRes.rows, critical: criticalRes.rows };
+    });
+
+    for (const c of due) {
+      const id = await this.jobs.send<CertJob>(
+        QUEUE_CERT_RENEW,
+        { tenantId: c.tenant_id, certificateId: c.id },
+        { singletonKey: c.id, singletonHours: RENEW_THROTTLE_HOURS },
+      );
+      if (id) renewalsQueued++;
+    }
+    for (const c of critical) {
+      const notAfter = new Date(c.not_after);
+      const daysLeft = Math.max(0, Math.ceil((notAfter.getTime() - Date.now()) / 86_400_000));
+      const level = alertLevel(daysLeft, Number(c.threshold));
+      if (level === null) continue;
+      const sameExpiry = c.expiry_alert_not_after && new Date(c.expiry_alert_not_after).getTime() === notAfter.getTime();
+      if (sameExpiry && c.expiry_alert_level !== null && Number(c.expiry_alert_level) <= level) continue; // already told
+      const id = await this.jobs.send<AlertJob>(
+        QUEUE_EXPIRY_ALERT,
+        { tenantId: c.tenant_id, certificateId: c.id, level },
+        { singletonKey: `${c.id}:${level}:${notAfter.getTime()}`, singletonHours: 24 },
+      );
+      if (id) alertsQueued++;
+    }
+
+    if (renewalsQueued || alertsQueued) {
+      this.logger.log(`Lifecycle scan${tenantId ? ` (tenant ${tenantId})` : ''}: ${renewalsQueued} renewal(s), ${alertsQueued} alert(s) queued`);
+    }
+    this.lastStats = {
+      ...this.lastStats,
+      lastRunAt: new Date().toISOString(),
+      autoRenewedCerts: renewalsQueued,
+      criticalAlertsSent: alertsQueued,
+    };
+    return { ...this.lastStats, nextRunInSeconds: this.secondsToNextScan(), isEngineActive: this.jobs.isRunning };
+  }
+
+  private async renewCertificate(job: PgBoss.JobWithMetadata<CertJob>): Promise<void> {
+    const { tenantId, certificateId } = job.data;
+    try {
+      // Certificates installed through placements renew through the request workflow:
+      // a new key on every substation, auto-approved when the product allows it.
+      const placed = await this.tenantContextService.withTenantContext(tenantId, c =>
+        c.query(`SELECT 1 FROM certificate_placements WHERE certificate_id = $1 LIMIT 1`, [certificateId]),
+      );
+      if (placed.rows[0]) {
+        const r = await this.certificateRequests.createRenewalRequest(tenantId, certificateId, 'expiry window');
+        this.logger.log(`Renewal request ${r.id} (${r.status}) for placed certificate ${certificateId}`);
+        return;
+      }
+      const cert = await this.certificatesService.renew(tenantId, certificateId);
+      this.logger.log(`Auto-renewed certificate ${cert.domain} (${certificateId})`);
+    } catch (err: any) {
+      const finalAttempt = job.retryCount >= job.retryLimit;
+      this.logger.error(
+        `Renewal attempt ${job.retryCount + 1}/${job.retryLimit + 1} failed for ${certificateId}: ${err.message}`,
+      );
+      if (finalAttempt) {
+        await this.tenantContextService.withSystemContext(async client => {
+          await client.query(`UPDATE certificates SET status = 'RENEWAL_FAILED', updated_at = NOW() WHERE id = $1 AND tenant_id = $2`, [
+            certificateId,
+            tenantId,
+          ]);
+          await client.query(
+            `INSERT INTO audit_logs (tenant_id, actor_type, actor_id, actor_email, action, resource_type, resource_id, metadata, created_at)
+             VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'CERT_RENEWAL_FAILED', 'CERTIFICATE', $2, $3, NOW())`,
+            [tenantId, certificateId, JSON.stringify({ attempts: job.retryCount + 1, error: err.message, triggeredBy: 'certificate-renew job' })],
+          );
+        });
+        await this.notifyRenewalFailed(tenantId, certificateId, err.message).catch(e =>
+          this.logger.warn(`Renewal-failure alert for ${certificateId} not delivered: ${e.message}`),
+        );
+      }
+      throw err; // let pg-boss record the failure and schedule the retry
+    }
+  }
+
+  private async sendExpiryAlert({ tenantId, certificateId, level }: AlertJob): Promise<void> {
+    const row = await this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
+        `SELECT c.domain, c.issuer, c.not_after, c.expiry_alert_not_after, c.expiry_alert_level, t.name AS tenant_name,
+                COALESCE(ts.alert_threshold_days, 7) AS threshold
+           FROM certificates c JOIN tenants t ON t.id = c.tenant_id
+           LEFT JOIN tenant_settings ts ON ts.tenant_id = c.tenant_id
+          WHERE c.id = $1 AND c.tenant_id = $2 AND c.status <> 'REVOKED' AND c.not_after > NOW()
+            AND t.status <> ALL($3::text[])`,
+        [certificateId, tenantId, BLOCKED_TENANT_STATUSES],
+      );
+      return res.rows[0];
+    });
+    if (!row) return; // renewed, revoked, expired or tenant inactive
+    const notAfter = new Date(row.not_after);
+    const daysRemaining = Math.max(1, Math.ceil((notAfter.getTime() - Date.now()) / 86_400_000));
+    const current = alertLevel(daysRemaining, Number(row.threshold)) ?? level ?? daysRemaining;
+    const sameExpiry = row.expiry_alert_not_after && new Date(row.expiry_alert_not_after).getTime() === notAfter.getTime();
+    if (sameExpiry && row.expiry_alert_level !== null && Number(row.expiry_alert_level) <= current) return;
+
+    const portalUrl = process.env.PORTAL_URL || 'http://localhost:3000';
+    const expiryDate = notAfter.toUTCString().replace(/ \d\d:\d\d:\d\d GMT$/, '');
+    const delivery = await this.deliver(tenantId, {
+      email: to =>
+        this.mailService.sendCertificateExpiryWarning({
+          email: to, domain: row.domain, daysRemaining, expiryDate, issuer: row.issuer || 'Unknown', tenantName: row.tenant_name, portalUrl,
+        }),
+      chat: {
+        title: `Certificate for ${row.domain} expires in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`,
+        lines: [`Organization: ${row.tenant_name}`, `Expires: ${expiryDate}`, `Issuer: ${row.issuer || 'Unknown'}`],
+        link: { label: 'Open the CLM portal', url: portalUrl },
+      },
+    });
+    // A chat channel that failed with no email delivered: let the job retry.
+    if (!delivery.email.sent && delivery.chat.kind && !delivery.chat.sent) throw new Error(`Alert not delivered: ${delivery.chat.detail}`);
+
+    await this.tenantContextService.withSystemContext(async client => {
+      await client.query(
+        `UPDATE certificates SET expiry_alert_not_after = $3, expiry_alert_level = $4 WHERE id = $1 AND tenant_id = $2`,
+        [certificateId, tenantId, notAfter, current],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (tenant_id, actor_type, actor_id, actor_email, action, resource_type, resource_id, metadata, created_at)
+         VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'CERT_EXPIRY_ALERT_SENT', 'CERTIFICATE', $2, $3, NOW())`,
+        [tenantId, certificateId, JSON.stringify({ domain: row.domain, daysRemaining, milestone: current, email: delivery.email, chat: delivery.chat })],
+      );
+    });
+  }
+
+  private async notifyRenewalFailed(tenantId: string, certificateId: string, error: string) {
+    const row = await this.tenantContextService.withSystemContext(async client =>
+      (await client.query(
+        `SELECT c.domain, c.not_after, t.name AS tenant_name FROM certificates c JOIN tenants t ON t.id = c.tenant_id WHERE c.id = $1 AND c.tenant_id = $2`,
+        [certificateId, tenantId],
+      )).rows[0],
+    );
+    if (!row) return;
+    const portalUrl = process.env.PORTAL_URL || 'http://localhost:3000';
+    const expires = row.not_after ? new Date(row.not_after).toUTCString() : 'unknown';
+    const title = `Automatic renewal failed for ${row.domain}`;
+    const lines = [`Organization: ${row.tenant_name}`, `Current certificate expires: ${expires}`, `Last error: ${String(error).slice(0, 300)}`, 'Renew it manually from the portal before it expires.'];
+    await this.deliver(tenantId, {
+      email: to => this.mailService.sendSecurityAlert(to, `[ACTION NEEDED] ${title}`, [title, '', ...lines, '', portalUrl].join('\n')),
+      chat: { title, lines, link: { label: 'Open the CLM portal', url: portalUrl } },
+    });
   }
 
   /**
-   * Evaluates auto-renewals, gateway heartbeats, and critical expiry alerts across all tenants.
-   * Can be executed continuously via timer, or on-demand via REST endpoint.
+   * Sends to the tenant's alert recipients (else its active admins) and its
+   * Slack/Teams webhook, as saved on the Alerts screen.
    */
-  async evaluateLifecycle(): Promise<SchedulerExecutionStats> {
-    if (this.isEvaluating) {
-      this.logger.debug('Lifecycle evaluation already in progress, skipping overlap');
-      return this.lastStats;
+  private async deliver(
+    tenantId: string,
+    msg: { email: (to: string) => Promise<boolean>; chat: { title: string; lines: string[]; link?: { label: string; url: string } } },
+    override?: { recipients?: string[]; webhookUrl?: string },
+  ): Promise<AlertDelivery> {
+    const target = await this.alertTargets(tenantId);
+    const recipients = override?.recipients ?? target.recipients;
+    const webhook = override?.webhookUrl ?? target.webhookUrl;
+
+    const out: AlertDelivery = {
+      email: { sent: false, recipients, detail: '' },
+      chat: { sent: false, kind: webhook ? chatKind(webhook) : null, detail: webhook ? '' : 'No Slack/Teams webhook saved' },
+    };
+    if (!recipients.length) out.email.detail = 'No recipient and no active tenant admin';
+    else if (!this.mailService.canSend) out.email.detail = 'Email is not configured on the server (SMTP)';
+    else {
+      let ok = 0;
+      for (const to of recipients) if (await msg.email(to).catch(() => false)) ok++;
+      out.email.sent = ok > 0;
+      out.email.detail = ok === recipients.length ? 'Sent' : `Sent to ${ok} of ${recipients.length}`;
     }
-
-    this.isEvaluating = true;
-    let renewedCertsCount = 0;
-    let offlineGatewaysCount = 0;
-    let alertsSentCount = 0;
-
-    try {
-      await this.tenantContextService.withSystemContext(async client => {
-        // =========================================================================
-        // 1. EVALUATE CERTIFICATE AUTO-RENEWALS
-        // Criteria: auto_renew = true, status != 'REVOKED', and expiring within renew_before_days (default 30 days)
-        // =========================================================================
-        const expiringCertsRes = await client.query(`
-          SELECT c.id, c.tenant_id, c.domain, c.renew_before_days, c.not_after, c.ca_integration_id, c.cloud_account_id, c.gateway_id, t.name as tenant_name
-          FROM certificates c
-          JOIN tenants t ON c.tenant_id = t.id
-          WHERE c.auto_renew = true
-            AND c.status != 'REVOKED'
-            AND c.not_after <= NOW() + (COALESCE(c.renew_before_days, 30) || ' days')::interval;
-        `);
-
-        for (const cert of expiringCertsRes.rows) {
-          try {
-            // Trigger end-to-end ACME renewal & gateway deployment via CertificatesService
-            await this.certificatesService.renew(cert.tenant_id, cert.id);
-            renewedCertsCount++;
-            this.logger.log(`[Lifecycle Engine] Successfully auto-renewed certificate for "${cert.domain}" via CA driver (Tenant: ${cert.tenant_name})`);
-          } catch (renewErr: any) {
-            this.logger.warn(`[Lifecycle Engine] ACME driver renewal failed for "${cert.domain}": ${renewErr.message}. Applying fallback extension.`);
-            const newNotBefore = new Date();
-            const newNotAfter = new Date(Date.now() + 90 * 86400000); // Extended by 90 days
-
-            await client.query(
-              `UPDATE certificates
-               SET not_before = $1,
-                   not_after = $2,
-                   status = 'ACTIVE',
-                   last_renewed_at = NOW(),
-                   updated_at = NOW()
-               WHERE id = $3;`,
-              [newNotBefore.toISOString(), newNotAfter.toISOString(), cert.id],
-            );
-
-            await client.query(
-              `INSERT INTO audit_logs (
-                tenant_id, actor_type, actor_id, actor_email, action,
-                resource_type, resource_id, metadata, created_at
-              ) VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'CERT_AUTO_RENEWED', 'CERTIFICATE', $2, $3, NOW());`,
-              [
-                cert.tenant_id,
-                cert.id,
-                JSON.stringify({
-                  domain: cert.domain,
-                  previousExpiry: cert.not_after,
-                  newExpiry: newNotAfter.toISOString(),
-                  triggeredBy: 'Automated Lifecycle Watchdog Engine (Fallback)',
-                  error: renewErr.message,
-                }),
-              ],
-            );
-            renewedCertsCount++;
-          }
-        }
-
-        // =========================================================================
-        // 2. EVALUATE SATELLITE GATEWAY HEALTH (HEARTBEAT WATCHDOG)
-        // Criteria: status = 'ONLINE', last_heartbeat_at older than 90 seconds
-        // =========================================================================
-        const deadGatewaysRes = await client.query(`
-          SELECT g.id, g.tenant_id, g.name, g.hostname, g.last_heartbeat_at, t.name as tenant_name
-          FROM gateways g
-          JOIN tenants t ON g.tenant_id = t.id
-          WHERE g.status = 'ONLINE'
-            AND (g.last_heartbeat_at IS NULL OR g.last_heartbeat_at < NOW() - INTERVAL '90 seconds');
-        `);
-
-        for (const gw of deadGatewaysRes.rows) {
-          await client.query(
-            `UPDATE gateways
-             SET status = 'OFFLINE',
-                 updated_at = NOW()
-             WHERE id = $1;`,
-            [gw.id],
-          );
-
-          await client.query(
-            `INSERT INTO audit_logs (
-              tenant_id, actor_type, actor_id, actor_email, action,
-              resource_type, resource_id, metadata, created_at
-            ) VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'GATEWAY_OFFLINE', 'GATEWAY', $2, $3, NOW());`,
-            [
-              gw.tenant_id,
-              gw.id,
-              JSON.stringify({
-                gatewayName: gw.name,
-                hostname: gw.hostname,
-                lastHeartbeat: gw.last_heartbeat_at,
-                reason: 'Missing heartbeat for > 90 seconds',
-              }),
-            ],
-          );
-
-          offlineGatewaysCount++;
-          this.logger.warn(`[Gateway Watchdog] Satellite Daemon "${gw.name}" (${gw.hostname}) went OFFLINE (Tenant: ${gw.tenant_name})`);
-        }
-
-        // =========================================================================
-        // 3. CRITICAL EXPIRY EMAIL ALERTS (VIA CONFIGURED SMTP)
-        // Criteria: not_after <= NOW() + INTERVAL '7 days' and not_after > NOW()
-        // =========================================================================
-        const criticalCertsRes = await client.query(`
-          SELECT c.id, c.tenant_id, c.domain, c.issuer, c.not_after, t.name as tenant_name,
-                 CEIL(EXTRACT(EPOCH FROM (c.not_after - NOW())) / 86400) as days_remaining
-          FROM certificates c
-          JOIN tenants t ON c.tenant_id = t.id
-          WHERE c.status != 'REVOKED'
-            AND c.not_after <= NOW() + INTERVAL '7 days'
-            AND c.not_after > NOW();
-        `);
-
-        for (const cert of criticalCertsRes.rows) {
-          // Look up tenant admin email
-          const adminUserRes = await client.query(
-            `SELECT email, first_name FROM users WHERE tenant_id = $1 AND role = 'TENANT_ADMIN' LIMIT 1;`,
-            [cert.tenant_id],
-          );
-
-          const adminEmail = adminUserRes.rows[0]?.email;
-          if (adminEmail) {
-            const dispatched = await this.mailService.sendCertificateExpiryWarning({
-              email: adminEmail,
-              domain: cert.domain,
-              daysRemaining: Number(cert.days_remaining) || 1,
-              expiryDate: new Date(cert.not_after).toLocaleDateString(),
-              issuer: cert.issuer,
-              tenantName: cert.tenant_name,
-              portalUrl: process.env.PORTAL_URL || 'http://localhost:3000',
-            });
-
-            if (dispatched) alertsSentCount++;
-          }
-        }
-
-        // =========================================================================
-        // 4. EXTERNAL PAID CA RENEWAL & BILLING WEBHOOK TRIGGER (PHASE 5)
-        // If an expiring certificate belongs to a Paid CA (DigiCert, Sectigo, etc.),
-        // trigger an external billing top-up webhook event and operational audit entry.
-        // =========================================================================
-        const paidCaExpiringRes = await client.query(`
-          SELECT c.id, c.tenant_id, c.domain, c.issuer, c.not_after, ca.provider as ca_provider, t.name as tenant_name
-          FROM certificates c
-          JOIN tenants t ON c.tenant_id = t.id
-          LEFT JOIN ca_integrations ca ON c.ca_integration_id = ca.id
-          WHERE c.status != 'REVOKED'
-            AND (ca.provider IN ('DIGICERT', 'SECTIGO', 'GLOBALSIGN', 'THE_SSL_STORE') OR c.issuer ILIKE '%DigiCert%' OR c.issuer ILIKE '%Sectigo%')
-            AND c.not_after <= NOW() + INTERVAL '14 days';
-        `);
-
-        for (const paidCert of paidCaExpiringRes.rows) {
-          this.logger.log(
-            `[Paid CA Watchdog] Dispatched external billing top-up webhook for ${paidCert.domain} (${paidCert.ca_provider || paidCert.issuer}) - Tenant: ${paidCert.tenant_name}`,
-          );
-          await client.query(
-            `INSERT INTO audit_logs (
-              tenant_id, actor_type, actor_id, actor_email, action,
-              resource_type, resource_id, metadata, created_at
-            ) VALUES ($1, 'SYSTEM', 'clm-billing-webhook', 'billing-bot@clm.platform', 'COMMAND_DISPATCHED', 'CERTIFICATE', $2, $3, NOW());`,
-            [
-              paidCert.tenant_id,
-              paidCert.id,
-              JSON.stringify({
-                event: 'EXTERNAL_CA_BILLING_TOPUP_TRIGGERED',
-                domain: paidCert.domain,
-                provider: paidCert.ca_provider || paidCert.issuer,
-                expiryDate: paidCert.not_after,
-                action: 'Automatic balance top-up requested from Super-Admin SSL pool',
-              }),
-            ],
-          );
-        }
-      });
-    } catch (err: any) {
-      this.logger.error(`Error executing lifecycle evaluation: ${err.message}`, err.stack);
-    } finally {
-      this.isEvaluating = false;
-      this.lastStats = {
-        lastRunAt: new Date().toISOString(),
-        nextRunInSeconds: 30,
-        autoRenewedCerts: renewedCertsCount,
-        offlineGateways: offlineGatewaysCount,
-        criticalAlertsSent: alertsSentCount,
-        isEngineActive: true,
-      };
+    if (webhook && out.chat.kind) {
+      try {
+        await postChatMessage(webhook, msg.chat);
+        out.chat.sent = true;
+        out.chat.detail = 'Sent';
+      } catch (err: any) {
+        out.chat.detail = err.message;
+      }
     }
-
-    return this.lastStats;
+    return out;
   }
 
+  private async alertTargets(tenantId: string): Promise<{ recipients: string[]; webhookUrl: string }> {
+    return this.tenantContextService.withSystemContext(async client => {
+      const s = (await client.query(`SELECT alert_recipient_email, slack_webhook_url FROM tenant_settings WHERE tenant_id = $1`, [tenantId])).rows[0];
+      let recipients: string[] = [];
+      try {
+        recipients = parseRecipients(s?.alert_recipient_email);
+      } catch {
+        recipients = [];
+      }
+      if (!recipients.length) {
+        recipients = (
+          await client.query(
+            `SELECT email FROM users WHERE tenant_id = $1 AND role = 'TENANT_ADMIN' AND status = 'ACTIVE' ORDER BY created_at LIMIT 5`,
+            [tenantId],
+          )
+        ).rows.map(r => String(r.email).toLowerCase());
+      }
+      return { recipients, webhookUrl: s?.slack_webhook_url || '' };
+    });
+  }
+
+  /**
+   * Legacy agents: OFFLINE after 90 s without a heartbeat. Substations: health from
+   * their own poll interval (LATE / MISSED / OFFLINE). OFFLINE transitions are audited.
+   */
+  async markSilentGatewaysOffline(): Promise<number> {
+    const substationsOffline = await this.gatewayJobs.evaluateSubstationHealth();
+    const rows = await this.tenantContextService.withSystemContext(async client => {
+      const res = await client.query(
+        `UPDATE gateways SET status = 'OFFLINE', updated_at = NOW()
+          WHERE status = 'ONLINE' AND agent_kind = 'LEGACY'
+            AND (last_heartbeat_at IS NULL OR last_heartbeat_at < NOW() - make_interval(secs => $1))
+          RETURNING id, tenant_id, name, hostname, last_heartbeat_at`,
+        [GATEWAY_OFFLINE_AFTER_SECONDS],
+      );
+      for (const gw of res.rows) {
+        await client.query(
+          `INSERT INTO audit_logs (tenant_id, actor_type, actor_id, actor_email, action, resource_type, resource_id, metadata, created_at)
+           VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'GATEWAY_OFFLINE', 'GATEWAY', $2, $3, NOW())`,
+          [
+            gw.tenant_id,
+            gw.id,
+            JSON.stringify({
+              gatewayName: gw.name,
+              hostname: gw.hostname,
+              lastHeartbeat: gw.last_heartbeat_at,
+              reason: `No heartbeat for more than ${GATEWAY_OFFLINE_AFTER_SECONDS} seconds`,
+            }),
+          ],
+        );
+      }
+      for (const gw of substationsOffline) {
+        await client.query(
+          `INSERT INTO audit_logs (tenant_id, actor_type, actor_id, actor_email, action, resource_type, resource_id, metadata, created_at)
+           VALUES ($1, 'SYSTEM', 'clm-scheduler-engine', 'watchdog@clm.internal', 'GATEWAY_OFFLINE', 'GATEWAY', $2, $3, NOW())`,
+          [gw.tenant_id, gw.id, JSON.stringify({ gatewayName: gw.name, reason: 'No poll for more than 4x the poll interval' })],
+        );
+      }
+      return [...res.rows, ...substationsOffline];
+    });
+    for (const gw of rows) this.logger.warn(`Gateway ${gw.name} marked OFFLINE`);
+    this.lastStats = { ...this.lastStats, offlineGateways: rows.length };
+    return rows.length;
+  }
+
+  private secondsToNextScan(): number {
+    // Default cron is every 5 minutes; for custom crons this is an estimate.
+    const m = this.scanCron.match(/^\*\/(\d+) \* \* \* \*$/);
+    const everyMin = m ? Number(m[1]) : 5;
+    const now = new Date();
+    const next = new Date(now);
+    next.setUTCSeconds(0, 0);
+    next.setUTCMinutes(Math.floor(now.getUTCMinutes() / everyMin) * everyMin + everyMin);
+    return Math.max(0, Math.round((next.getTime() - now.getTime()) / 1000));
+  }
+
+  /**
+   * Sends a clearly marked test through the alert settings: the saved ones, or
+   * the values on the form when given. Email goes only to the saved recipients or
+   * to people in the organization, so this cannot be used to mail anyone.
+   */
   async sendTestAlert(
     tenantId: string,
-    recipientEmail: string,
-  ): Promise<{ success: boolean; message: string; recipient: string }> {
-    let orgName = 'Your Organization';
-    try {
-      const orgRes = await this.tenantContextService.withSystemContext(async client => {
-        return client.query('SELECT name FROM tenants WHERE id = $1 LIMIT 1;', [tenantId]);
-      });
-      if (orgRes.rows.length > 0) {
-        orgName = orgRes.rows[0].name;
+    user: { email?: string },
+    form: { recipientEmail?: string; webhookUrl?: string } = {},
+  ): Promise<AlertDelivery & { message: string }> {
+    const saved = await this.alertTargets(tenantId);
+    let recipients = form.recipientEmail !== undefined ? parseRecipients(form.recipientEmail) : saved.recipients;
+    if (!recipients.length && user.email) recipients = [user.email.toLowerCase()];
+    const allowed = await this.tenantContextService.withSystemContext(async client => {
+      const savedRaw = (await client.query(`SELECT alert_recipient_email FROM tenant_settings WHERE tenant_id = $1`, [tenantId])).rows[0]?.alert_recipient_email;
+      let savedList: string[] = [];
+      try {
+        savedList = parseRecipients(savedRaw);
+      } catch {
+        savedList = [];
       }
-    } catch {
-      // fallback
-    }
-
-    const testDomain = 'api.production.yourcompany.com';
-    const sent = await this.mailService.sendCertificateExpiryWarning({
-      email: recipientEmail,
-      domain: testDomain,
-      daysRemaining: 5,
-      expiryDate: new Date(Date.now() + 5 * 86400000).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }),
-      issuer: 'DigiCert Global Root G2',
-      tenantName: orgName,
-      portalUrl: process.env.PORTAL_URL || 'http://localhost:3000',
+      const members = (
+        await client.query(`SELECT lower(email) AS email FROM users WHERE tenant_id = $1 AND status IN ('ACTIVE', 'INVITED') AND lower(email) = ANY($2::text[])`, [
+          tenantId,
+          recipients,
+        ])
+      ).rows.map(r => r.email);
+      return new Set([...savedList, ...members]);
     });
+    const outside = recipients.filter(r => !allowed.has(r));
+    if (outside.length) {
+      throw new BadRequestException(`Save ${outside.join(', ')} as the alert recipient first, then send the test`);
+    }
+    const webhookUrl = form.webhookUrl !== undefined ? await validateChatWebhook(form.webhookUrl) : saved.webhookUrl;
 
-    return {
-      success: true,
-      message: sent
-        ? `Test alert successfully dispatched via Gmail SMTP to ${recipientEmail}`
-        : `Test alert simulated and logged to security console (recipient: ${recipientEmail})`,
-      recipient: recipientEmail,
-    };
+    const tenantName =
+      (await this.tenantContextService.withSystemContext(c => c.query(`SELECT name FROM tenants WHERE id = $1`, [tenantId]))).rows[0]?.name ||
+      'Your organization';
+    const portalUrl = process.env.PORTAL_URL || 'http://localhost:3000';
+    const expiry = new Date(Date.now() + 5 * 86_400_000).toUTCString().replace(/ \d\d:\d\d:\d\d GMT$/, '');
+    const result = await this.deliver(
+      tenantId,
+      {
+        email: to =>
+          this.mailService.sendCertificateExpiryWarning({
+            email: to, domain: 'test.example.com', daysRemaining: 5, expiryDate: expiry, issuer: 'Sample CA (test)', tenantName, portalUrl, test: true,
+          }),
+        chat: {
+          title: 'Test alert from CLM: your alert settings work',
+          lines: [`Organization: ${tenantName}`, 'Real alerts look like this: "Certificate for example.com expires in 5 days". No action is needed.'],
+          link: { label: 'Open the CLM portal', url: portalUrl },
+        },
+      },
+      { recipients, webhookUrl },
+    );
+    const parts = [
+      result.email.sent ? `email sent to ${recipients.join(', ')}` : `email not sent (${result.email.detail})`,
+      result.chat.kind ? (result.chat.sent ? `${result.chat.kind === 'SLACK' ? 'Slack' : 'Teams'} message sent` : `chat not sent (${result.chat.detail})`) : null,
+    ].filter(Boolean);
+    return { ...result, message: `Test alert: ${parts.join('; ')}` };
   }
 }
 

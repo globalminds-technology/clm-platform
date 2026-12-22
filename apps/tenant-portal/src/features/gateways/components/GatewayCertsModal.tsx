@@ -1,6 +1,6 @@
 import React from 'react';
 import { Shield, ExternalLink, Calendar, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { Modal } from '@clm/ui';
+import { Modal, SkeletonTable } from '@clm/ui';
 import { type Gateway } from '@clm/shared-types';
 
 interface GatewayCertsModalProps {
@@ -56,10 +56,7 @@ export const GatewayCertsModal: React.FC<GatewayCertsModalProps> = ({
         </div>
 
         {isLoading ? (
-          <div className="p-8 text-center space-y-2">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="text-xs text-slate-500 font-medium">Querying gateway certificate inventory...</p>
-          </div>
+<SkeletonTable rows={4} columns={4} />
         ) : certificates.length === 0 ? (
           <div className="p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
             <Shield className="h-8 w-8 text-slate-400 mx-auto" />
@@ -118,7 +115,7 @@ export const GatewayCertsModal: React.FC<GatewayCertsModalProps> = ({
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-800">
-                          {cert.daysRemaining !== undefined ? `${cert.daysRemaining} days` : 'N/A'}
+                          {cert.daysRemaining != null ? `${cert.daysRemaining} days` : 'N/A'}
                         </div>
                         {cert.notAfter && (
                           <div className="text-[10px] text-slate-400 flex items-center gap-0.5">

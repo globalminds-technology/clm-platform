@@ -14,6 +14,18 @@ export interface Gateway {
   targetTypesSupported: DeployTargetType[];
   labels: Record<string, string>;
   managedCertsCount?: number;
+  agentKind?: 'LEGACY' | 'SUBSTATION';
+  environment?: string;
+  locationType?: string;
+  region?: string | null;
+  siteLabel?: string | null;
+  /** Main gateway (hub) serving this substation; null = the shared hub. */
+  mainGatewayId?: string | null;
+  os?: string | null;
+  pollIntervalSec?: number;
+  healthState?: string;
+  lastPollAt?: string | null;
+  clientCertExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,6 +34,12 @@ export interface EnrollGatewayRequest {
   name: string;
   labels?: Record<string, string>;
   targetTypesSupported?: DeployTargetType[];
+  environment?: 'PROD' | 'DR' | 'UAT' | 'DEV';
+  locationType?: 'AWS' | 'AZURE' | 'GCP' | 'OCI' | 'ON_PREM' | 'K8S';
+  region?: string;
+  siteLabel?: string;
+  /** Main gateway (hub) that will serve this substation; omitted = the shared hub. */
+  mainGatewayId?: string;
 }
 
 export interface EnrollmentTokenResponse {
@@ -29,6 +47,8 @@ export interface EnrollmentTokenResponse {
   gatewayId: string;
   token: string;
   installCommand: string;
+  /** Same, for Windows hosts (elevated PowerShell; installs a Windows service). */
+  installCommandWindows?: string;
   expiresAt: string;
 }
 

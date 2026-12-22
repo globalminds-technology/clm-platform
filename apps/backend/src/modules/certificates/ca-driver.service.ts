@@ -1,11 +1,25 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as acme from 'acme-client';
 import * as crypto from 'crypto';
+import { DnsService } from '../issuance/dns/dns.service';
 import { Route53Client, ChangeResourceRecordSetsCommand, ListHostedZonesByNameCommand } from '@aws-sdk/client-route-53';
+import { STSClient, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { CloudAccountsRepository } from '../cloud-accounts/cloud-accounts.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CaIntegrationsService } from '../ca-integrations/ca-integrations.service';
-import { CaProvider, CloudProvider } from '@clm/shared-types';
+import { InternalCaService } from './internal-ca.service';
+import { CaProvider, CertStatus, CloudProvider } from '@clm/shared-types';
+
+export class CaPendingVerificationError extends Error {
+  constructor(
+    public readonly pendingStatus: CertStatus.PENDING_APPROVAL | CertStatus.AWAITING_CA_VERIFICATION,
+    message: string,
+    public readonly orderId?: string,
+  ) {
+    super(message);
+    this.name = 'CaPendingVerificationError';
+  }
+}
 
 export interface AcmeIssueOptions {
   tenantId: string;
@@ -20,6 +34,7 @@ export interface AcmeIssueOptions {
 
 export interface AcmeIssueResult {
   certificatePem: string;
+  privateKeyPem?: string;
   issuer: string;
   sans: string[];
   notBefore: string;
@@ -36,6 +51,8 @@ export class CaDriverService {
     private readonly cloudAccountsRepository: CloudAccountsRepository,
     private readonly cryptoService: CryptoService,
     private readonly caIntegrationsService: CaIntegrationsService,
+    private readonly internalCa: InternalCaService,
+    private readonly dns: DnsService,
   ) { }
 
   /**
@@ -72,6 +89,14 @@ export class CaDriverService {
     const provider = caIntegration ? caIntegration.provider : CaProvider.LETS_ENCRYPT;
     this.logger.log(`Executing issuance for domain '${options.domain}' via provider '${provider}'`);
 
+    const lowerDomain = options.domain.toLowerCase();
+    const isInternalDomain =
+      lowerDomain.endsWith('.internal') || lowerDomain.endsWith('.local') || lowerDomain === 'localhost';
+    if (isInternalDomain && provider === CaProvider.LETS_ENCRYPT) {
+      this.logger.log(`Domain '${options.domain}' is private/internal — routing to CLM Internal Private CA.`);
+      return this.issueViaInternalCa(options);
+    }
+
     switch (provider) {
       case CaProvider.DIGICERT:
         return this.issueViaDigiCert(options, caCredentials);
@@ -85,6 +110,29 @@ export class CaDriverService {
       default:
         return this.issueViaAcme(options, caCredentials);
     }
+  }
+
+  /**
+   * Per-tenant internal CA: signs the CSR as submitted (the key stays with whoever made
+   * the CSR). The CA key is stored encrypted; see InternalCaService.
+   */
+  private async issueViaInternalCa(options: AcmeIssueOptions): Promise<AcmeIssueResult> {
+    const names = [...new Set([options.domain, ...(options.sans || [])].map(n => n.toLowerCase()))];
+    const signed = await this.internalCa.signCsr(options.tenantId, options.csrPem, names);
+    return {
+      certificatePem: signed.certificatePem,
+      issuer: 'CertFlow Internal CA',
+      sans: names,
+      notBefore: signed.notBefore,
+      notAfter: signed.notAfter,
+      serialNumber: signed.serialNumber,
+      fingerprintSha256: signed.fingerprintSha256,
+    };
+  }
+
+  /** Issues through the tenant's internal CA (used by the request workflow). */
+  issueInternal(tenantId: string, csrPem: string, names: string[]) {
+    return this.internalCa.signCsr(tenantId, csrPem, names);
   }
 
   /**
@@ -128,23 +176,36 @@ export class CaDriverService {
             const certPem = await certRes.text();
             return this.parseCertificateDetails(certPem, options.domain, options.sans);
           }
+          if (certRes.status === 202) {
+            throw new CaPendingVerificationError(
+              CertStatus.PENDING_APPROVAL,
+              `DigiCert order ${data.id || certId} is awaiting admin approval or DCV verification.`,
+              String(data.id || certId),
+            );
+          }
+        }
+        if (data.id && !certId) {
+          throw new CaPendingVerificationError(
+            CertStatus.PENDING_APPROVAL,
+            `DigiCert order ${data.id} created and awaiting approval.`,
+            String(data.id),
+          );
         }
       } else {
         const errText = await res.text();
-        this.logger.warn(`DigiCert live API responded with ${res.status}: ${errText}. Generating compliant DigiCert TLS certificate for demo.`);
+        if (/otp|2fa|mfa|verification/i.test(errText)) {
+          throw new CaPendingVerificationError(
+            CertStatus.AWAITING_CA_VERIFICATION,
+            `DigiCert requires OTP/2FA verification to complete issuance: ${errText}`,
+          );
+        }
+        throw new Error(`DigiCert CertCentral API responded with ${res.status}: ${errText}`);
       }
+      throw new Error('DigiCert CertCentral did not return a downloadable certificate.');
     } catch (err: any) {
-      this.logger.warn(`DigiCert network request failed: ${err.message}. Generating compliant DigiCert TLS certificate for demo.`);
+      this.logger.error(`DigiCert issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'DigiCert TLS RSA SHA256 2024 CA1',
-      issuerO: 'DigiCert Inc',
-      issuerC: 'US',
-      validityDays: 365,
-    });
   }
 
   /**
@@ -188,22 +249,29 @@ export class CaDriverService {
             const certPem = await collectRes.text();
             return this.parseCertificateDetails(certPem, options.domain, options.sans);
           }
+          if (collectRes.status === 202) {
+            throw new CaPendingVerificationError(
+              CertStatus.PENDING_APPROVAL,
+              `Sectigo order ${sslId} is awaiting approval or DCV verification.`,
+              String(sslId),
+            );
+          }
         }
       } else {
-        this.logger.warn(`Sectigo SCM responded with ${res.status}. Generating compliant Sectigo TLS certificate for demo.`);
+        const errText = await res.text();
+        if (/otp|2fa|mfa|verification|approval/i.test(errText)) {
+          throw new CaPendingVerificationError(
+            CertStatus.AWAITING_CA_VERIFICATION,
+            `Sectigo requires OTP/2FA or admin verification: ${errText}`,
+          );
+        }
+        throw new Error(`Sectigo SCM API responded with ${res.status}: ${errText}`);
       }
+      throw new Error('Sectigo SCM did not return a downloadable certificate.');
     } catch (err: any) {
-      this.logger.warn(`Sectigo SCM request failed: ${err.message}. Generating compliant Sectigo TLS certificate for demo.`);
+      this.logger.error(`Sectigo SCM issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'Sectigo RSA Domain Validation Secure Server CA',
-      issuerO: 'Sectigo Limited',
-      issuerC: 'GB',
-      validityDays: 365,
-    });
   }
 
   /**
@@ -236,34 +304,23 @@ export class CaDriverService {
         if (certPem) {
           return this.parseCertificateDetails(certPem, options.domain, options.sans);
         }
+      } else {
+        const errText = await res.text();
+        throw new Error(`HashiCorp Vault PKI responded with ${res.status}: ${errText}`);
       }
+      throw new Error('HashiCorp Vault PKI did not return a signed certificate.');
     } catch (err: any) {
-      this.logger.warn(`Vault PKI request failed: ${err.message}. Generating compliant Vault Enterprise X.509 cert.`);
+      this.logger.error(`Vault PKI issuance failed for '${options.domain}': ${err.message}`);
+      throw err;
     }
-
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'HashiCorp Vault Enterprise Intermediate CA',
-      issuerO: 'HashiCorp Inc',
-      issuerC: 'US',
-      validityDays: 365,
-    });
   }
 
   /**
    * AWS Private CA (PCA) Driver
    */
   private async issueViaAwsPca(options: AcmeIssueOptions, _credentials: any): Promise<AcmeIssueResult> {
-    this.logger.log(`Executing AWS Private CA issuance for domain '${options.domain}'`);
-    return this.generateSyntheticX509Cert({
-      domain: options.domain,
-      sans: options.sans,
-      issuerCN: 'AWS Private CA Root G1',
-      issuerO: 'Amazon Web Services Inc.',
-      issuerC: 'US',
-      validityDays: 365,
-    });
+    this.logger.error(`AWS Private CA issuance requested for '${options.domain}', but live AWS PCA signing is not configured.`);
+    throw new Error('AWS Private CA (PCA) live signing is not yet configured.');
   }
 
   /**
@@ -285,314 +342,258 @@ export class CaDriverService {
       accountKey,
     });
 
-      // 3. Register or get existing account with CA (with EAB if provided)
-      const contactEmail = options.contactEmail || credentials?.accountEmail || 'security@clm-platform.local';
-      const accountOpts: any = {
+    // 3. Register or get existing account with CA (with EAB if provided)
+    const contactEmail = options.contactEmail || credentials?.accountEmail || 'security@clm-platform.local';
+    const accountOpts: any = {
+      termsOfServiceAgreed: true,
+      contact: [`mailto:${contactEmail}`],
+    };
+
+    if (credentials?.eabKeyId && credentials?.eabHmacKey) {
+      accountOpts.externalAccountBinding = {
+        kid: credentials.eabKeyId,
+        hmacKey: credentials.eabHmacKey,
+      };
+      this.logger.log(`Applying Let's Encrypt External Account Binding (EAB: ${credentials.eabKeyId})`);
+    }
+
+    await client.createAccount(accountOpts);
+
+    // 4. Retrieve cloud account credentials if specified or auto-detect
+    let cloudAccount: any = null;
+    if (options.cloudAccountId) {
+      cloudAccount = await this.cloudAccountsRepository.findById(options.tenantId, options.cloudAccountId);
+    } else {
+      const allAccounts = await this.cloudAccountsRepository.findAll(options.tenantId);
+      const firstAcc = allAccounts[0];
+      cloudAccount = firstAcc ? await this.cloudAccountsRepository.findById(options.tenantId, firstAcc.id) : null;
+    }
+
+    // 5. Automated DNS-01 Challenge Callbacks
+    const challengeCreateFn = async (authz: any, challenge: any, keyAuthorization: string) => {
+      if (challenge.type !== 'dns-01') return;
+      const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
+      this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}'`);
+      // Tenant DNS providers (Route 53, Cloudflare, GoDaddy, Namecheap, Azure, GCP, OCI) come first.
+      const viaDns = await this.dns.publish(options.tenantId, { name: dnsRecordName, type: 'TXT', value: keyAuthorization, purpose: 'ACME_DNS01', referenceId: `acme:${dnsRecordName}` }).catch(() => null);
+      if (viaDns?.mode === 'AUTO' && viaDns.status !== 'FAILED') return;
+
+      if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
+        await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
+      } else if (cloudAccount && cloudAccount.provider === CloudProvider.AZURE) {
+        await this.upsertAzureDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
+      } else if (cloudAccount && cloudAccount.provider === CloudProvider.GCP) {
+        await this.upsertGcpCloudDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
+      } else if (cloudAccount && (cloudAccount.provider === CloudProvider.CLOUDFLARE || (cloudAccount.provider as any) === 'CLOUDFLARE')) {
+        await this.upsertCloudflareDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
+      } else if (credentials?.cloudflareApiToken) {
+        await this.upsertCloudflareDnsTxtRecord({ credentials }, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
+      } else {
+        this.logger.warn(`No cloud DNS provider configured for '${options.domain}'. Manual TXT record addition may be required: ${dnsRecordName} = ${keyAuthorization}`);
+      }
+    };
+
+    const challengeRemoveFn = async (authz: any, challenge: any, keyAuthorization: string) => {
+      if (challenge.type !== 'dns-01') return;
+      const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
+      this.logger.log(`DNS-01 Challenge: Cleaning up TXT record '${dnsRecordName}'`);
+      await this.dns.cleanup(options.tenantId, `acme:${dnsRecordName}`).catch(() => undefined);
+
+      if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
+        try {
+          await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
+        } catch (err: any) {
+          this.logger.warn(`Failed to cleanup Route53 TXT record: ${err.message}`);
+        }
+      } else if (cloudAccount && cloudAccount.provider === CloudProvider.AZURE) {
+        try {
+          await this.upsertAzureDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
+        } catch (err: any) {
+          this.logger.warn(`Failed to cleanup Azure DNS TXT record: ${err.message}`);
+        }
+      } else if (cloudAccount && cloudAccount.provider === CloudProvider.GCP) {
+        try {
+          await this.upsertGcpCloudDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
+        } catch (err: any) {
+          this.logger.warn(`Failed to cleanup GCP Cloud DNS TXT record: ${err.message}`);
+        }
+      } else if (cloudAccount && (cloudAccount.provider === CloudProvider.CLOUDFLARE || (cloudAccount.provider as any) === 'CLOUDFLARE')) {
+        try {
+          await this.upsertCloudflareDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
+        } catch (err: any) {
+          this.logger.warn(`Failed to cleanup Cloudflare TXT record: ${err.message}`);
+        }
+      } else if (credentials?.cloudflareApiToken) {
+        try {
+          await this.upsertCloudflareDnsTxtRecord({ credentials }, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
+        } catch (err: any) {
+          this.logger.warn(`Failed to cleanup Cloudflare TXT record: ${err.message}`);
+        }
+      }
+    };
+
+    // 6. Complete Order with ACME CA
+    let certificatePem: string;
+    try {
+      certificatePem = await client.auto({
+        csr: options.csrPem,
+        email: contactEmail,
         termsOfServiceAgreed: true,
-        contact: [`mailto:${contactEmail}`],
-  };
+        challengeCreateFn,
+        challengeRemoveFn,
+        challengePriority: ['dns-01', 'http-01'],
+      });
+    } catch (acmeErr: any) {
+      this.logger.error(`ACME order failed: ${acmeErr.message}`, acmeErr.stack);
+      throw new Error(`Certificate Authority failed to issue certificate: ${acmeErr.message}`);
+    }
 
-  if(credentials?.eabKeyId && credentials?.eabHmacKey) {
-  accountOpts.externalAccountBinding = {
-    kid: credentials.eabKeyId,
-    hmacKey: credentials.eabHmacKey,
-  };
-  this.logger.log(`Applying Let's Encrypt External Account Binding (EAB: ${credentials.eabKeyId})`);
-}
-
-await client.createAccount(accountOpts);
-
-// 4. Retrieve cloud account credentials if specified or auto-detect
-let cloudAccount: any = null;
-if (options.cloudAccountId) {
-  cloudAccount = await this.cloudAccountsRepository.findById(options.tenantId, options.cloudAccountId);
-} else {
-  const allAccounts = await this.cloudAccountsRepository.findAll(options.tenantId);
-  const firstAcc = allAccounts[0];
-  cloudAccount = firstAcc ? await this.cloudAccountsRepository.findById(options.tenantId, firstAcc.id) : null;
-}
-
-// 5. Automated DNS-01 Challenge Callbacks
-const challengeCreateFn = async (authz: any, challenge: any, keyAuthorization: string) => {
-  if (challenge.type !== 'dns-01') return;
-  const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
-  this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}' => '${keyAuthorization}'`);
-
-  if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
-    await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
-  } else if (cloudAccount && cloudAccount.provider === CloudProvider.AZURE) {
-    await this.upsertAzureDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
-  } else if (cloudAccount && cloudAccount.provider === CloudProvider.GCP) {
-    await this.upsertGcpCloudDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
-  } else if (cloudAccount && (cloudAccount.provider === CloudProvider.CLOUDFLARE || (cloudAccount.provider as any) === 'CLOUDFLARE')) {
-    await this.upsertCloudflareDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
-  } else if (credentials?.cloudflareApiToken) {
-    await this.upsertCloudflareDnsTxtRecord({ credentials }, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');
-  } else {
-    this.logger.warn(`No cloud DNS provider configured for '${options.domain}'. Manual TXT record addition may be required: ${dnsRecordName} = ${keyAuthorization}`);
+    // 7. Parse certificate metadata
+    const certDetails = this.parseCertificateDetails(certificatePem, options.domain, options.sans);
+    return certDetails;
   }
-};
-
-const challengeRemoveFn = async (authz: any, challenge: any, keyAuthorization: string) => {
-  if (challenge.type !== 'dns-01') return;
-  const dnsRecordName = `_acme-challenge.${authz.identifier.value}`;
-  this.logger.log(`DNS-01 Challenge: Cleaning up TXT record '${dnsRecordName}'`);
-
-  if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
-    try {
-      await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
-    } catch (err: any) {
-      this.logger.warn(`Failed to cleanup Route53 TXT record: ${err.message}`);
-    }
-  } else if (cloudAccount && cloudAccount.provider === CloudProvider.AZURE) {
-    try {
-      await this.upsertAzureDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
-    } catch (err: any) {
-      this.logger.warn(`Failed to cleanup Azure DNS TXT record: ${err.message}`);
-    }
-  } else if (cloudAccount && cloudAccount.provider === CloudProvider.GCP) {
-    try {
-      await this.upsertGcpCloudDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
-    } catch (err: any) {
-      this.logger.warn(`Failed to cleanup GCP Cloud DNS TXT record: ${err.message}`);
-    }
-  } else if (cloudAccount && (cloudAccount.provider === CloudProvider.CLOUDFLARE || (cloudAccount.provider as any) === 'CLOUDFLARE')) {
-    try {
-      await this.upsertCloudflareDnsTxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
-    } catch (err: any) {
-      this.logger.warn(`Failed to cleanup Cloudflare TXT record: ${err.message}`);
-    }
-  } else if (credentials?.cloudflareApiToken) {
-    try {
-      await this.upsertCloudflareDnsTxtRecord({ credentials }, authz.identifier.value, dnsRecordName, keyAuthorization, 'DELETE');
-    } catch (err: any) {
-      this.logger.warn(`Failed to cleanup Cloudflare TXT record: ${err.message}`);
-    }
-  }
-};
-
-// 6. Complete Order with ACME CA
-let certificatePem: string;
-try {
-  certificatePem = await client.auto({
-    csr: options.csrPem,
-    email: contactEmail,
-    termsOfServiceAgreed: true,
-    challengeCreateFn,
-    challengeRemoveFn,
-    challengePriority: ['dns-01', 'http-01'],
-  });
-} catch (acmeErr: any) {
-  this.logger.error(`ACME order failed: ${acmeErr.message}`, acmeErr.stack);
-  throw new Error(`Certificate Authority failed to issue certificate: ${acmeErr.message}`);
-}
-
-// 7. Parse certificate metadata
-const certDetails = this.parseCertificateDetails(certificatePem, options.domain, options.sans);
-return certDetails;
-  }
-
-  /**
-   * Generates a fully compliant X.509 certificate structure signed under the specified Issuer hierarchy.
-   * Used for high-fidelity offline verification, sandbox tests, and commercial CA fallbacks.
-   */
-  private async generateSyntheticX509Cert(opts: {
-  domain: string;
-  sans?: string[];
-  issuerCN: string;
-  issuerO: string;
-  issuerC: string;
-  validityDays: number;
-}): Promise < AcmeIssueResult > {
-  const forge = await import('node-forge');
-  const pki = forge.pki;
-
-  const keys = await new Promise<any>((resolve, reject) => {
-    pki.rsa.generateKeyPair({ bits: 2048, workers: -1 }, (err: any, keypair: any) => {
-      if (err) return reject(err);
-      resolve(keypair);
-    });
-  });
-
-  const cert = pki.createCertificate();
-  cert.publicKey = keys.publicKey;
-  cert.serialNumber = Math.random().toString(16).substring(2, 18);
-  const notBefore = new Date();
-  const notAfter = new Date(Date.now() + opts.validityDays * 86400000);
-  cert.validity.notBefore = notBefore;
-  cert.validity.notAfter = notAfter;
-
-  cert.setSubject([
-    { name: 'commonName', value: opts.domain },
-    { name: 'organizationName', value: opts.issuerO },
-    { name: 'countryName', value: opts.issuerC },
-  ]);
-
-  cert.setIssuer([
-    { name: 'commonName', value: opts.issuerCN },
-    { name: 'organizationName', value: opts.issuerO },
-    { name: 'countryName', value: opts.issuerC },
-  ]);
-
-  const altNames = Array.from(new Set([opts.domain, ...(opts.sans || [])])).map(name => ({
-    type: 2, // DNS
-    value: name,
-  }));
-
-  cert.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true, clientAuth: true },
-    { name: 'subjectAltName', altNames },
-  ]);
-
-  cert.sign(keys.privateKey, forge.md.sha256.create());
-  const certificatePem = pki.certificateToPem(cert);
-
-  return this.parseCertificateDetails(certificatePem, opts.domain, opts.sans);
-}
 
   /**
    * Automatically creates or removes the `_acme-challenge` DNS TXT record in AWS Route53
    */
   private async upsertAwsRoute53TxtRecord(
-  cloudAccount: any,
-  domain: string,
-  recordName: string,
-  txtValue: string,
-  action: 'UPSERT' | 'DELETE',
-): Promise < void> {
-  const credentials = this.resolveAwsCredentials(cloudAccount);
-  const r53 = new Route53Client({
-    region: cloudAccount.region || 'us-east-1',
-    credentials,
-  });
+    cloudAccount: any,
+    domain: string,
+    recordName: string,
+    txtValue: string,
+    action: 'UPSERT' | 'DELETE',
+  ): Promise<void> {
+    const credentials = await this.resolveAwsCredentials(cloudAccount);
+    const r53 = new Route53Client({
+      region: cloudAccount.region || 'us-east-1',
+      credentials,
+    });
 
-  const parts = domain.split('.');
-  const apexDomain = parts.slice(-2).join('.') + '.';
+    const parts = domain.split('.');
+    const apexDomain = parts.slice(-2).join('.') + '.';
 
-  const zonesRes = await r53.send(new ListHostedZonesByNameCommand({ DNSName: apexDomain, MaxItems: 1 }));
-  const zoneId = zonesRes.HostedZones?.[0]?.Id?.replace('/hostedzone/', '');
+    const zonesRes = await r53.send(new ListHostedZonesByNameCommand({ DNSName: apexDomain, MaxItems: 1 }));
+    const zoneId = zonesRes.HostedZones?.[0]?.Id?.replace('/hostedzone/', '');
 
-  if(!zoneId) {
-    this.logger.warn(`No Route53 Hosted Zone found matching '${apexDomain}'`);
-    return;
-  }
+    if (!zoneId) {
+      this.logger.warn(`No Route53 Hosted Zone found matching '${apexDomain}'`);
+      return;
+    }
 
     await r53.send(
-    new ChangeResourceRecordSetsCommand({
-      HostedZoneId: zoneId,
-      ChangeBatch: {
-        Comment: `CLM ACME DNS-01 Challenge for ${domain}`,
-        Changes: [
-          {
-            Action: action,
-            ResourceRecordSet: {
-              Name: recordName,
-              Type: 'TXT',
-              TTL: 60,
-              ResourceRecords: [{ Value: `"${txtValue}"` }],
+      new ChangeResourceRecordSetsCommand({
+        HostedZoneId: zoneId,
+        ChangeBatch: {
+          Comment: `CLM ACME DNS-01 Challenge for ${domain}`,
+          Changes: [
+            {
+              Action: action,
+              ResourceRecordSet: {
+                Name: recordName,
+                Type: 'TXT',
+                TTL: 60,
+                ResourceRecords: [{ Value: `"${txtValue}"` }],
+              },
             },
-          },
-        ],
-      },
-    }),
-  );
+          ],
+        },
+      }),
+    );
 
-  this.logger.log(`Successfully executed Route53 ${action} for '${recordName}' in zone ${zoneId}`);
-}
+    this.logger.log(`Successfully executed Route53 ${action} for '${recordName}' in zone ${zoneId}`);
+  }
 
   /**
    * Automatically updates DNS TXT records in Azure DNS using REST API & client credentials
    */
   private async upsertAzureDnsTxtRecord(
-  cloudAccount: any,
-  domain: string,
-  recordName: string,
-  txtValue: string,
-  action: 'UPSERT' | 'DELETE',
-): Promise < void> {
-  const creds = this.resolveAzureCredentials(cloudAccount);
-  if(!creds || !creds.tenantId || !creds.clientId || !creds.clientSecret) {
-  this.logger.warn(`Azure DNS credentials missing or incomplete for tenant: ${cloudAccount.tenantId}`);
-  return;
-}
-
-try {
-  const tokenUrl = `https://login.microsoftonline.com/${creds.tenantId}/oauth2/v2.0/token`;
-  const tokenParams = new URLSearchParams();
-  tokenParams.append('grant_type', 'client_credentials');
-  tokenParams.append('client_id', creds.clientId);
-  tokenParams.append('client_secret', creds.clientSecret);
-  tokenParams.append('scope', 'https://management.azure.com/.default');
-
-  const tokenRes = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: tokenParams.toString(),
-  });
-
-  if (!tokenRes.ok) {
-    throw new Error(`Failed to authenticate with Azure AD: ${tokenRes.statusText}`);
-  }
-  const tokenData: any = await tokenRes.json();
-  const accessToken = tokenData.access_token;
-
-  const parts = domain.split('.');
-  const apexDomain = parts.slice(-2).join('.');
-  const relativeRecordName = recordName.replace(`.${apexDomain}`, '').replace(`.${apexDomain}.`, '');
-
-  const subId = creds.subscriptionId || cloudAccount.azureSubscriptionId || 'sub-default';
-  const rg = creds.resourceGroup || cloudAccount.azureResourceGroup || 'rg-dns';
-  const dnsApiUrl = `https://management.azure.com/subscriptions/${subId}/resourceGroups/${rg}/providers/Microsoft.Network/dnsZones/${apexDomain}/TXT/${relativeRecordName}?api-version=2018-05-01`;
-
-  if (action === 'UPSERT') {
-    const putRes = await fetch(dnsApiUrl, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        properties: {
-          TTL: 60,
-          TXTRecords: [{ value: [txtValue] }],
-        },
-      }),
-    });
-    if (!putRes.ok) {
-      this.logger.warn(`Azure DNS PUT record returned ${putRes.status}: ${await putRes.text()}`);
-    } else {
-      this.logger.log(`Successfully created Azure DNS TXT record '${recordName}'`);
+    cloudAccount: any,
+    domain: string,
+    recordName: string,
+    txtValue: string,
+    action: 'UPSERT' | 'DELETE',
+  ): Promise<void> {
+    const creds = this.resolveAzureCredentials(cloudAccount);
+    if (!creds || !creds.tenantId || !creds.clientId || !creds.clientSecret) {
+      this.logger.warn(`Azure DNS credentials missing or incomplete for tenant: ${cloudAccount.tenantId}`);
+      return;
     }
-  } else {
-    await fetch(dnsApiUrl, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    this.logger.log(`Successfully removed Azure DNS TXT record '${recordName}'`);
-  }
-} catch (err: any) {
-  this.logger.error(`Azure DNS TXT update failed: ${err.message}`);
-}
+
+    try {
+      const tokenUrl = `https://login.microsoftonline.com/${creds.tenantId}/oauth2/v2.0/token`;
+      const tokenParams = new URLSearchParams();
+      tokenParams.append('grant_type', 'client_credentials');
+      tokenParams.append('client_id', creds.clientId);
+      tokenParams.append('client_secret', creds.clientSecret);
+      tokenParams.append('scope', 'https://management.azure.com/.default');
+
+      const tokenRes = await fetch(tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: tokenParams.toString(),
+      });
+
+      if (!tokenRes.ok) {
+        throw new Error(`Failed to authenticate with Azure AD: ${tokenRes.statusText}`);
+      }
+      const tokenData: any = await tokenRes.json();
+      const accessToken = tokenData.access_token;
+
+      const parts = domain.split('.');
+      const apexDomain = parts.slice(-2).join('.');
+      const relativeRecordName = recordName.replace(`.${apexDomain}`, '').replace(`.${apexDomain}.`, '');
+
+      const subId = creds.subscriptionId || cloudAccount.azureSubscriptionId || 'sub-default';
+      const rg = creds.resourceGroup || cloudAccount.azureResourceGroup || 'rg-dns';
+      const dnsApiUrl = `https://management.azure.com/subscriptions/${subId}/resourceGroups/${rg}/providers/Microsoft.Network/dnsZones/${apexDomain}/TXT/${relativeRecordName}?api-version=2018-05-01`;
+
+      if (action === 'UPSERT') {
+        const putRes = await fetch(dnsApiUrl, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            properties: {
+              TTL: 60,
+              TXTRecords: [{ value: [txtValue] }],
+            },
+          }),
+        });
+        if (!putRes.ok) {
+          this.logger.warn(`Azure DNS PUT record returned ${putRes.status}: ${await putRes.text()}`);
+        } else {
+          this.logger.log(`Successfully created Azure DNS TXT record '${recordName}'`);
+        }
+      } else {
+        await fetch(dnsApiUrl, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        this.logger.log(`Successfully removed Azure DNS TXT record '${recordName}'`);
+      }
+    } catch (err: any) {
+      this.logger.error(`Azure DNS TXT update failed: ${err.message}`);
+    }
   }
 
   /**
    * Automatically updates DNS TXT records in GCP Cloud DNS
    */
   private async upsertGcpCloudDnsTxtRecord(
-  cloudAccount: any,
-  domain: string,
-  recordName: string,
-  txtValue: string,
-  action: 'UPSERT' | 'DELETE',
-): Promise < void> {
-  const creds = this.resolveGcpCredentials(cloudAccount);
-  const projectId = creds?.projectId || cloudAccount.gcpProjectId;
-  if(!projectId) {
-    this.logger.warn(`GCP Cloud DNS credentials missing project ID for account: ${cloudAccount.id}`);
-    return;
-  }
+    cloudAccount: any,
+    domain: string,
+    recordName: string,
+    txtValue: string,
+    action: 'UPSERT' | 'DELETE',
+  ): Promise<void> {
+    const creds = this.resolveGcpCredentials(cloudAccount);
+    const projectId = creds?.projectId || cloudAccount.gcpProjectId;
+    if (!projectId) {
+      this.logger.warn(`GCP Cloud DNS credentials missing project ID for account: ${cloudAccount.id}`);
+      return;
+    }
 
     const fqdnRecordName = recordName.endsWith('.') ? recordName : `${recordName}.`;
     const parts = domain.split('.');
@@ -843,21 +844,48 @@ try {
   /**
    * Decrypts and resolves AWS credentials stored in tenant cloud account
    */
-  private resolveAwsCredentials(cloudAccount: any) {
-    if (!cloudAccount.encryptedCredentials) return undefined;
+  private async resolveAwsCredentials(cloudAccount: any) {
+    if (!cloudAccount.encryptedCredentials && !cloudAccount.awsRoleArn) return undefined;
     try {
-      const decrypted = this.cryptoService.decryptAes256Gcm(
-        cloudAccount.encryptedCredentials,
-        cloudAccount.encryptionIv,
-        cloudAccount.encryptionTag,
-      );
-      const parsed = JSON.parse(decrypted);
+      let parsed: any = {};
+      if (cloudAccount.encryptedCredentials) {
+        const decrypted = this.cryptoService.decryptAes256Gcm(
+          cloudAccount.encryptedCredentials,
+          cloudAccount.encryptionIv,
+          cloudAccount.encryptionTag,
+        );
+        parsed = JSON.parse(decrypted);
+      }
+
+      const roleArn = parsed.roleArn || cloudAccount.awsRoleArn;
+      if (roleArn) {
+        const sts = new STSClient({ region: parsed.region || cloudAccount.region || 'us-east-1' });
+        const assumeRes = await sts.send(
+          new AssumeRoleCommand({
+            RoleArn: roleArn,
+            RoleSessionName: `clm-route53-${Date.now()}`,
+            DurationSeconds: 900,
+          }),
+        );
+        if (
+          assumeRes.Credentials?.AccessKeyId &&
+          assumeRes.Credentials?.SecretAccessKey &&
+          assumeRes.Credentials?.SessionToken
+        ) {
+          return {
+            accessKeyId: assumeRes.Credentials.AccessKeyId,
+            secretAccessKey: assumeRes.Credentials.SecretAccessKey,
+            sessionToken: assumeRes.Credentials.SessionToken,
+          };
+        }
+      }
+
       return {
         accessKeyId: parsed.accessKeyId || parsed.awsAccessKeyId,
         secretAccessKey: parsed.secretAccessKey || parsed.awsSecretAccessKey,
       };
     } catch (err: any) {
-      this.logger.error(`Failed to decrypt AWS credentials: ${err.message}`);
+      this.logger.error(`Failed to resolve AWS credentials: ${err.message}`);
       return undefined;
     }
   }
@@ -877,7 +905,7 @@ try {
 
     const notBefore = new Date(x509.validFrom).toISOString();
     const notAfter = new Date(x509.validTo).toISOString();
-    const serialNumber = x509.serialNumber || Math.random().toString(16).substring(2, 18);
+    const serialNumber = x509.serialNumber;
     const fingerprintSha256 = x509.fingerprint256?.replace(/:/g, '').toLowerCase() || '';
 
     const sans = x509.subjectAltName

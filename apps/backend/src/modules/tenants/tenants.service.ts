@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, ConflictException, Logger } from '@nestjs/common';
+import * as crypto from 'crypto';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, Logger } from '@nestjs/common';
 import { type Tenant } from '@clm/shared-types';
 import { TenantsRepository } from './tenants.repository';
 import { CryptoService } from '../../shared/crypto/crypto.service';
@@ -41,6 +42,9 @@ export class TenantsService {
     locality?: string;
     department?: string;
   }): Promise<{ tenant: Tenant; adminUser: any }> {
+    if (!dto?.organizationName?.trim() || !dto?.adminEmail?.trim() || !dto?.password) {
+      throw new BadRequestException('organizationName, adminEmail, and password are required');
+    }
     const baseSlug =
       dto.organizationName
         .toLowerCase()
@@ -51,7 +55,7 @@ export class TenantsService {
     let existing = await this.tenantsRepository.findBySlug(slug);
     let attempts = 0;
     while (existing && attempts < 5) {
-      slug = `${baseSlug}-${Math.random().toString(36).substring(2, 6)}`;
+      slug = `${baseSlug}-${crypto.randomBytes(3).toString('hex')}`;
       existing = await this.tenantsRepository.findBySlug(slug);
       attempts++;
     }
