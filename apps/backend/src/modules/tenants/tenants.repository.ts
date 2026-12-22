@@ -3,7 +3,6 @@ import { TenantContextService } from '../../shared/tenancy/tenant-context.servic
 import { notifySessionsRevoked } from '../../shared/auth/session-revocations';
 import { TenantStatus, SubscriptionTier, Role, UserStatus, type Tenant } from '@clm/shared-types';
 import { type CreateTenantDto } from './dto/create-tenant.dto';
-import { ensureDefaultMainGateway } from '../../shared/tenancy/default-main-gateway';
 import { type UpdateTenantDto } from './dto/update-tenant.dto';
 
 @Injectable()
@@ -58,8 +57,6 @@ export class TenantsRepository {
           UserStatus.ACTIVE,
         ],
       );
-
-      await ensureDefaultMainGateway(client, row.id, dto.name);
 
       this.logger.log(`Created new tenant '${dto.name}' (${row.id}) with admin '${dto.adminEmail}'`);
       return this.mapRowToTenant(row);
@@ -158,8 +155,6 @@ export class TenantsRepository {
           UserStatus.ACTIVE,
         ],
       );
-
-      await ensureDefaultMainGateway(client, tenantRow.id, dto.organizationName);
 
       const userRow = userRes.rows[0];
       return {

@@ -41,6 +41,8 @@ export const SearchSelect: React.FC<SearchSelectProps> = ({
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [active, setActive] = React.useState(0);
+  // Where the list opens: below the field, or above it when the page ends before the list does.
+  const [place, setPlace] = React.useState<{ up: boolean; max: number }>({ up: false, max: 240 });
   const listId = React.useId();
 
   const current = options.find((o) => o.value === value);
@@ -68,6 +70,21 @@ export const SearchSelect: React.FC<SearchSelectProps> = ({
   React.useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [active, open]);
+
+  React.useLayoutEffect(() => {
+    if (!open || !rootRef.current) return;
+    const place_ = () => {
+      const r = rootRef.current!.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - 16;
+      const above = r.top - 16;
+      const up = below < 220 && above > below;
+      setPlace({ up, max: Math.max(120, Math.min(260, up ? above : below)) });
+    };
+    place_();
+    window.addEventListener('resize', place_);
+    window.addEventListener('scroll', place_, true);
+    return () => { window.removeEventListener('resize', place_); window.removeEventListener('scroll', place_, true); };
+  }, [open]);
 
   const close = () => { setOpen(false); setQuery(''); };
   const pick = (v: string) => { onChange(v); close(); };
@@ -130,8 +147,8 @@ export const SearchSelect: React.FC<SearchSelectProps> = ({
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
-          <ul ref={listRef} id={listId} role="listbox" className="max-h-60 overflow-y-auto py-1">
+        <div className={cn('absolute left-0 right-0 z-[60] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10', place.up ? 'bottom-full mb-1.5' : 'top-full mt-1.5')}>
+          <ul ref={listRef} id={listId} role="listbox" style={{ maxHeight: place.max }} className="overflow-y-auto overscroll-contain py-1">
             {custom && (
               <li role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(custom)}
                 className="cursor-pointer px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50">Use “{custom}”</li>
