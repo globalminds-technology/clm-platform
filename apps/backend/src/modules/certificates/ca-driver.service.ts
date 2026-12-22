@@ -376,7 +376,12 @@ export class CaDriverService {
       this.logger.log(`DNS-01 Challenge: Setting TXT record '${dnsRecordName}'`);
       // Tenant DNS providers (Route 53, Cloudflare, GoDaddy, Namecheap, Azure, GCP, OCI) come first.
       const viaDns = await this.dns.publish(options.tenantId, { name: dnsRecordName, type: 'TXT', value: keyAuthorization, purpose: 'ACME_DNS01', referenceId: `acme:${dnsRecordName}` }).catch(() => null);
-      if (viaDns?.mode === 'AUTO' && viaDns.status !== 'FAILED') return;
+      if (viaDns?.mode === 'AUTO' && viaDns.status !== 'FAILED') {
+        // Do not let the CA look before the provider's name servers serve the record.
+        const served = await DnsService.waitUntilServed(dnsRecordName, 'TXT', keyAuthorization);
+        this.logger.log(`DNS-01 record '${dnsRecordName}' ${served ? 'is served by the zone name servers' : 'was not seen on the zone name servers yet; continuing'}`);
+        return;
+      }
 
       if (cloudAccount && cloudAccount.provider === CloudProvider.AWS) {
         await this.upsertAwsRoute53TxtRecord(cloudAccount, authz.identifier.value, dnsRecordName, keyAuthorization, 'UPSERT');

@@ -150,6 +150,44 @@ export class DnsService {
     return true;
   }
 
+  /**
+   * Waits until the zone's own name servers (not a caching resolver) serve the record, so a CA
+   * that checks straight away does not hit a "not found" that resolvers then remember.
+   * Never throws: on timeout the caller carries on and the CA's own check decides.
+   */
+  static async waitUntilServed(name: string, type: RecordType, value: string, timeoutMs = 240_000, everyMs = 8_000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    const labels = norm(name).split('.');
+    const system = new Resolver({ timeout: 4000, tries: 1 });
+    // Name servers of the closest parent zone that has NS records.
+    let ips: string[] = [];
+    for (let i = 1; i < labels.length - 1 && !ips.length; i++) {
+      try {
+        const ns = await system.resolveNs(labels.slice(i).join('.'));
+        const found = await Promise.all(ns.map(h => system.resolve4(h).catch(() => [] as string[])));
+        ips = found.flat();
+      } catch {
+        /* try the next parent */
+      }
+    }
+    if (!ips.length) return DnsService.lookupMatches(name, type, value);
+    while (Date.now() < deadline) {
+      const results = await Promise.all(ips.map(async ip => {
+        const r = new Resolver({ timeout: 3000, tries: 1 });
+        r.setServers([ip]);
+        try {
+          if (type === 'TXT') return (await r.resolveTxt(name)).some(parts => parts.join('') === value);
+          return (await r.resolveCname(name)).some(c => norm(c) === norm(value));
+        } catch {
+          return false;
+        }
+      }));
+      if (results.every(Boolean)) return true;
+      await new Promise(res => setTimeout(res, everyMs));
+    }
+    return false;
+  }
+
   async listRecords(tenantId: string, referenceId?: string): Promise<PublishedRecord[]> {
     return this.tenantContext.withTenantContext(tenantId, async c => {
       const r = await c.query(
