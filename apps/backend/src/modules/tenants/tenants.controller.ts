@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
 import { parseRecipients, validateChatWebhook } from '../../shared/notify/webhooks';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Role, TenantStatus, type Tenant } from '@clm/shared-types';
@@ -6,6 +6,7 @@ import { Roles } from '../../shared/auth/roles.decorator';
 import { RolesGuard } from '../../shared/auth/roles.guard';
 import { JwtAuthGuard } from '../../shared/auth/jwt-auth.guard';
 import { CurrentTenant } from '../../shared/tenancy/current-tenant.decorator';
+import { CurrentUser } from '../../shared/auth/current-user.decorator';
 import { TenantsService } from './tenants.service';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
@@ -58,7 +59,12 @@ export class TenantsController {
       /** First-run guide: true marks a step done now; false clears it. */
       onboarding?: { wizardDone?: boolean; checklistHidden?: boolean };
     },
+    @CurrentUser() user?: { role?: Role },
   ) {
+    // Letting people approve their own certificate requests is a control change: admins only.
+    if (body.cryptoPolicies && 'allowSelfApproval' in body.cryptoPolicies && user?.role !== Role.TENANT_ADMIN && user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException('Only a Tenant Admin can change who may approve their own requests');
+    }
     return this.tenantContextService.withTenantContext(tenantId, async (client) => {
       const existingRes = await client.query(
         'SELECT * FROM tenant_settings WHERE tenant_id = $1;',

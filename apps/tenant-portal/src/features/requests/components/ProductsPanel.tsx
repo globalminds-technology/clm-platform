@@ -26,6 +26,23 @@ export const ProductsPanel: React.FC<{ canManage: boolean }> = ({ canManage }) =
   const [users, setUsers] = useState<User[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selfApproval, setSelfApproval] = useState(false);
+
+  useEffect(() => {
+    if (!canManage) return;
+    api.tenants.getMySettings().then((s: any) => setSelfApproval(s?.cryptoPolicies?.allowSelfApproval === true)).catch(() => undefined);
+  }, [canManage]);
+
+  const toggleSelfApproval = async (on: boolean) => {
+    setSelfApproval(on);
+    try {
+      await api.tenants.updateMySettings({ cryptoPolicies: { allowSelfApproval: on } });
+      toast.success(on ? 'Self-approval allowed' : 'Self-approval turned off', on ? 'Approvers can now approve requests they raised themselves.' : 'People can no longer approve their own requests.');
+    } catch (err) {
+      setSelfApproval(!on);
+      toast.error('Could not change the setting', errMsg(err));
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -109,6 +126,15 @@ export const ProductsPanel: React.FC<{ canManage: boolean }> = ({ canManage }) =
   if (products === null) return <SkeletonTable rows={4} columns={5} />;
   return (
     <div className="space-y-5 text-xs" data-testid="products-panel">
+      {canManage && (
+        <label className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer" data-testid="self-approval-toggle">
+          <input type="checkbox" className="mt-0.5" checked={selfApproval} onChange={(e) => toggleSelfApproval(e.target.checked)} />
+          <span>
+            <span className="font-extrabold text-slate-900 block">Let approvers approve requests they raised themselves</span>
+            <span className="text-slate-600">Off by default, so a second person always checks a request. Turn it on for testing or small teams. Each self-approval is recorded in the audit log.</span>
+          </span>
+        </label>
+      )}
       {entries.length > 0 && (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
           <h4 className="font-extrabold text-amber-900">Unassigned names ({entries.length})</h4>

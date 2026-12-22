@@ -248,11 +248,13 @@ export class CertificateRequestsService implements OnModuleInit {
       const n = Number((await client.query(`SELECT COUNT(*) FROM certificate_request_approvals WHERE request_id = $1 AND decision = 'APPROVE'`, [id])).rows[0].count);
       if (n >= req.approvals_required) {
         await client.query(`UPDATE certificate_requests SET status = 'APPROVED', decided_at = NOW(), updated_at = NOW() WHERE id = $1`, [id]);
-        return { approved: true, n };
+        return { approved: true, n, self: req.requested_by === actor.id };
       }
-      return { approved: false, n };
+      return { approved: false, n, self: req.requested_by === actor.id };
     });
-    await this.audit(tenantId, actor, AuditAction.CERT_REQUEST_APPROVED, id, { comment, approvals: outcome.n, complete: outcome.approved });
+    await this.audit(tenantId, actor, AuditAction.CERT_REQUEST_APPROVED, id, {
+      comment, approvals: outcome.n, complete: outcome.approved, ...(outcome.self ? { selfApproved: true } : {}),
+    });
     if (outcome.approved) await this.queueProcure(tenantId, id);
     return this.detail(tenantId, id, actor);
   }
@@ -602,8 +604,20 @@ export class CertificateRequestsService implements OnModuleInit {
     return rows.map((m: any) => ({ userId: m.user_id, email: m.email, name: `${m.first_name} ${m.last_name}`.trim(), role: m.role }));
   }
 
+  /** Tenant setting (off by default): lets an approver decide a request they raised themselves. */
+  private async selfApprovalAllowed(client: any): Promise<boolean> {
+    try {
+      const row = (await client.query(`SELECT crypto_policies FROM tenant_settings LIMIT 1`)).rows[0];
+      const p = typeof row?.crypto_policies === 'string' ? JSON.parse(row.crypto_policies) : row?.crypto_policies;
+      return p?.allowSelfApproval === true;
+    } catch {
+      return false;
+    }
+  }
+
   private async canDecide(client: any, r: any, actor: Actor): Promise<boolean> {
-    if (r.status !== 'PENDING_APPROVAL' || !actor?.id || r.requested_by === actor.id) return false;
+    if (r.status !== 'PENDING_APPROVAL' || !actor?.id) return false;
+    if (r.requested_by === actor.id && !(await this.selfApprovalAllowed(client))) return false;
     const done = await client.query(`SELECT 1 FROM certificate_request_approvals WHERE request_id = $1 AND approver_id = $2`, [r.id, actor.id]);
     if (done.rows[0]) return false;
     const approvers = r.product_id ? await this.approversOf(client, r.product_id) : [];
@@ -613,7 +627,9 @@ export class CertificateRequestsService implements OnModuleInit {
   }
 
   private async assertCanDecide(client: any, r: any, actor: Actor) {
-    if (r.requested_by === actor.id) throw new ForbiddenException('You cannot approve or reject your own request');
+    if (r.requested_by === actor.id && !(await this.selfApprovalAllowed(client))) {
+      throw new ForbiddenException('You cannot approve or reject your own request. A Tenant Admin can allow this under Products & domains.');
+    }
     if (!(await this.canDecide(client, r, actor))) throw new ForbiddenException('You are not an approver for this request, or you already decided');
   }
 
