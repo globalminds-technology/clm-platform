@@ -296,8 +296,11 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                               <label className="text-[11px] font-bold text-slate-700">Customer AWS Account ID</label>
                               <input
                                 type="text"
+                                inputMode="numeric"
+                                maxLength={12}
+                                pattern="[0-9]{12}"
                                 value={awsAccountId}
-                                onChange={(e) => setAwsAccountId(e.target.value)}
+                                onChange={(e) => setAwsAccountId(e.target.value.replace(/\D/g, '').slice(0, 12))}
                                 placeholder="e.g. 123456789012"
                                 className="w-full mt-1 px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                               />

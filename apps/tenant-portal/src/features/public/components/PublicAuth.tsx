@@ -246,8 +246,9 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
             err.message?.toLowerCase().includes('invalid email or password'))
         ) {
           setLoginErrorHint(true);
+        } else {
+          toast.error('Authentication Failed', err.message || 'Please check your inputs and try again.');
         }
-        toast.error('Authentication Failed', err.message || 'Please check your inputs and try again.');
       } finally {
         setIsSubmittingAuth(false);
       }
@@ -285,7 +286,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
         return;
       }
       if (resetNewPassword !== resetConfirmPassword) {
-        toast.error('Passwords Do Not Match', 'New password and confirmation must match exactly.');
+        toast.error('New password and confirm password does not match', 'New password and confirmation must match exactly.');
         return;
       }
       if (resetNewPassword.length < 8) {
@@ -367,32 +368,40 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
               <div className="w-full max-w-2xl bg-white/95 border border-slate-200/90 rounded-[32px] p-8 sm:p-10 shadow-xl backdrop-blur-xl">
                 <div className="flex border-b border-slate-200 pb-4 mb-8 items-center justify-between">
                   <div className="flex gap-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginErrorHint(false);
-                        setAuthMode('signup');
-                      }}
-                      className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signup'
-                          ? 'text-blue-600 border-b-2 border-blue-600'
-                          : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                    >
-                      Register New Organization
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoginErrorHint(false);
-                        setAuthMode('signin');
-                      }}
-                      className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signin'
-                          ? 'text-blue-600 border-b-2 border-blue-600'
-                          : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                    >
-                      Sign In to Workspace
-                    </button>
+                    {authMode !== 'forgot' && authMode !== 'reset' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginErrorHint(false);
+                            setAuthEmail('');
+                            setAuthPassword('');
+                            setAuthMode('signup');
+                          }}
+                          className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signup'
+                              ? 'text-blue-600 border-b-2 border-blue-600'
+                              : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                          Register New Organization
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLoginErrorHint(false);
+                            setAuthEmail('');
+                            setAuthPassword('');
+                            setAuthMode('signin');
+                          }}
+                          className={`text-sm font-extrabold pb-2 transition-all relative cursor-pointer ${authMode === 'signin'
+                              ? 'text-blue-600 border-b-2 border-blue-600'
+                              : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                          Sign In to Workspace
+                        </button>
+                      </>
+                    )}
                     {(authMode === 'forgot' || authMode === 'reset') && (
                       <span className="text-sm font-extrabold pb-2 text-blue-600 border-b-2 border-blue-600 flex items-center gap-1.5">
                         <KeyRound className="h-3.5 w-3.5" />
@@ -401,13 +410,11 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                     )}
                   </div>
 
-                  <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
-                    {authMode === 'signup'
-                      ? `Step ${signupStep} of 2`
-                      : authMode === 'signin'
-                        ? 'Direct Access'
-                        : 'Account Recovery'}
-                  </span>
+                  {authMode !== 'forgot' && authMode !== 'reset' && (
+                    <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
+                      {authMode === 'signup' ? `Step ${signupStep} of 2` : 'Direct Access'}
+                    </span>
+                  )}
                 </div>
 
                 {authMode === 'signup' && (
@@ -452,7 +459,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                             <Building className="h-3.5 w-3.5 text-blue-600" />
-                            <span>Company Name *</span>
+                            <span>Company Name <span className="text-red-500">*</span></span>
                           </label>
                           <input
                             type="text"
@@ -466,7 +473,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-slate-700">Work Email *</label>
+                            <label className="text-xs font-bold text-slate-700">Work Email <span className="text-red-500">*</span></label>
                             {emailCheckStatus.checking && (
                               <span className="text-[10px] text-blue-500 font-semibold animate-pulse">
                                 Checking availability...
@@ -510,7 +517,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                         <div className="grid grid-cols-2 gap-3">
                           <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700">First Name *</label>
+                            <label className="text-xs font-bold text-slate-700">First Name <span className="text-red-500">*</span></label>
                             <input
                               type="text"
                               required
@@ -534,8 +541,8 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                         </div>
 
                         <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">Password <span className="text-red-500">*</span></label>
                           <PasswordInput
-                            label="Password *"
                             required
                             placeholder="••••••••••••"
                             value={authPassword}
@@ -576,6 +583,13 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                               );
                               return;
                             }
+                            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authEmail.trim())) {
+                              toast.error(
+                                'Invalid Email',
+                                'Please enter a valid work email address.'
+                              );
+                              return;
+                            }
                             if (emailCheckStatus.exists) {
                               toast.error(
                                 'Email Already Registered',
@@ -598,7 +612,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-bold text-slate-700">Country *</label>
+                            <label className="block text-xs font-bold text-slate-700">Country <span className="text-red-500">*</span></label>
                             <SearchSelect
                               aria-label="Country"
                               value={authCountry}
@@ -610,7 +624,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-bold text-slate-700">Department / Unit *</label>
+                            <label className="block text-xs font-bold text-slate-700">Department / Unit <span className="text-red-500">*</span></label>
                             <SearchSelect
                               aria-label="Department or unit"
                               value={authDepartment}
@@ -623,7 +637,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-bold text-slate-700">State / Province *</label>
+                            <label className="block text-xs font-bold text-slate-700">State / Province <span className="text-red-500">*</span></label>
                             <SearchSelect
                               aria-label="State or province"
                               value={availableStates.length > 0 ? authStateCode : authState}
@@ -636,7 +650,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-bold text-slate-700">City / Locality *</label>
+                            <label className="block text-xs font-bold text-slate-700">City / Locality <span className="text-red-500">*</span></label>
                             <SearchSelect
                               aria-label="City or locality"
                               value={authLocality}
@@ -670,7 +684,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                             {isSubmittingAuth ? (
                               <>
                                 <RefreshCw className="h-4 w-4 animate-spin" />
-                                <span>Provisioning Tenant Workspace in PostgreSQL...</span>
+                                <span>Processing...</span>
                               </>
                             ) : (
                               <>
@@ -696,7 +710,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                     <div className="space-y-4">
                       <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-700">Email Address *</label>
+                        <label className="text-xs font-bold text-slate-700">Email Address <span className="text-red-500">*</span></label>
                         <input
                           type="email"
                           required
@@ -729,13 +743,15 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                       {!passwordHidden && (
                       <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">Password <span className="text-red-500">*</span></label>
                         <PasswordInput
-                          label="Password *"
                           rightAction={
                             <button
                               type="button"
                               onClick={() => {
                                 setLoginErrorHint(false);
+                                setAuthEmail('');
+                                setAuthPassword('');
                                 setAuthMode('forgot');
                               }}
                               className="text-[11px] text-blue-600 hover:text-blue-700 hover:underline font-semibold cursor-pointer"
@@ -768,6 +784,8 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                               type="button"
                               onClick={() => {
                                 setLoginErrorHint(false);
+                                setAuthEmail('');
+                                setAuthPassword('');
                                 setAuthMode('forgot');
                               }}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
@@ -822,7 +840,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                     <div className="space-y-4">
                       <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-700">Account Work Email *</label>
+                        <label className="text-xs font-bold text-slate-700">Account Work Email <span className="text-red-500">*</span></label>
                         <input
                           type="email"
                           required
@@ -889,21 +907,23 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
 
                     <div className="space-y-4">
                       <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-700">6-Digit Verification Code *</label>
+                        <label className="text-xs font-bold text-slate-700">6-Digit Verification Code <span className="text-red-500">*</span></label>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]{6}"
                           required
                           maxLength={6}
                           placeholder="123456"
                           value={resetToken}
-                          onChange={(e) => setResetToken(e.target.value.trim())}
+                          onChange={(e) => setResetToken(e.target.value.replace(/\D/g, '').slice(0, 6))}
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-900 font-mono tracking-widest text-center text-sm focus:outline-none focus:border-blue-500 focus:bg-white transition-colors"
                         />
                       </div>
 
                       <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">New Password <span className="text-red-500">*</span></label>
                         <PasswordInput
-                          label="New Password *"
                           required
                           placeholder="••••••••••••"
                           value={resetNewPassword}
@@ -913,8 +933,8 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                       </div>
 
                       <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">Confirm New Password <span className="text-red-500">*</span></label>
                         <PasswordInput
-                          label="Confirm New Password *"
                           required
                           placeholder="••••••••••••"
                           value={resetConfirmPassword}
