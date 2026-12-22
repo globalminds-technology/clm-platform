@@ -149,23 +149,29 @@ export class CryptoService {
     csr.publicKey = keyPair.publicKey;
 
     // Build Distinguished Name (DN) Subject Attributes
-    const attrs = [
-      { name: 'commonName', value: options.domain },
-      { name: 'organizationName', value: options.organization || 'CLM Platform Customer' },
-      { name: 'countryName', value: (options.country || 'US').substring(0, 2).toUpperCase() },
+    // forge writes every value as a PrintableString unless told otherwise, and that type cannot hold
+    // characters such as "@" or "_" or accented letters: CAs reject the request ("invalid
+    // PrintableString"). Text goes out as UTF-8, the email as IA5String, the country as PrintableString.
+    const UTF8 = forge.asn1.Type.UTF8;
+    const IA5 = forge.asn1.Type.IA5STRING;
+    const PRINTABLE = forge.asn1.Type.PRINTABLESTRING;
+    const attrs: Array<{ name: string; value: string; valueTagClass: number }> = [
+      { name: 'commonName', value: options.domain, valueTagClass: UTF8 },
+      { name: 'organizationName', value: options.organization || 'CLM Platform Customer', valueTagClass: UTF8 },
+      { name: 'countryName', value: (options.country || 'US').substring(0, 2).toUpperCase(), valueTagClass: PRINTABLE },
     ];
 
     if (options.organizationalUnit) {
-      attrs.push({ name: 'organizationalUnitName', value: options.organizationalUnit });
+      attrs.push({ name: 'organizationalUnitName', value: options.organizationalUnit, valueTagClass: UTF8 });
     }
     if (options.state) {
-      attrs.push({ name: 'stateOrProvinceName', value: options.state });
+      attrs.push({ name: 'stateOrProvinceName', value: options.state, valueTagClass: UTF8 });
     }
     if (options.locality) {
-      attrs.push({ name: 'localityName', value: options.locality });
+      attrs.push({ name: 'localityName', value: options.locality, valueTagClass: UTF8 });
     }
     if (options.emailAddress) {
-      attrs.push({ name: 'emailAddress', value: options.emailAddress });
+      attrs.push({ name: 'emailAddress', value: options.emailAddress, valueTagClass: IA5 });
     }
 
     csr.setSubject(attrs);
