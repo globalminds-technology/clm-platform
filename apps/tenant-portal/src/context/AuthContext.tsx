@@ -62,7 +62,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
-  // Validate token & hydrate from /auth/me on mount
+  // Validate token & hydrate from /auth/me on mount and whenever the signed-in user changes
   useEffect(() => {
     const token = localStorage.getItem('clm_tenant_jwt') || localStorage.getItem('clm_access_token');
     if (token) {
@@ -88,8 +88,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.removeItem('clm_access_token');
             localStorage.removeItem('clm_tenant_user');
             localStorage.removeItem('clm_tenant_org');
+            localStorage.removeItem('clm_tenant_products');
             setCurrentUser(null);
             setCurrentTenant(null);
+            setEnabledProducts(['CLM']);
             toast.error('Session Expired', 'Your session has ended. Please sign in again.');
           } else {
             toast.error(
@@ -104,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       setIsAuthLoaded(true);
     }
-  }, []);
+  }, [currentUser?.id]);
 
   const logout = useCallback(() => {
     // End the session on the server too, so the refresh cookie cannot be reused.
@@ -116,6 +118,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('clm_tenant_products');
     setCurrentUser(null);
     setCurrentTenant(null);
+    setEnabledProducts(['CLM']);
     toast.info('Signed Out', 'You have been safely signed out.');
   }, []);
 

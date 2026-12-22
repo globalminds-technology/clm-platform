@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -21,9 +21,33 @@ interface PublicHomeProps {
   onLoadDemoSandbox?: () => void;
 }
 
+const NAV_ITEMS = [
+  { href: '#overview', label: 'Overview' },
+  { href: '#marketplaces', label: 'Marketplaces' },
+  { href: '#comparison', label: 'Why CLM' },
+  { href: '#architecture', label: 'Pillars' },
+  { href: '#lifecycle', label: 'Lifecycle' },
+  { href: '#topology', label: 'VPC Gateway' },
+  { href: '#pricing', label: 'Plans' },
+];
+
 export const PublicHome: React.FC<PublicHomeProps> = ({
   onNavigateToAuth,
 }) => {
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    typeof window !== 'undefined' && window.location.hash ? window.location.hash : '#overview'
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash) {
+        setActiveTab(window.location.hash);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] font-sans selection:bg-blue-500/20 selection:text-blue-600 flex flex-col relative pt-[73px]">
       {/* Full-Page Clean Light Square Grid */}
@@ -57,14 +81,24 @@ export const PublicHome: React.FC<PublicHomeProps> = ({
             </div>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-7 text-xs font-semibold text-slate-600">
-            <a href="#overview" className="hover:text-blue-600 transition-colors">Overview</a>
-            <a href="#marketplaces" className="hover:text-blue-600 transition-colors">Marketplaces</a>
-            <a href="#comparison" className="hover:text-blue-600 transition-colors">Why CLM</a>
-            <a href="#architecture" className="hover:text-blue-600 transition-colors">Pillars</a>
-            <a href="#lifecycle" className="hover:text-blue-600 transition-colors">Lifecycle</a>
-            <a href="#topology" className="hover:text-blue-600 transition-colors">VPC Gateway</a>
-            <a href="#pricing" className="hover:text-blue-600 transition-colors">Plans</a>
+          <nav className="hidden lg:flex items-center gap-3 text-xs font-semibold text-slate-600">
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeTab === item.href;
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setActiveTab(item.href)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors ${
+                    isActive
+                      ? 'bg-blue-50 text-blue-600 font-bold'
+                      : 'hover:text-blue-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-3">
