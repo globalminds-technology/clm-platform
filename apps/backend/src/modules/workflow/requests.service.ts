@@ -20,6 +20,7 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { baseName, isInternalName, isValidDnsName, isWildcard, normalizeName } from './names';
 import { periodStart } from './products.service';
 import { wrapKeyForSubstation } from './key-wrap';
+import { defaultInstallPaths } from '../gateways/gateway-jobs.service';
 import { caaAllows } from '../issuance/caa';
 import { IssuerOrdersService, type IssuerInfo } from '../issuance/issuer-orders.service';
 import { assertCertificateQuota } from '../../shared/tenancy/quota';
@@ -394,12 +395,20 @@ export class CertificateRequestsService implements OnModuleInit {
         approvers,
         placements: placements.map(p => ({
           id: p.id, label: p.label, gatewayId: p.gateway_id, gatewayName: p.gateway_name, profile: p.profile, overrides: p.overrides,
+          installPaths: this.installPathsOf(p, r.common_name),
           status: p.status, keyId: p.key_id, fingerprintSha256: p.fingerprint_sha256, deployedFingerprint: p.deployed_fingerprint,
           notAfter: iso(p.not_after), lastJobId: p.last_job_id, errorMessage: p.error_message, deployedAt: iso(p.deployed_at),
         })),
         budget,
       };
     });
+  }
+
+  /** Same rule the install job uses: profile defaults, then per-placement overrides. */
+  private installPathsOf(p: any, domain: string): Record<string, string> {
+    const o = p.overrides || {};
+    const keys = ['certPath', 'keyPath', 'chainPath', 'bundlePath', 'keystorePath', 'secretName', 'hostHeader'];
+    return { ...defaultInstallPaths(p.profile, domain || 'certificate'), ...Object.fromEntries(keys.filter(k => o[k]).map(k => [k, String(o[k])])) };
   }
 
   // ------------------------------------------------------------------ internals

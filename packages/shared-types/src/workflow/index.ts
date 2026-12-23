@@ -148,6 +148,8 @@ export interface Placement {
   gatewayName: string | null;
   profile: string;
   overrides: Record<string, unknown>;
+  /** Where the certificate files will be written on the server (profile defaults plus overrides). */
+  installPaths?: Record<string, string>;
   status: PlacementStatus;
   keyId: string | null;
   fingerprintSha256: string | null;

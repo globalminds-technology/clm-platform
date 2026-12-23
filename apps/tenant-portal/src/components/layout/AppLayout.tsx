@@ -58,7 +58,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onRetryConnection,
   onSyncDb,
   isSyncing,
-  onOpenAddCert,
   children,
 }) => {
   const { currentUser, currentTenant, logout, can, hasProduct } =
@@ -362,11 +361,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 can('addCert') ? (
                   <button
                     type="button"
-                    onClick={onOpenAddCert}
+                    onClick={() => setActiveTab('requests')}
+                    title="Certificates are requested, approved and installed from Requests & Approvals"
                     className="primary-gradient-btn px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/20 cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>Issue Certificate</span>
+                    <span>Request Certificate</span>
                   </button>
                 ) : null
               )}

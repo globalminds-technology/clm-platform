@@ -123,6 +123,22 @@ fi
 umask 077
 echo "CLM_ENROLL_TOKEN=$TOKEN" > "$CONF_DIR/enroll.env"
 
+# The sandbox can only write to folders that exist when the service starts. Create the
+# standard certificate folders now, so a web server installed later (nginx, Apache,
+# HAProxy) can still receive certificates without a restart. Empty, private folders.
+if [[ -z "$ALLOWED" ]]; then
+  for d in /etc/ssl/clm /etc/pki/clm /etc/nginx/ssl /etc/apache2/ssl /etc/httpd/ssl /etc/haproxy/certs; do
+    # Only where that software's family of folders fits this OS (Debian vs Red Hat), to avoid clutter.
+    case "$d" in
+      /etc/apache2/*) [[ -d /etc/debian_version || -d /etc/apache2 ]] || continue ;;
+      /etc/httpd/*)   [[ -d /etc/redhat-release || -f /etc/redhat-release || -d /etc/httpd ]] || continue ;;
+      /etc/pki/*)     [[ -f /etc/redhat-release || -d /etc/pki ]] || continue ;;
+    esac
+    install -d -m 0750 "$d" 2>/dev/null || true
+  done
+  info "certificate folders ready (/etc/nginx/ssl, /etc/ssl/clm, ...)"
+fi
+
 # Writable paths for the sandbox: state dir + allowed install paths (the '-' prefix
 # ignores paths that do not exist on this host).
 RW="$STATE_DIR"

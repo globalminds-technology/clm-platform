@@ -1,5 +1,6 @@
 import { SkipThrottle } from '@nestjs/throttler';
-import { Controller, Post, Get, Header, Body, HttpCode, HttpStatus, NotFoundException, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Header, Body, Param, HttpCode, HttpStatus, NotFoundException, ServiceUnavailableException, StreamableFile, UseGuards } from '@nestjs/common';
+import { isSubstationAsset, loadSubstationAsset, substationReleaseConfigured } from './substation-release';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -112,6 +113,23 @@ export class GatewayIngressController {
       if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
     }
     return `throw "[ERROR] Installer script not found on the control plane."`;
+  }
+
+  @Public()
+  @Get('download/:name')
+  @Header('Content-Type', 'application/octet-stream')
+  @ApiOperation({ summary: 'Substation program or its .sha256, served from the platform (the installer checks the hash)' })
+  async downloadSubstation(@Param('name') name: string): Promise<StreamableFile> {
+    if (!isSubstationAsset(name)) throw new NotFoundException('Unknown file');
+    if (!substationReleaseConfigured()) throw new NotFoundException('Substation downloads are not configured on this control plane');
+    let buf: Buffer | null;
+    try {
+      buf = await loadSubstationAsset(name);
+    } catch {
+      throw new ServiceUnavailableException('Could not fetch the substation release right now. Try again in a minute.');
+    }
+    if (!buf) throw new NotFoundException('File not found in the configured release');
+    return new StreamableFile(buf);
   }
 
   @Public()

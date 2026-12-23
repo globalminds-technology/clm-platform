@@ -23,6 +23,7 @@ import {
   type Gateway,
   type CloudAccount,
   type CaIntegration,
+  type CertificateRequestDetail,
 } from '@clm/shared-types';
 import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
@@ -155,6 +156,27 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
   onOpenInspector,
   onCertUpdated,
 }) => {
+  // Certificates made through Requests & Approvals live on substations; the request knows where.
+  const [managed, setManaged] = useState<CertificateRequestDetail | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  const certId = selectedCert?.id;
+  useEffect(() => {
+    setManaged(null);
+    if (!certId) return;
+    let alive = true;
+    api.workflow
+      .listRequests()
+      .then((list) => {
+        const r = list.find((x) => x.certificateId === certId && x.status !== 'CANCELLED' && x.status !== 'REJECTED');
+        return r ? api.workflow.getRequest(r.id) : null;
+      })
+      .then((d) => alive && setManaged(d))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [certId]);
+
   if (!selectedCert) {
     return (
       <div className="bg-white rounded-[28px] soft-card p-12 text-center text-slate-400 text-sm">
@@ -255,7 +277,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           </button>
           )}
 
-            {!isRevoked && !isPendingValidation && can('deploy') && selectedCert.trackingMode !== CertificateTrackingMode.MONITORED && (
+            {!isRevoked && !isPendingValidation && can('deploy') && !managed && selectedCert.trackingMode !== CertificateTrackingMode.MONITORED && (
           <button
             type="button"
             onClick={() => onOpenDeploy(selectedCert)}
@@ -425,7 +447,26 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                     </div>
                   ) : (
                     <>
-                      {linkedGateway && (
+                      {managed && managed.placements.map((p) => (
+                        <div key={p.id} className="p-2.5 rounded-xl bg-white border border-slate-100 space-y-1" data-testid="managed-placement">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CheckCircle2 className={`h-4 w-4 shrink-0 ${p.status === 'DEPLOYED' ? 'text-emerald-500' : 'text-slate-300'}`} />
+                              <span className="font-semibold text-slate-800 truncate">{p.gatewayName || 'Substation'} · {p.profile}</span>
+                            </div>
+                            <span className={`text-[11px] font-bold ${p.status === 'DEPLOYED' ? 'text-emerald-600' : p.status === 'FAILED' ? 'text-rose-600' : 'text-amber-600'}`}>
+                              {p.status === 'DEPLOYED' ? 'Installed' : p.status.replace(/_/g, ' ').toLowerCase()}
+                            </span>
+                          </div>
+                          {p.installPaths && Object.values(p.installPaths).length > 0 && (
+                            <div className="text-[11px] font-mono text-slate-500 break-all">{Object.values(p.installPaths).join('  ·  ')}</div>
+                          )}
+                        </div>
+                      ))}
+                      {managed && (
+                        <p className="text-[11px] text-slate-500">Managed through Requests &amp; Approvals. Follow installs and renewals there.</p>
+                      )}
+                      {!managed && linkedGateway && (
                         <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-100">
                           <div className="flex items-center gap-2">
                             <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
@@ -451,7 +492,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                           </span>
                         </div>
                       )}
-                      {!linkedGateway && !linkedCloudAccount && (
+                      {!managed && !linkedGateway && !linkedCloudAccount && (
                         <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-xl text-xs text-slate-600 flex items-center justify-between">
                           <span>No gateway or cloud account linked yet.</span>
                           <button
@@ -571,10 +612,23 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
               ) : can('deploy') ? (
                 <button
                   type="button"
-                  onClick={() => onRenew(selectedCert)}
-                  className="primary-gradient-btn flex-1 py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer"
+                  disabled={renewing}
+                  onClick={async () => {
+                    if (!managed) return onRenew(selectedCert);
+                    // Request-managed certificates renew through the same safe flow: new key on the server, then install.
+                    setRenewing(true);
+                    try {
+                      await api.workflow.renewNow(selectedCert.id);
+                      toast.success('Renewal requested', 'Follow it under Requests & Approvals.');
+                    } catch (e: any) {
+                      toast.error('Could not start the renewal', e?.message || 'Try again.');
+                    } finally {
+                      setRenewing(false);
+                    }
+                  }}
+                  className="primary-gradient-btn flex-1 py-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-60"
                 >
-                  <RefreshCw className="h-4 w-4" />
+                  <RefreshCw className={`h-4 w-4 ${renewing ? 'animate-spin' : ''}`} />
                   <span>{isExpiring || isCritical ? 'Approve & Renew Certificate' : 'Renew Certificate'}</span>
                 </button>
               ) : (

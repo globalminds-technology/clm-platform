@@ -31,6 +31,7 @@ import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { type EnrollGatewayDto } from './dto/enroll-gateway.dto';
 import { type GatewayHeartbeatDto } from './dto/gateway-heartbeat.dto';
 import { type GatewayCommandAckDto } from './dto/gateway-command-ack.dto';
+import { substationReleaseConfigured } from './substation-release';
 
 @Injectable()
 export class GatewaysService {
@@ -209,7 +210,11 @@ export class GatewaysService {
    * GitHub release: SUBSTATION_DOWNLOAD_BASE=https://github.com/<org>/<repo>/releases/download/substation-v2.0.0
    */
   private substationDownloadBase(): string | null {
-    const base = (process.env.SUBSTATION_DOWNLOAD_BASE || '').trim().replace(/\/$/, '');
+    // Preferred: the platform serves the programs itself (works with a private repository).
+    const explicit = (process.env.SUBSTATION_DOWNLOAD_BASE || '').trim();
+    const api = (process.env.API_URL || '').replace(/\/$/, '');
+    const own = !explicit && substationReleaseConfigured() && /^https:\/\//.test(api) ? `${api}/ingress/gateway/download` : '';
+    const base = (explicit || own).trim().replace(/\/$/, '');
     return /^https:\/\/[^\s'"`;|&$]+$/.test(base) ? base : null;
   }
 

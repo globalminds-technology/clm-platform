@@ -33,6 +33,13 @@ services:
         sync: false
       - key: API_URL
         sync: false
+      # The backend serves the substation program from a (private) GitHub release.
+      - key: SUBSTATION_RELEASE_REPO
+        sync: false
+      - key: SUBSTATION_RELEASE_TAG
+        sync: false
+      - key: SUBSTATION_RELEASE_TOKEN
+        sync: false
       - key: PORTAL_URL
         sync: false
       - key: PKI_BASE_URL
