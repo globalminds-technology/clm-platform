@@ -145,6 +145,14 @@ type InstallCertPayload struct {
 	VerifyHost string `json:"verifyHost,omitempty"`
 	VerifyPort int    `json:"verifyPort,omitempty"`
 
+	// NGINX: write an HTTPS server block (and an http->https redirect) for the certificate's
+	// names, unless the local nginx config already serves them. Failures here never block
+	// the install; the result carries a note instead.
+	ConfigureWebServer bool `json:"configureWebServer,omitempty"`
+	// With VerifyHost: when true a failed check does not roll the install back; it is
+	// reported in the result (VerifyNote) instead.
+	VerifySoft bool `json:"verifySoft,omitempty"`
+
 	// Windows targets. The certificate is imported into LocalMachine\<StoreName>
 	// (default "My") with a non-exportable private key.
 	StoreName   string `json:"storeName,omitempty"`
@@ -169,6 +177,12 @@ type InstallCertResult struct {
 	Reloaded          bool     `json:"reloaded"`
 	Verified          bool     `json:"verified"`
 	RolledBack        bool     `json:"rolledBack"`
+	// Web server set-up: whether a server block was written, and a plain-words note
+	// (for example "existing config already serves this name").
+	WebServerConfigured bool   `json:"webServerConfigured,omitempty"`
+	WebServerNote       string `json:"webServerNote,omitempty"`
+	// Why the HTTPS check did not pass (only set for VerifySoft checks).
+	VerifyNote string `json:"verifyNote,omitempty"`
 	// Windows targets: thumbprint of the certificate now in use, and the one before.
 	Thumbprint         string `json:"thumbprint,omitempty"`
 	PreviousThumbprint string `json:"previousThumbprint,omitempty"`
