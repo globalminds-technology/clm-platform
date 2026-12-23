@@ -99,7 +99,9 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
 
   // The server builds the install command (hub URL + pinned hub CA); add where the binary comes from.
   const hubUrl = installCommand.match(/--hub (\S+)/)?.[1] ?? '';
-  const shellCommand = installCommand ? `${installCommand} --download-base <substation release URL>` : '';
+  // The server already adds --download-base when SUBSTATION_DOWNLOAD_BASE is set. Never show a placeholder.
+  const shellCommand = installCommand;
+  const missingDownload = !!installCommand && !installCommand.includes('--download-base');
   const userDataScript = shellCommand ? `#!/bin/bash\nset -e\n${shellCommand.replace('| sudo bash', '| bash')}` : '';
   const dockerCommand = `docker run -d --restart=always --name clm-substation \\
   -e CLM_HUB_URL="${hubUrl}" \\
@@ -529,6 +531,11 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                 </div>
               ) : (
                 <>
+                  {missingDownload && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800" data-testid="missing-download-base">
+                      The platform has no substation download address set, so this command cannot fetch the program. Ask your CertFlow administrator to set SUBSTATION_DOWNLOAD_BASE, or copy the substation file to the server and add <span className="font-mono">--binary &lt;path&gt;</span> to the command.
+                    </div>
+                  )}
                   <div>
                     <div className="text-[11px] font-bold text-slate-700 mb-1">
                       Option A: Run via AWS EC2 SSH / SSM Session Manager
@@ -642,6 +649,11 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                 </div>
               ) : (
                 <>
+                  {missingDownload && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                      The platform has no substation download address set, so this command cannot fetch the program. Ask your CertFlow administrator to set SUBSTATION_DOWNLOAD_BASE, or copy the substation file to the server and add <span className="font-mono">--binary &lt;path&gt;</span> to the command.
+                    </div>
+                  )}
                   <div className="relative group">
                     <div className="p-3.5 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[11px] overflow-x-auto">
                       <pre className="whitespace-pre-wrap break-all">

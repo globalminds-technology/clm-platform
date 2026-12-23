@@ -1,0 +1,43 @@
+name: Release substation
+
+# Push a tag such as substation-v2.0.0 and this builds the substation and hub programs
+# and publishes them (with .sha256 files) as a GitHub release. The release can stay private:
+# the backend downloads it with a read-only token and serves it to installers. Set on Render:
+#   SUBSTATION_RELEASE_REPO=<org>/<repo>   SUBSTATION_RELEASE_TAG=substation-v2.0.0
+#   SUBSTATION_RELEASE_TOKEN=<fine-grained token, Contents: read-only, this repo only>
+on:
+  push:
+    tags: ['substation-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create or update (for example substation-v2.0.0)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: |
+            apps/gateway/go.sum
+            apps/hub/go.sum
+      - name: Build programs
+        run: bash infra/hub/build-release.sh out/release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/release/* --clobber
+          else
+            gh release create "$TAG" out/release/* --title "$TAG" --notes "Substation and hub programs with SHA-256 files."
+          fi

@@ -4,6 +4,10 @@ import { TenantContextService } from '../../shared/tenancy/tenant-context.servic
 const HUB_DOWN_AFTER_SEC = 120;
 const STUCK_AFTER_MIN = 15;
 
+/** A failed job is history once a later job for the same placement and type has completed (e.g. a successful retry). */
+const SUPERSEDED = (t: string) =>
+  `(${t}.placement_id IS NOT NULL AND EXISTS (SELECT 1 FROM gateway_jobs s WHERE s.placement_id = ${t}.placement_id AND s.type = ${t}.type AND s.status = 'COMPLETED' AND s.created_at > ${t}.created_at))`;
+
 /**
  * The customer's "Main Gateway" overview: one screen that gathers their certificates by
  * location, expiries, purchase sources, plan, substations and scheduled jobs. Everything
@@ -81,7 +85,7 @@ export class TenantMainGatewayService {
                 COUNT(*) FILTER (WHERE status IN ('SCHEDULED','DELIVERED') AND not_before <  NOW() - make_interval(mins => $1))::int AS stuck,
                 COUNT(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS "inProgress",
                 COUNT(*) FILTER (WHERE status = 'COMPLETED' AND completed_at > NOW() - INTERVAL '7 days')::int AS "completed7d",
-                COUNT(*) FILTER (WHERE status IN ('FAILED','EXPIRED') AND updated_at > NOW() - INTERVAL '7 days')::int AS "failed7d"
+                COUNT(*) FILTER (WHERE status IN ('FAILED','EXPIRED') AND updated_at > NOW() - INTERVAL '7 days' AND NOT ${SUPERSEDED('gateway_jobs')})::int AS "failed7d"
            FROM gateway_jobs`, [STUCK_AFTER_MIN]))[0];
 
       const schedule = await q(
@@ -91,7 +95,7 @@ export class TenantMainGatewayService {
            FROM gateway_jobs j JOIN gateways g ON g.id = j.gateway_id
            LEFT JOIN certificates cert ON cert.id = j.certificate_id
           WHERE (j.status IN ('SCHEDULED','DELIVERED','IN_PROGRESS'))
-             OR (j.status IN ('FAILED','EXPIRED') AND j.updated_at > NOW() - INTERVAL '7 days')
+             OR (j.status IN ('FAILED','EXPIRED') AND j.updated_at > NOW() - INTERVAL '7 days' AND NOT ${SUPERSEDED('j')})
           ORDER BY CASE WHEN j.status IN ('FAILED','EXPIRED') THEN 1 ELSE 0 END, j.not_before ASC
           LIMIT 25`, [STUCK_AFTER_MIN]);
 

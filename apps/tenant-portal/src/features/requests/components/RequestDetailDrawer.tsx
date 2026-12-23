@@ -5,6 +5,7 @@ import { Role, type CertificateRequestDetail, type Product } from '@clm/shared-t
 import { toast, SkeletonLines, SkeletonList } from '@clm/ui';
 import { api } from '../../../config/api';
 import { useAuth } from '../../../context/AuthContext';
+import { RequestTimeline } from './RequestTimeline';
 import { PLACEMENT_STATUS_STYLE, REQUEST_STATUS_STYLE, errMsg, fmt, label, money, pill } from './shared';
 
 interface Props {
@@ -87,6 +88,8 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
         ) : (
           <>
             {d.errorMessage && <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{d.errorMessage}</div>}
+
+            <RequestTimeline d={d} />
 
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
               <dt className="text-slate-500">Product</dt><dd className="font-semibold">{d.productName || 'Unassigned'}</dd>
