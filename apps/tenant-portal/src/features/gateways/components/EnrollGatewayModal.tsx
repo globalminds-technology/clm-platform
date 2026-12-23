@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Modal, toast } from '@clm/ui';
 import { api } from '../../../config/api';
+import { SsmInstallPanel } from './SsmInstallPanel';
 import { type DirectCloudGatewayProvisionResponse, type StackEvent } from '@clm/shared-types';
 
 interface EnrollGatewayModalProps {
@@ -499,6 +500,9 @@ export const EnrollGatewayModal: React.FC<EnrollGatewayModalProps> = ({
                   Already created your own EC2, Security Group, and IAM Instance Role? Generate a bootstrap script to install the Satellite Gateway directly onto your EC2.
                 </p>
               </div>
+
+              <SsmInstallPanel onInstalled={onDeploymentInitiated} />
+              <div className="text-[11px] font-bold text-slate-500 text-center">or install by hand</div>
 
               {!localToken ? (
                 <div className="space-y-3">

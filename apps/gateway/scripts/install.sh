@@ -147,6 +147,8 @@ for p in ${PATHS//,/ }; do RW="$RW -$p"; done
 # The web-server config test and reload (nginx -t, apachectl configtest) write their own
 # log, temp and pid files, which the read-only sandbox would otherwise block.
 for p in /var/log/nginx /var/lib/nginx /run/nginx /var/log/apache2 /var/log/httpd /run/apache2 /run/httpd /var/log/haproxy; do RW="$RW -$p"; done
+# nginx: lets the substation add one HTTPS server block (clm-<domain>.conf) per certificate.
+RW="$RW -/etc/nginx/conf.d"
 
 cat > "$UNIT" <<UNITEOF
 [Unit]

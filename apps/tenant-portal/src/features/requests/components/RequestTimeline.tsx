@@ -63,14 +63,19 @@ function placementSteps(d: CertificateRequestDetail, p: Placement): Step[] {
     },
     {
       title: p.status === 'DEPLOYED' ? 'Installed on the server' : 'Install on the server',
-      note: `Files go to ${pathsText(p)} on ${where}. ${p.status === 'SCHEDULED' ? 'Scheduled for a later time.' : p.status === 'AWAITING_APPLY' ? 'Waiting for someone to press Apply.' : 'The substation checks the path is allowed, writes the files, then runs the web-server config test and reload.'}`,
+      note: `Files go to ${pathsText(p)} on ${where}. ${p.status === 'SCHEDULED' ? 'Scheduled for a later time.' : p.status === 'AWAITING_APPLY' ? 'Waiting for someone to press Apply.' : 'The substation checks the path is allowed, writes the files, then runs the web-server config test and reload.'}${p.webServerNote ? ` Web server: ${p.webServerNote}.` : ''}`,
       state: p.status === 'DEPLOYING' ? 'active' : p.status === 'SCHEDULED' || p.status === 'AWAITING_APPLY' ? 'waiting' : st(2),
       at: p.deployedAt,
     },
     {
-      title: 'Live',
-      note: p.status === 'DEPLOYED' ? 'Installed and reloaded. Open the site over https to confirm.' : undefined,
-      state: p.status === 'DEPLOYED' ? 'done' : 'todo',
+      title: p.verifiedAt ? 'Verified over HTTPS' : 'Live',
+      note:
+        p.status !== 'DEPLOYED' ? undefined
+        : p.verifiedAt ? 'The substation connected to the server and confirmed it now serves this exact certificate.'
+        : p.verifyNote ? `Installed, but the HTTPS check did not pass: ${p.verifyNote}`
+        : 'Installed and reloaded. Open the site over https to confirm.',
+      state: p.status !== 'DEPLOYED' ? 'todo' : p.verifiedAt ? 'done' : p.verifyNote ? 'waiting' : 'done',
+      at: p.verifiedAt,
     },
   ];
 }

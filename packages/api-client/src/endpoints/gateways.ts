@@ -37,6 +37,19 @@ export class GatewaysEndpoint {
     return this.http.post<DirectCloudGatewayProvisionResponse>('gateways/provision-cloud', data);
   }
 
+  /** Installs the substation on an existing EC2 instance through AWS Systems Manager. */
+  installViaSsm(data: { name: string; region: string; instanceId: string; awsRoleArn: string; mainGatewayId?: string }): Promise<{ gatewayId: string; commandId: string; instanceId: string }> {
+    return this.http.post('gateways/install-via-ssm', data);
+  }
+
+  ssmSetup(): Promise<{ principalArn: string | null; externalId: string }> {
+    return this.http.get('gateways/ssm-setup');
+  }
+
+  ssmStatus(data: { region: string; instanceId: string; awsRoleArn: string; commandId: string }): Promise<{ status: string; done: boolean; ok: boolean; output: string }> {
+    return this.http.post('gateways/ssm-status', data);
+  }
+
   getStackStatus(id: string): Promise<GatewayStackStatusResponse> {
     return this.http.get<GatewayStackStatusResponse>(`gateways/${id}/stack-status`);
   }

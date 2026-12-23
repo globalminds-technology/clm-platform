@@ -158,6 +158,11 @@ export interface Placement {
   lastJobId: string | null;
   errorMessage: string | null;
   deployedAt: string | null;
+  /** Set when the substation confirmed over HTTPS that the server now serves this certificate. */
+  verifiedAt?: string | null;
+  verifyNote?: string | null;
+  /** What the substation did to the web-server config, in plain words. */
+  webServerNote?: string | null;
 }
 
 export interface CertificateRequestSummary {

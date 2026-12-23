@@ -170,7 +170,12 @@ export class PlacementsService implements OnModuleInit {
         await this.failPlacement(tenantId, placementId, `Host reports fingerprint ${reported}, expected ${p.fingerprint_sha256}`, null);
         return;
       }
-      await this.setPlacement(tenantId, placementId, { status: 'DEPLOYED', deployed_fingerprint: reported || p?.fingerprint_sha256, deployed_at: new Date(), error_message: null });
+      await this.setPlacement(tenantId, placementId, {
+        status: 'DEPLOYED', deployed_fingerprint: reported || p?.fingerprint_sha256, deployed_at: new Date(), error_message: null,
+        verified_at: r.verified === true ? new Date() : null,
+        verify_note: r.verified === true ? null : String(r.verifyNote || '').slice(0, 500) || null,
+        web_server_note: String(r.webServerNote || '').slice(0, 500) || null,
+      });
       await this.tenantContext.withTenantContext(tenantId, c =>
         c.query(`UPDATE certificates SET last_deployed_at = NOW(), status = CASE WHEN status = 'PENDING_DEPLOYMENT' THEN 'ACTIVE' ELSE status END WHERE id = $1`, [p?.certificate_id]),
       );
@@ -361,6 +366,16 @@ export class PlacementsService implements OnModuleInit {
     return { placementId, jobId: job.id, status: 'DEPLOYING' };
   }
 
+  /** True when the substation reports a version at or above `min` (dotted numbers). */
+  private async substationAtLeast(tenantId: string, gatewayId: string | null, min: string): Promise<boolean> {
+    if (!gatewayId) return false;
+    const v = (await this.tenantContext.withTenantContext(tenantId, c => c.query(`SELECT version FROM gateways WHERE id = $1`, [gatewayId]))).rows[0]?.version;
+    const a = String(v || '').split('.').map(n => parseInt(n, 10) || 0);
+    const b = min.split('.').map(n => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    return true;
+  }
+
   private async install(tenantId: string, p: any, notBefore: Date | undefined, actor: Actor) {
     const domain = (await this.tenantContext.withTenantContext(tenantId, c => c.query(`SELECT domain FROM certificates WHERE id = $1`, [p.certificate_id]))).rows[0]?.domain || 'certificate';
     const o = p.overrides || {};
@@ -380,7 +395,16 @@ export class PlacementsService implements OnModuleInit {
     if (o.verifyHost) {
       payload.verifyHost = o.verifyHost;
       payload.verifyPort = Number(o.verifyPort) || 443;
+    } else if (p.profile === 'NGINX' && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) {
+      // Check on the server itself that nginx now serves this exact certificate. Soft: a server
+      // without an HTTPS listener keeps the new files and is reported as "not verified".
+      payload.verifyHost = '127.0.0.1';
+      payload.verifyPort = 443;
+      payload.verifySoft = true;
     }
+    // NGINX: let the substation add an HTTPS server block unless the placement opts out.
+    // Older substations reject fields they do not know, so only send this to 2.1.0 and newer.
+    if (p.profile === 'NGINX' && o.configureWebServer !== false && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) payload.configureWebServer = true;
     const job = await this.gatewayJobs.createJob(tenantId, {
       gatewayId: p.gateway_id,
       type: GatewayJobType.INSTALL_CERT,

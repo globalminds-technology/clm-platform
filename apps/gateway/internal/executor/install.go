@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -166,6 +167,35 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 	}
 	log("INFO", fmt.Sprintf("wrote %d file(s) for %s (%s)", len(files), leaf.Subject.CommonName, profileName))
 
+	// Optional: give nginx an HTTPS server block for this certificate. Never blocks the install;
+	// the config test below rolls the file back if it breaks nginx.
+	if profileName == "NGINX" && p.ConfigureWebServer {
+		names := webNames(leaf.DNSNames, leaf.Subject.CommonName)
+		confPath, conf, skip := planNginxConfig(names, filepath.Clean(p.CertPath), filepath.Clean(p.KeyPath), p.ChainPath,
+			nginxDump(ctx), dirExists, dirExists(nginxConfDir))
+		switch {
+		case skip != "":
+			res.WebServerNote = "nginx was not changed: " + skip
+			log("INFO", res.WebServerNote)
+		default:
+			b := backup{path: confPath}
+			if st, err := os.Stat(confPath); err == nil {
+				if data, err := os.ReadFile(confPath); err == nil {
+					b.existed, b.data, b.mode = true, data, st.Mode().Perm()
+				}
+			}
+			if err := identity.WriteFileAtomic(confPath, []byte(conf), 0o644); err != nil {
+				res.WebServerNote = "could not write the nginx server block (" + err.Error() + "). Add one yourself pointing at " + p.CertPath
+				log("WARN", res.WebServerNote)
+			} else {
+				backups = append(backups, b)
+				res.WebServerConfigured = true
+				res.WebServerNote = "wrote " + confPath + " (HTTPS on 443 and http to https redirect)"
+				log("INFO", res.WebServerNote)
+			}
+		}
+	}
+
 	if len(profile.Test) > 0 {
 		if out, err := run(ctx, profile.Test); err != nil {
 			return rollback(fmt.Errorf("config test %q failed: %v %s", strings.Join(profile.Test, " "), err, out))
@@ -185,10 +215,15 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 			port = 443
 		}
 		if err := verifyServed(ctx, p.VerifyHost, port, leaf.Subject.CommonName, fingerprint); err != nil {
-			return rollback(err)
+			if !p.VerifySoft {
+				return rollback(err)
+			}
+			res.VerifyNote = err.Error()
+			log("WARN", "HTTPS check did not pass (certificate kept): "+err.Error())
+		} else {
+			res.Verified = true
+			log("INFO", fmt.Sprintf("verified: %s:%d serves the new certificate", p.VerifyHost, port))
 		}
-		res.Verified = true
-		log("INFO", fmt.Sprintf("verified: %s:%d serves the new certificate", p.VerifyHost, port))
 	}
 	return res, nil
 }

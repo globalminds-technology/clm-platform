@@ -398,6 +398,7 @@ export class CertificateRequestsService implements OnModuleInit {
           installPaths: this.installPathsOf(p, r.common_name),
           status: p.status, keyId: p.key_id, fingerprintSha256: p.fingerprint_sha256, deployedFingerprint: p.deployed_fingerprint,
           notAfter: iso(p.not_after), lastJobId: p.last_job_id, errorMessage: p.error_message, deployedAt: iso(p.deployed_at),
+          verifiedAt: iso(p.verified_at), verifyNote: p.verify_note ?? null, webServerNote: p.web_server_note ?? null,
         })),
         budget,
       };

@@ -23,6 +23,8 @@ import { CurrentTenant } from '../../shared/tenancy/current-tenant.decorator';
 import { CurrentUser } from '../../shared/auth/current-user.decorator';
 import { GatewaysService } from './gateways.service';
 import { EnrollGatewayDto } from './dto/enroll-gateway.dto';
+import { SsmInstallDto, SsmStatusDto } from './dto/ssm-install.dto';
+import { SsmInstallService } from './ssm-install.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 @ApiTags('Gateways')
@@ -33,6 +35,7 @@ export class GatewaysController {
   constructor(
     private readonly gatewaysService: GatewaysService,
     private readonly auditLogsService: AuditLogsService,
+    private readonly ssmInstall: SsmInstallService,
   ) { }
 
   @Get()
@@ -86,6 +89,14 @@ export class GatewaysController {
     });
 
     return release;
+  }
+
+  // Declared before ':id' so it is not read as a gateway id.
+  @Get('ssm-setup')
+  @RequirePermission(Permission.GATEWAY_ENROLL)
+  @ApiOperation({ summary: 'Who the IAM role must trust and the External ID to require' })
+  async ssmSetup(@CurrentTenant() tenantId: string) {
+    return this.ssmInstall.setup(tenantId);
   }
 
   @Get(':id')
@@ -244,6 +255,34 @@ export class GatewaysController {
     });
 
     return res;
+  }
+
+  @Post('install-via-ssm')
+  @RequirePermission(Permission.GATEWAY_ENROLL)
+  @ApiOperation({ summary: 'Install the substation on an existing EC2 instance with AWS Systems Manager (no terminal needed)' })
+  async installViaSsm(
+    @CurrentTenant() tenantId: string,
+    @Body() dto: SsmInstallDto,
+    @CurrentUser() user: any,
+  ) {
+    const res = await this.ssmInstall.install(tenantId, dto);
+    await this.auditLogsService.log(tenantId, {
+      actorType: AuditActorType.USER,
+      actorId: user?.id || 'system',
+      actorEmail: user?.email,
+      action: AuditAction.GATEWAY_ENROLLED,
+      resourceType: 'GATEWAY',
+      resourceId: res.gatewayId,
+      metadata: { mode: 'AWS_SSM', instanceId: dto.instanceId, region: dto.region, roleArn: dto.awsRoleArn, commandId: res.commandId },
+    });
+    return res;
+  }
+
+  @Post('ssm-status')
+  @RequirePermission(Permission.GATEWAY_ENROLL)
+  @ApiOperation({ summary: 'Progress and output of an SSM install command' })
+  async ssmStatus(@CurrentTenant() tenantId: string, @Body() dto: SsmStatusDto) {
+    return this.ssmInstall.status(tenantId, dto);
   }
 
   @Get(':id/stack-status')
