@@ -11,6 +11,8 @@ export interface TopHeaderProps {
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   unreadNotifications?: boolean;
+  /** Replaces the plain bell with your own (for example a bell that lists notifications). */
+  notificationSlot?: React.ReactNode;
   userInitials?: string;
   showProfileMenu?: boolean;
   actionButton?: React.ReactNode;
@@ -26,6 +28,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onSearchChange,
   searchPlaceholder = 'Search...',
   unreadNotifications = false,
+  notificationSlot,
   userInitials = 'AD',
   showProfileMenu = false,
   actionButton,
@@ -60,15 +63,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </div>
         )}
 
-        <button
-          className="h-9 w-9 rounded-full bg-white border border-slate-100 flex items-center justify-center text-slate-600 hover:text-slate-900 relative shadow-xs"
-          title="Notifications"
-        >
-          <Bell className="h-4 w-4" />
-          {unreadNotifications && (
-            <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-blue-600" />
-          )}
-        </button>
+        {notificationSlot ?? (
+          <button
+            className="h-9 w-9 rounded-full bg-white border border-slate-100 flex items-center justify-center text-slate-600 hover:text-slate-900 relative shadow-xs"
+            title="Notifications"
+          >
+            <Bell className="h-4 w-4" />
+            {unreadNotifications && (
+              <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-blue-600" />
+            )}
+          </button>
+        )}
 
         {showProfileMenu && (
           <div className="flex items-center gap-2 pl-1 pr-2 py-1 bg-white rounded-full border border-slate-100 shadow-xs cursor-pointer">

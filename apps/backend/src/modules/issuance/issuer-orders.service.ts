@@ -289,6 +289,22 @@ export class IssuerOrdersService implements OnModuleInit {
     }
   }
 
+  /** Prepaid balance against the price of an order, so people can be warned early. Null when the CA has no balance to read. */
+  async balanceStatus(tenantId: string, issuer: string, names: string[]): Promise<{ provider: string; balanceCents: number; neededCents: number } | null> {
+    if (issuer === 'INTERNAL') return null;
+    const { provider, creds } = await this.integration(tenantId, issuer);
+    const needed = (await this.describe(tenantId, issuer)).estimateCostCents(names);
+    if (!needed) return null;
+    let balance: number | null = null;
+    if (provider === 'DIGICERT' && creds.apiKey) {
+      balance = await digicertBalanceCents(creds.apiKey);
+    } else {
+      const driver = createIssuerDriver(provider, creds);
+      if (driver?.balanceCents) balance = await driver.balanceCents();
+    }
+    return balance === null ? null : { provider, balanceCents: balance, neededCents: needed };
+  }
+
   private async checkBalance(get: () => Promise<number | null>, needed: number | null, who: string) {
     if (!needed) return;
     let balance: number | null;

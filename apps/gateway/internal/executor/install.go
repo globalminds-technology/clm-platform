@@ -67,6 +67,12 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 	case "KUBERNETES":
 		return e.installKubernetes(ctx, profile, p, append(append([]byte{}, leafPEM...), chainPEM...), keyPEM, fingerprint, log)
 	}
+	if profileName == "APACHE" {
+		debian, redhat := dirExists("/etc/apache2"), dirExists("/etc/httpd")
+		p.CertPath = remapApachePath(p.CertPath, debian, redhat)
+		p.KeyPath = remapApachePath(p.KeyPath, debian, redhat)
+		p.ChainPath = remapApachePath(p.ChainPath, debian, redhat)
+	}
 	mode := os.FileMode(0o640)
 	if p.FileMode != "" {
 		m, err := strconv.ParseUint(p.FileMode, 8, 32)
@@ -186,6 +192,35 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 			}
 			if err := identity.WriteFileAtomic(confPath, []byte(conf), 0o644); err != nil {
 				res.WebServerNote = "could not write the nginx server block (" + err.Error() + "). Add one yourself pointing at " + p.CertPath
+				log("WARN", res.WebServerNote)
+			} else {
+				backups = append(backups, b)
+				res.WebServerConfigured = true
+				res.WebServerNote = "wrote " + confPath + " (HTTPS on 443 and http to https redirect)"
+				log("INFO", res.WebServerNote)
+			}
+		}
+	}
+
+	// Same for Apache: one managed virtual-host file per certificate, only when no existing config
+	// already serves the name.
+	if profileName == "APACHE" && p.ConfigureWebServer {
+		names := webNames(leaf.DNSNames, leaf.Subject.CommonName)
+		status, modules := apacheInfo(ctx)
+		confPath, conf, skip := planApacheConfig(names, filepath.Clean(p.CertPath), filepath.Clean(p.KeyPath),
+			cleanOptional(p.ChainPath), status, modules, apacheConfDir())
+		if skip != "" {
+			res.WebServerNote = "Apache was not changed: " + skip
+			log("INFO", res.WebServerNote)
+		} else {
+			b := backup{path: confPath}
+			if st, err := os.Stat(confPath); err == nil {
+				if data, err := os.ReadFile(confPath); err == nil {
+					b.existed, b.data, b.mode = true, data, st.Mode().Perm()
+				}
+			}
+			if err := identity.WriteFileAtomic(confPath, []byte(conf), 0o644); err != nil {
+				res.WebServerNote = "could not write the Apache virtual host (" + err.Error() + "). Add one yourself pointing at " + p.CertPath
 				log("WARN", res.WebServerNote)
 			} else {
 				backups = append(backups, b)

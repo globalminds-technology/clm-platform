@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import * as crypto from 'crypto';
-import { AuditActorType, AuditAction, GatewayJobType } from '@clm/shared-types';
+import { AuditActorType, AuditAction, GatewayJobType, Permission, ROLE_PERMISSIONS } from '@clm/shared-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { TenantContextService } from '../../shared/tenancy/tenant-context.service';
 import { JobsService } from '../../shared/jobs/jobs.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
@@ -34,6 +35,7 @@ export class PlacementsService implements OnModuleInit {
     private readonly caDriver: CaDriverService,
     private readonly requests: CertificateRequestsService,
     private readonly issuerOrders: IssuerOrdersService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -346,10 +348,33 @@ export class PlacementsService implements OnModuleInit {
     if (!req) return;
     if (req.apply_mode === 'MANUAL') {
       await this.setPlacement(tenantId, placementId, { status: 'AWAITING_APPLY' });
+      await this.announceReadyToDeploy(tenantId, req);
       return;
     }
     const at = req.apply_mode === 'SCHEDULED' && req.apply_at && new Date(req.apply_at) > new Date() ? new Date(req.apply_at) : undefined;
     await this.install(tenantId, p, at, { email: 'workflow' });
+  }
+
+  /** The certificate is issued and waits for a person: tell everyone who may deploy (bell and email). */
+  private async announceReadyToDeploy(tenantId: string, req: any): Promise<void> {
+    try {
+      const roles = Object.entries(ROLE_PERMISSIONS)
+        .filter(([role, perms]) => role !== 'SUPER_ADMIN' && (perms as readonly string[]).includes(Permission.CERTIFICATE_DEPLOY))
+        .map(([role]) => role);
+      const people = await this.notifications.usersWithRoles(tenantId, roles);
+      const portal = (process.env.PORTAL_URL || 'http://localhost:3000').replace(/\/$/, '');
+      await this.notifications.notify(tenantId, people, {
+        kind: 'READY_TO_DEPLOY',
+        title: `Ready to deploy: ${req.common_name}`,
+        body: 'Approved and issued. Open Requests, Ready to deploy, and press Apply.',
+        linkTab: 'requests',
+        requestId: req.id,
+        dedupeKey: `deploy:${req.id}`,
+        emailText: `The certificate for ${req.common_name} is approved and issued. It waits for you to deploy it.\nOpen Requests, then Ready to deploy, and press Apply.\n${portal}`,
+      });
+    } catch (e: any) {
+      this.logger.warn(`Could not announce ready-to-deploy for ${req?.id}: ${e.message}`);
+    }
   }
 
   // ------------------------------------------------------------------ apply
@@ -395,16 +420,16 @@ export class PlacementsService implements OnModuleInit {
     if (o.verifyHost) {
       payload.verifyHost = o.verifyHost;
       payload.verifyPort = Number(o.verifyPort) || 443;
-    } else if (p.profile === 'NGINX' && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) {
+    } else if ((p.profile === 'NGINX' || p.profile === 'APACHE') && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) {
       // Check on the server itself that nginx now serves this exact certificate. Soft: a server
       // without an HTTPS listener keeps the new files and is reported as "not verified".
       payload.verifyHost = '127.0.0.1';
       payload.verifyPort = 443;
       payload.verifySoft = true;
     }
-    // NGINX: let the substation add an HTTPS server block unless the placement opts out.
+    // NGINX and Apache: let the substation add an HTTPS server block unless the placement opts out.
     // Older substations reject fields they do not know, so only send this to 2.1.0 and newer.
-    if (p.profile === 'NGINX' && o.configureWebServer !== false && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) payload.configureWebServer = true;
+    if ((p.profile === 'NGINX' || p.profile === 'APACHE') && o.configureWebServer !== false && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) payload.configureWebServer = true;
     const job = await this.gatewayJobs.createJob(tenantId, {
       gatewayId: p.gateway_id,
       type: GatewayJobType.INSTALL_CERT,

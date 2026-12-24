@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardCheck, FilePlus2, Inbox, List, Package, Upload } from 'lucide-react';
+import { ClipboardCheck, FilePlus2, Inbox, List, Package, Rocket, Upload } from 'lucide-react';
 import type { CertificateRequestSummary } from '@clm/shared-types';
 import { EmptyState, toast, SkeletonTable, SegmentTabs } from '@clm/ui';
 import { api } from '../../../config/api';
@@ -7,11 +7,12 @@ import { useAuth } from '../../../context/AuthContext';
 import { ApprovalInbox } from './ApprovalInbox';
 import { NewRequestForm } from './NewRequestForm';
 import { ProductsPanel } from './ProductsPanel';
+import { ReadyToDeploy } from './ReadyToDeploy';
 import { RequestDetailDrawer } from './RequestDetailDrawer';
 import { RequestsExample } from './RequestsExample';
 import { REQUEST_STATUS_STYLE, errMsg, fmt, label, pill } from './shared';
 
-type Sub = 'INBOX' | 'ALL' | 'NEW' | 'IMPORT' | 'PRODUCTS';
+type Sub = 'INBOX' | 'DEPLOY' | 'ALL' | 'NEW' | 'IMPORT' | 'PRODUCTS';
 
 export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => {
   const { can } = useAuth();
@@ -19,6 +20,13 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
   const [rows, setRows] = useState<CertificateRequestSummary[] | null>(null);
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [deployCount, setDeployCount] = useState<number | null>(null);
+
+  // People who can deploy see how many certificates wait for them, even before they open the tab.
+  useEffect(() => {
+    if (!can('deploy')) return;
+    api.workflow.listRequests({ awaitingApply: true }).then((r) => setDeployCount(r.length)).catch(() => undefined);
+  }, [can]);
 
   const load = useCallback(async () => {
     try {
@@ -34,6 +42,7 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
 
   const tabs: { id: Sub; text: string; icon: React.ReactNode; show: boolean }[] = [
     { id: 'INBOX', text: 'Approval inbox', icon: <Inbox className="h-3.5 w-3.5" />, show: true },
+    { id: 'DEPLOY', text: deployCount ? `Ready to deploy (${deployCount})` : 'Ready to deploy', icon: <Rocket className="h-3.5 w-3.5" />, show: can('deploy') },
     { id: 'ALL', text: 'All requests', icon: <List className="h-3.5 w-3.5" />, show: true },
     { id: 'NEW', text: 'New request', icon: <FilePlus2 className="h-3.5 w-3.5" />, show: can('addCert') },
     { id: 'IMPORT', text: 'Import', icon: <Upload className="h-3.5 w-3.5" />, show: can('addCert') },
@@ -57,6 +66,7 @@ export const RequestsView: React.FC<{ initialSub?: Sub }> = ({ initialSub }) => 
       </div>
 
       {sub === 'INBOX' && <ApprovalInbox />}
+      {sub === 'DEPLOY' && <ReadyToDeploy onCount={setDeployCount} />}
       {sub === 'NEW' && <NewRequestForm mode="NEW" onCreated={(id) => { setSub('ALL'); setOpen(id); }} />}
       {sub === 'IMPORT' && <NewRequestForm mode="IMPORT" onCreated={(id) => { setSub('ALL'); setOpen(id); }} />}
       {sub === 'PRODUCTS' && <ProductsPanel canManage={can('manageSettings')} />}

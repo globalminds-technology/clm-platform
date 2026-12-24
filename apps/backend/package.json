@@ -13,6 +13,7 @@
     "db:migrate": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/migrate.ts",
     "db:seed:dev": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/seed-dev.ts",
     "admin:create": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/create-super-admin.ts",
+    "users:manage": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register src/cli/manage-users.ts",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test -r ./test/register.js \"test/unit/**/*.test.ts\"",
     "test:integration": "node --test --test-concurrency=1 -r ./test/register.js \"test/integration/**/*.test.ts\""

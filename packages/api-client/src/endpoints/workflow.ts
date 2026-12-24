@@ -33,10 +33,11 @@ export class WorkflowEndpoint {
     return this.http.post(`domain-entries/${id}/assign`, { productId });
   }
 
-  listRequests(params: { status?: string; inbox?: boolean } = {}): Promise<CertificateRequestSummary[]> {
+  listRequests(params: { status?: string; inbox?: boolean; awaitingApply?: boolean } = {}): Promise<CertificateRequestSummary[]> {
     const q: Record<string, string> = {};
     if (params.status) q.status = params.status;
     if (params.inbox) q.inbox = 'true';
+    if (params.awaitingApply) q.awaitingApply = 'true';
     return this.http.get<CertificateRequestSummary[]>('certificate-requests', q);
   }
   getRequest(id: string): Promise<CertificateRequestDetail> {
@@ -50,6 +51,9 @@ export class WorkflowEndpoint {
   }
   approve(id: string, comment?: string): Promise<CertificateRequestDetail> {
     return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/approve`, { comment });
+  }
+  bulkApprove(ids: string[], comment?: string): Promise<{ approved: string[]; failed: { id: string; reason: string }[] }> {
+    return this.http.post<{ approved: string[]; failed: { id: string; reason: string }[] }>('certificate-requests/bulk-approve', { ids, comment });
   }
   reject(id: string, comment: string): Promise<CertificateRequestDetail> {
     return this.http.post<CertificateRequestDetail>(`certificate-requests/${id}/reject`, { comment });

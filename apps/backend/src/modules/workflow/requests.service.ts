@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
   AuditActorType,
@@ -24,6 +24,22 @@ import { defaultInstallPaths } from '../gateways/gateway-jobs.service';
 import { caaAllows } from '../issuance/caa';
 import { IssuerOrdersService, type IssuerInfo } from '../issuance/issuer-orders.service';
 import { assertCertificateQuota } from '../../shared/tenancy/quota';
+import { NotificationsService, type Recipient } from '../notifications/notifications.service';
+
+/** True only when the order is known to be free. Unknown cost counts as paid. */
+export function isFreeOrder(costCents: number | null | undefined): boolean {
+  return costCents === 0;
+}
+
+/** Reminder milestones (days left) for a renewal that still waits for approval. */
+const REMINDER_DAYS = [21, 14, 7, 3, 1];
+export function reminderLevel(daysLeft: number): number | null {
+  const hit = REMINDER_DAYS.filter(m => daysLeft <= m);
+  return hit.length ? Math.min(...hit) : null;
+}
+function daysUntil(d: string | Date): number {
+  return Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
+}
 
 export const QUEUE_CERT_PROCURE = 'certificate-procure';
 type Actor = { id: string; email?: string; role?: Role | string };
@@ -51,10 +67,11 @@ interface PolicyContext {
  * - Every name is resolved to a product through domain entries; unknown names are
  *   auto-created UNASSIGNED and the request waits for a Tenant Admin to assign it.
  * - Product owners/approvers approve (N of them); the requester can never approve.
- * - Renewals are auto-approved when the product allows it (default).
+ * - Free renewals are auto-approved when the product allows it (default); paid renewals always wait for a person.
  */
 @Injectable()
 export class CertificateRequestsService implements OnModuleInit {
+  private readonly logger = new Logger(CertificateRequestsService.name);
   private procureHandler?: (tenantId: string, requestId: string) => Promise<void>;
 
   constructor(
@@ -62,6 +79,7 @@ export class CertificateRequestsService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly auditLogs: AuditLogsService,
     private readonly issuerOrders: IssuerOrdersService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -111,6 +129,7 @@ export class CertificateRequestsService implements OnModuleInit {
       });
     });
     await this.audit(tenantId, actor, AuditAction.CERT_REQUESTED, id, { commonName: cn, names, issuer: dto.issuer, placements: dto.placements.map(p => p.label) });
+    await this.announceApproval(tenantId, id);
     return this.detail(tenantId, id, actor);
   }
 
@@ -226,6 +245,7 @@ export class CertificateRequestsService implements OnModuleInit {
       return { id, status, created: true };
     });
     if (result.created && result.status === 'APPROVED') await this.queueProcure(tenantId, result.id);
+    if (result.created && result.status === 'PENDING_APPROVAL') await this.announceApproval(tenantId, result.id);
     if (result.created) {
       await this.auditLogs.log(tenantId, {
         actorType: AuditActorType.SYSTEM, actorId: 'clm-scheduler-engine', action: AuditAction.CERT_REQUESTED,
@@ -256,7 +276,10 @@ export class CertificateRequestsService implements OnModuleInit {
     await this.audit(tenantId, actor, AuditAction.CERT_REQUEST_APPROVED, id, {
       comment, approvals: outcome.n, complete: outcome.approved, ...(outcome.self ? { selfApproved: true } : {}),
     });
-    if (outcome.approved) await this.queueProcure(tenantId, id);
+    if (outcome.approved) {
+      await this.queueProcure(tenantId, id);
+      await this.announceDecision(tenantId, id, 'APPROVED', comment);
+    }
     return this.detail(tenantId, id, actor);
   }
 
@@ -275,6 +298,7 @@ export class CertificateRequestsService implements OnModuleInit {
       await this.dropPlaceholderCertificate(client, req);
     });
     await this.audit(tenantId, actor, AuditAction.CERT_REQUEST_REJECTED, id, { comment });
+    await this.announceDecision(tenantId, id, 'REJECTED', comment);
     return this.detail(tenantId, id, actor);
   }
 
@@ -308,7 +332,7 @@ export class CertificateRequestsService implements OnModuleInit {
         [productId, names],
       );
       if (req.certificate_id) await client.query(`UPDATE certificates SET product_id = $2 WHERE id = $1`, [req.certificate_id, productId]);
-      const auto = req.request_type === 'RENEWAL' && product.auto_approve_renewals;
+      const auto = req.request_type === 'RENEWAL' && product.auto_approve_renewals && isFreeOrder(req.estimated_cost_cents === null ? null : Number(req.estimated_cost_cents));
       await client.query(
         `UPDATE certificate_requests SET product_id = $2, approvals_required = $3, status = $4::text,
                 decided_at = CASE WHEN $4::text = 'APPROVED' THEN NOW() ELSE NULL END, updated_at = NOW() WHERE id = $1`,
@@ -319,11 +343,12 @@ export class CertificateRequestsService implements OnModuleInit {
     });
     await this.audit(tenantId, actor, AuditAction.CERT_REQUEST_ASSIGNED, id, { productId });
     if (autoApproved) await this.queueProcure(tenantId, id);
+    else await this.announceApproval(tenantId, id);
     return this.detail(tenantId, id, actor);
   }
 
   // ------------------------------------------------------------------ read
-  async list(tenantId: string, actor: Actor, f: { status?: string; inbox?: boolean; limit?: number }): Promise<CertificateRequestSummary[]> {
+  async list(tenantId: string, actor: Actor, f: { status?: string; inbox?: boolean; awaitingApply?: boolean; limit?: number }): Promise<CertificateRequestSummary[]> {
     return this.tenantContext.withTenantContext(tenantId, async client => {
       const rows = (
         await client.query(
@@ -332,8 +357,9 @@ export class CertificateRequestsService implements OnModuleInit {
              FROM certificate_requests r LEFT JOIN products p ON p.id = r.product_id
             WHERE ($1::text IS NULL OR r.status = $1)
               AND (NOT $3::boolean OR r.requested_by = $4 OR r.product_id IN (SELECT product_id FROM product_members WHERE user_id = $4))
+              AND (NOT $5::boolean OR EXISTS (SELECT 1 FROM certificate_placements cp WHERE cp.certificate_id = r.certificate_id AND cp.status = 'AWAITING_APPLY'))
             ORDER BY r.created_at DESC LIMIT $2`,
-          [f.status || null, Math.min(Math.max(f.limit || 200, 1), 500), this.productScoped(actor), actor?.id || null],
+          [f.status || null, Math.min(Math.max(f.limit || 200, 1), 500), this.productScoped(actor), actor?.id || null, !!f.awaitingApply],
         )
       ).rows;
       const out: CertificateRequestSummary[] = [];
@@ -561,7 +587,8 @@ export class CertificateRequestsService implements OnModuleInit {
     },
   ): Promise<string> {
     const product = r.routing.productId ? (await client.query(`SELECT * FROM products WHERE id = $1`, [r.routing.productId])).rows[0] : null;
-    const auto = !r.routing.needsAssignment && r.requestType === 'RENEWAL' && (product?.auto_approve_renewals ?? true);
+    // Free renewals follow the product setting; a renewal that costs money always waits for a person.
+    const auto = !r.routing.needsAssignment && r.requestType === 'RENEWAL' && (product?.auto_approve_renewals ?? true) && isFreeOrder(r.estimatedCostCents);
     const status = r.routing.needsAssignment ? 'PENDING_ASSIGNMENT' : auto ? 'APPROVED' : 'PENDING_APPROVAL';
     const checks = r.checks;
     const res = await client.query(
@@ -586,6 +613,157 @@ export class CertificateRequestsService implements OnModuleInit {
        VALUES ($1, $2, NULL, 'system', 'AUTO', 'Renewal auto-approved by product policy')`,
       [tenantId, id],
     );
+  }
+
+  // ------------------------------------------------------------------ notices to approvers
+  /**
+   * Tells the people who can decide (in the app and by email) that a request is waiting.
+   * Paid requests also get an early balance warning for the admins. Never fails the caller.
+   */
+  async announceApproval(tenantId: string, requestId: string, reminder?: { daysLeft: number }): Promise<void> {
+    try {
+      const data = await this.tenantContext.withTenantContext(tenantId, async client => {
+        const r = (
+          await client.query(
+            `SELECT r.*, p.name AS product_name, p.budget_cents, c.not_after
+               FROM certificate_requests r LEFT JOIN products p ON p.id = r.product_id LEFT JOIN certificates c ON c.id = r.certificate_id
+              WHERE r.id = $1`,
+            [requestId],
+          )
+        ).rows[0];
+        if (!r || r.status !== 'PENDING_APPROVAL') return null;
+        const approvers = r.product_id ? await this.approversOf(client, r.product_id) : [];
+        return { r, approvers };
+      });
+      if (!data) return;
+      const { r, approvers } = data;
+      const admins = await this.notifications.tenantAdmins(tenantId);
+      let people: Recipient[] = approvers.filter((a: any) => a.userId !== r.requested_by).map((a: any) => ({ userId: a.userId, email: a.email }));
+      if (!people.length) people = admins.filter(a => a.userId !== r.requested_by);
+      if (!people.length) people = admins;
+      if (reminder && reminder.daysLeft <= 7) people = [...people, ...admins];
+
+      const cents = r.estimated_cost_cents === null ? null : Number(r.estimated_cost_cents);
+      const cost = cents === null ? 'unknown (paid CA)' : cents === 0 ? 'free' : `$${(cents / 100).toFixed(2)}`;
+      const expires = r.not_after ? new Date(r.not_after).toUTCString().replace(/ \d\d:\d\d:\d\d GMT$/, '') : null;
+      const isRenewal = r.request_type === 'RENEWAL';
+      const portal = (process.env.PORTAL_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const what = isRenewal ? 'Renewal' : 'Certificate request';
+      const title = reminder
+        ? `Reminder: ${what.toLowerCase()} for ${r.common_name} still needs approval (${reminder.daysLeft} day${reminder.daysLeft === 1 ? '' : 's'} left)`
+        : `Approval needed: ${what.toLowerCase()} for ${r.common_name}`;
+      const lines = [
+        `${what} for ${r.common_name} is waiting for your approval.`,
+        '',
+        `Product: ${r.product_name || 'not assigned'}`,
+        `Issuer: ${r.issuer === 'INTERNAL' ? 'internal CA' : 'external CA'}`,
+        `Estimated cost: ${cost}`,
+        ...(r.budget_cents !== null && r.budget_cents !== undefined ? [`Product budget: $${(Number(r.budget_cents) / 100).toFixed(2)}`] : []),
+        ...(expires ? [`Current certificate expires: ${expires}`] : []),
+        '',
+        'Nothing is ordered or paid until you approve.',
+        `Open the Approval inbox: ${portal}`,
+      ];
+      await this.notifications.notify(tenantId, people, {
+        kind: reminder ? 'APPROVAL_REMINDER' : 'APPROVAL_NEEDED',
+        title,
+        body: `Estimated cost: ${cost}.${expires ? ' Expires ' + expires + '.' : ''} Nothing is ordered until you approve.`,
+        linkTab: 'requests',
+        requestId,
+        dedupeKey: reminder ? `reminder:${requestId}:${reminderLevel(reminder.daysLeft)}` : `approval:${requestId}`,
+        emailText: lines.join('\n'),
+      });
+
+      // Paid and prepaid: warn the admins now if the balance would not cover the order.
+      if (cents === null || cents > 0) {
+        const names = unique([r.common_name, ...(r.sans || [])]);
+        const bal = await this.issuerOrders.balanceStatus(tenantId, r.issuer, names).catch(() => null);
+        if (bal && bal.balanceCents < bal.neededCents) {
+          const day = new Date().toISOString().slice(0, 10);
+          const need = `$${(bal.neededCents / 100).toFixed(2)}`;
+          const have = `$${(bal.balanceCents / 100).toFixed(2)}`;
+          await this.notifications.notify(tenantId, admins, {
+            kind: 'LOW_BALANCE',
+            title: `Low ${bal.provider} balance for the ${what.toLowerCase()} of ${r.common_name}`,
+            body: `Balance ${have}, needed ${need}. Top up before the request is approved.`,
+            linkTab: 'requests',
+            requestId,
+            dedupeKey: `low-balance:${requestId}:${day}`,
+            emailText: `The ${bal.provider} account balance (${have}) is lower than the estimated cost (${need}) of the ${what.toLowerCase()} for ${r.common_name}.\nTop up the balance before the request is approved, or the order will fail.\n${portal}`,
+          });
+        }
+      }
+      if (!reminder && isRenewal && r.not_after) {
+        const lvl = reminderLevel(daysUntil(r.not_after));
+        if (lvl !== null) {
+          await this.tenantContext.withTenantContext(tenantId, c => c.query(`UPDATE certificate_requests SET last_reminder_days = $2 WHERE id = $1`, [requestId, lvl]));
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(`Could not announce request ${requestId}: ${e.message}`);
+    }
+  }
+
+  /** Tells the person who asked that their request was approved or rejected (bell and email). Never fails the caller. */
+  async announceDecision(tenantId: string, requestId: string, decision: 'APPROVED' | 'REJECTED', comment?: string): Promise<void> {
+    try {
+      const r = (await this.tenantContext.withTenantContext(tenantId, c => c.query(`SELECT * FROM certificate_requests WHERE id = $1`, [requestId]))).rows[0];
+      if (!r?.requested_by) return;
+      const portal = (process.env.PORTAL_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const approved = decision === 'APPROVED';
+      const next = approved
+        ? r.apply_mode === 'MANUAL'
+          ? 'CertFlow is ordering it now. When it is issued, a Cert Manager will be asked to deploy it.'
+          : 'CertFlow is ordering it now and will deploy it when it is issued.'
+        : `Reason: ${comment || 'none given'}`;
+      const title = approved ? `Approved: ${r.common_name}` : `Rejected: ${r.common_name}`;
+      await this.notifications.notify(tenantId, [{ userId: r.requested_by, email: r.requested_by_email || '' }], {
+        kind: 'REQUEST_DECIDED', title, body: next, linkTab: 'requests', requestId,
+        dedupeKey: `decided:${requestId}:${decision}`,
+        emailText: `Your request for ${r.common_name} was ${approved ? 'approved' : 'rejected'}.\n${next}\n${portal}`,
+      });
+    } catch (e: any) {
+      this.logger.warn(`Could not announce decision for ${requestId}: ${e.message}`);
+    }
+  }
+
+  /** Daily: reminds approvers (and later the admins) of renewals that still wait for approval. */
+  async sendApprovalReminders(): Promise<number> {
+    const rows = await this.tenantContext.withSystemContext(async c =>
+      (
+        await c.query(
+          `SELECT r.id, r.tenant_id, r.last_reminder_days, c.not_after FROM certificate_requests r
+             JOIN certificates c ON c.id = r.certificate_id
+            WHERE r.status = 'PENDING_APPROVAL' AND r.request_type = 'RENEWAL' AND c.not_after IS NOT NULL`,
+        )
+      ).rows,
+    );
+    let sent = 0;
+    for (const r of rows) {
+      const daysLeft = daysUntil(r.not_after);
+      const lvl = reminderLevel(daysLeft);
+      if (lvl === null || (r.last_reminder_days !== null && r.last_reminder_days <= lvl)) continue;
+      await this.tenantContext.withTenantContext(r.tenant_id, c => c.query(`UPDATE certificate_requests SET last_reminder_days = $2 WHERE id = $1`, [r.id, lvl]));
+      await this.announceApproval(r.tenant_id, r.id, { daysLeft: Math.max(daysLeft, 0) });
+      sent++;
+    }
+    return sent;
+  }
+
+  // ------------------------------------------------------------------ bulk decisions
+  /** Approves several requests one by one. Every request still goes through the normal rules. */
+  async bulkApprove(tenantId: string, ids: string[], actor: Actor, comment?: string) {
+    const approved: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+    for (const id of [...new Set(ids)].slice(0, 100)) {
+      try {
+        await this.approve(tenantId, id, actor, comment);
+        approved.push(id);
+      } catch (e: any) {
+        failed.push({ id, reason: e?.message || 'Could not approve' });
+      }
+    }
+    return { approved, failed };
   }
 
   async queueProcure(tenantId: string, requestId: string) {

@@ -12,7 +12,7 @@ import { ProductsService } from './products.service';
 import { CertificateRequestsService } from './requests.service';
 import { PlacementsService } from './placements.service';
 import {
-  AssignDomainEntryDto, AssignRequestProductDto, DecisionDto, ImportCertificateDto, SubmitCertificateRequestDto, UpdateProductDto, UpsertProductDto,
+  AssignDomainEntryDto, AssignRequestProductDto, BulkDecisionDto, DecisionDto, ImportCertificateDto, SubmitCertificateRequestDto, UpdateProductDto, UpsertProductDto,
 } from './dto/workflow.dto';
 
 const READERS = [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR, Role.READ_ONLY];
@@ -65,8 +65,8 @@ export class CertificateRequestsController {
 
   @Get() @Roles(...READERS)
   @ApiOperation({ summary: 'List requests; inbox=true returns only what the caller can decide or assign' })
-  list(@CurrentTenant() t: string, @CurrentUser() u: any, @Query('status') status?: string, @Query('inbox') inbox?: string) {
-    return this.requests.list(t, u, { status, inbox: inbox === 'true' });
+  list(@CurrentTenant() t: string, @CurrentUser() u: any, @Query('status') status?: string, @Query('inbox') inbox?: string, @Query('awaitingApply') awaitingApply?: string) {
+    return this.requests.list(t, u, { status, inbox: inbox === 'true', awaitingApply: awaitingApply === 'true' });
   }
 
   @Get(':id') @Roles(...READERS)
@@ -84,6 +84,11 @@ export class CertificateRequestsController {
   async renew(@CurrentTenant() t: string, @Param('certificateId', ParseUUIDPipe) certificateId: string, @CurrentUser() u: any) {
     const r = await this.requests.createRenewalRequest(t, certificateId, `requested by ${u?.email || u?.id}`);
     return this.requests.detail(t, r.id, u);
+  }
+
+  @Post('bulk-approve') @RequirePermission(Permission.CERTIFICATE_APPROVE) @HttpCode(HttpStatus.OK)
+  bulkApprove(@CurrentTenant() t: string, @Body() dto: BulkDecisionDto, @CurrentUser() u: any) {
+    return this.requests.bulkApprove(t, dto.ids, u, dto.comment);
   }
 
   @Post(':id/approve') @RequirePermission(Permission.CERTIFICATE_APPROVE) @HttpCode(HttpStatus.OK)
