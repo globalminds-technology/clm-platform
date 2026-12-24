@@ -33,11 +33,26 @@ const escapeHtml = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 
+/** Fail within seconds instead of hanging for minutes when the mail server cannot be reached. */
+const MAIL_TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
+
+/** Turns a mail-server error into a sentence an administrator can act on. */
+export function explainMailError(err: any): string {
+  const code = String(err?.code || '');
+  const resp = Number(err?.responseCode) || 0;
+  if (code === 'EAUTH' || resp === 535 || resp === 534) return 'The mail server rejected the SMTP user or password. Check SMTP_USER and SMTP_PASS (Gmail needs an app password).';
+  if (['ETIMEDOUT', 'ESOCKET', 'ECONNECTION', 'ECONNREFUSED', 'ENOTFOUND', 'EDNS'].includes(code)) return 'Could not reach the mail server. Check SMTP_HOST and SMTP_PORT (587, or 465 for SSL).';
+  if (code === 'EENVELOPE' || resp === 550 || resp === 553 || resp === 554) return 'The mail server refused the sender or recipient. SMTP_FROM must be an address your mail provider allows.';
+  return 'The mail server returned an error. See the server log for details.';
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private transporter: nodemailer.Transporter | null = null;
   private readonly isConfigured: boolean;
+  /** Plain-language reason the last send failed (null after a successful send). */
+  lastError: string | null = null;
 
   constructor() {
     const host = process.env.SMTP_HOST;
@@ -51,12 +66,14 @@ export class MailService {
         ? {
             service: 'gmail',
             auth: { user, pass },
+            ...MAIL_TIMEOUTS,
           }
         : {
             host,
             port,
             secure: port === 465,
             auth: { user, pass },
+            ...MAIL_TIMEOUTS,
           };
       this.transporter = nodemailer.createTransport(transportConfig);
       this.isConfigured = true;
@@ -119,9 +136,11 @@ Security Notice: This is a system-generated credential. Never share this with an
           text: textContent,
           html: htmlContent,
         });
+        this.lastError = null;
         this.logger.log(`Credentials email dispatched successfully to ${email}`);
         return true;
       } catch (err: any) {
+        this.lastError = explainMailError(err);
         this.logger.error(`Failed to dispatch SMTP email to ${email}: ${err.message}`);
       }
     }
@@ -193,9 +212,11 @@ If you did not request a password reset, please ignore this email or notify your
           text: textContent,
           html: htmlContent,
         });
+        this.lastError = null;
         this.logger.log(`Password reset email dispatched successfully to ${email}`);
         return true;
       } catch (err: any) {
+        this.lastError = explainMailError(err);
         this.logger.error(`Failed to dispatch reset email to ${email}: ${err.message}`);
       }
     }
@@ -291,9 +312,11 @@ CertFlow CLM Platform Automated Security Watchdog
           text: textContent,
           html: htmlContent,
         });
+        this.lastError = null;
         this.logger.log(`Certificate expiry alert dispatched via SMTP to ${email} for domain: ${domain}`);
         return true;
       } catch (err: any) {
+        this.lastError = explainMailError(err);
         this.logger.error(`Failed to dispatch expiry alert to ${email} via SMTP: ${err.message}`);
       }
     }
@@ -320,10 +343,26 @@ CertFlow CLM Platform Automated Security Watchdog
         await this.transporter.sendMail({ from: process.env.SMTP_FROM || '"CLM Security Team" <no-reply@clm-platform.com>', to: email, subject, text });
         return true;
       } catch (err: any) {
+        this.lastError = explainMailError(err);
         this.logger.error(`Failed to send security alert to ${email}: ${err.message}`);
       }
     }
     this.logger.warn(`[DEV MAIL FALLBACK] security alert to ${email}: ${subject}`);
+    return false;
+  }
+
+  /** Plain-text notice (approval needed, reminders, low balance). Returns false when it could not be sent. */
+  async sendNotice(email: string, subject: string, text: string): Promise<boolean> {
+    if (this.isConfigured && this.transporter) {
+      try {
+        await this.transporter.sendMail({ from: process.env.SMTP_FROM || '"CertFlow" <no-reply@clm-platform.com>', to: email, subject, text });
+        return true;
+      } catch (err: any) {
+        this.lastError = explainMailError(err);
+        this.logger.error(`Failed to send notice to ${email}: ${err.message}`);
+      }
+    }
+    this.logger.warn(`[DEV MAIL FALLBACK] notice to ${email}: ${subject}`);
     return false;
   }
 }

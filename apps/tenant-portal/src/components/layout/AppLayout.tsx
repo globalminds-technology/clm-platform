@@ -17,6 +17,7 @@ import {
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from '../../features/notifications/NotificationBell';
 
 export type AppTab =
   | 'dashboard'
@@ -328,6 +329,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           onSearchChange={setSearchTerm}
           searchPlaceholder="Search certificates, domains, issuers..."
           unreadNotifications={criticalCount > 0}
+          notificationSlot={<NotificationBell onOpenTab={(t) => setActiveTab(t as AppTab)} />}
           userInitials={
             currentUser
               ? `${currentUser.firstName?.[0] || 'U'}${currentUser.lastName?.[0] || ''}`.toUpperCase()

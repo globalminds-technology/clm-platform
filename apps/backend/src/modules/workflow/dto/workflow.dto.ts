@@ -86,6 +86,11 @@ export class DecisionDto {
   @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
 
+export class BulkDecisionDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @Matches(UUID, { each: true, message: 'each id must be a UUID' }) ids!: string[];
+  @IsOptional() @IsString() @MaxLength(2000) comment?: string;
+}
+
 export class AssignRequestProductDto {
   @Matches(UUID, { message: '$property must be a UUID' }) productId!: string;
 }

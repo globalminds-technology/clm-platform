@@ -149,6 +149,8 @@ for p in ${PATHS//,/ }; do RW="$RW -$p"; done
 for p in /var/log/nginx /var/lib/nginx /run/nginx /var/log/apache2 /var/log/httpd /run/apache2 /run/httpd /var/log/haproxy; do RW="$RW -$p"; done
 # nginx: lets the substation add one HTTPS server block (clm-<domain>.conf) per certificate.
 RW="$RW -/etc/nginx/conf.d"
+# Apache: same, one virtual-host file per certificate (Red Hat and Debian locations).
+RW="$RW -/etc/httpd/conf.d -/etc/apache2/conf-enabled"
 
 cat > "$UNIT" <<UNITEOF
 [Unit]

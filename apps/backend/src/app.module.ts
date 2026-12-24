@@ -23,6 +23,7 @@ import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.mod
 import { CaIntegrationsModule } from './modules/ca-integrations/ca-integrations.module';
 import { LifecycleSchedulerModule } from './modules/lifecycle-scheduler/lifecycle-scheduler.module';
 import { WorkflowModule } from './modules/workflow/workflow.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { IssuanceModule } from './modules/issuance/issuance.module';
 import { AcmeModule } from './modules/acme/acme.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
@@ -64,6 +65,7 @@ import { MarketplaceModule } from './modules/marketplace/marketplace.module';
     CaIntegrationsModule,
     LifecycleSchedulerModule,
     WorkflowModule,
+    NotificationsModule,
     IssuanceModule,
     AcmeModule,
     DiscoveryModule,

@@ -207,6 +207,14 @@ export class LifecycleSchedulerService implements OnModuleInit {
       if (id) alertsQueued++;
     }
 
+    // Renewals that still wait for a person: remind the approvers, then the admins (once per milestone).
+    try {
+      const reminded = await this.certificateRequests.sendApprovalReminders();
+      if (reminded) this.logger.log(`Approval reminders sent for ${reminded} request(s)`);
+    } catch (e: any) {
+      this.logger.warn(`Approval reminders failed: ${e.message}`);
+    }
+
     if (renewalsQueued || alertsQueued) {
       this.logger.log(`Lifecycle scan${tenantId ? ` (tenant ${tenantId})` : ''}: ${renewalsQueued} renewal(s), ${alertsQueued} alert(s) queued`);
     }
@@ -349,7 +357,7 @@ export class LifecycleSchedulerService implements OnModuleInit {
       let ok = 0;
       for (const to of recipients) if (await msg.email(to).catch(() => false)) ok++;
       out.email.sent = ok > 0;
-      out.email.detail = ok === recipients.length ? 'Sent' : `Sent to ${ok} of ${recipients.length}`;
+      out.email.detail = ok === recipients.length ? 'Sent' : `Sent to ${ok} of ${recipients.length}${this.mailService.lastError ? '. ' + this.mailService.lastError : ''}`;
     }
     if (webhook && out.chat.kind) {
       try {

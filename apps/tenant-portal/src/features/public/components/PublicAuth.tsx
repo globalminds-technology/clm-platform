@@ -775,9 +775,9 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                       <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-3 shadow-xs">
                         <AlertCircle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
                         <div className="space-y-1.5 flex-1">
-                          <p className="font-bold text-xs">Invalid Email or Password (401)</p>
+                          <p className="font-bold text-xs">Incorrect email or password</p>
                           <p className="text-[11px] text-amber-800 leading-relaxed">
-                            The credentials entered do not match our database records. If you forgot your password, you can reset it immediately:
+                            Check your email address and password, then try again. If you have forgotten your password, you can reset it:
                           </p>
                           <div className="flex items-center gap-3 pt-1">
                             <button
@@ -791,7 +791,7 @@ export const PublicAuth: React.FC<PublicAuthProps> = ({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition-colors shadow-xs cursor-pointer"
                             >
                               <KeyRound className="h-3 w-3" />
-                              <span>Reset Password Now &rarr;</span>
+                              <span>Reset password &rarr;</span>
                             </button>
                           </div>
                         </div>

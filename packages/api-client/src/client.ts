@@ -17,6 +17,7 @@ import { IssuanceEndpoint } from './endpoints/issuance';
 import { AccountEndpoint } from './endpoints/account';
 import { MarketplaceEndpoint } from './endpoints/marketplace';
 import { SecurityEndpoint } from './endpoints/security';
+import { NotificationsEndpoint } from './endpoints/notifications';
 
 export type ApiClientConfig = Partial<HttpClientConfig>;
 
@@ -39,6 +40,7 @@ export interface ApiClient {
   account: AccountEndpoint;
   marketplace: MarketplaceEndpoint;
   security: SecurityEndpoint;
+  notifications: NotificationsEndpoint;
   http: HttpClient;
   setDefaultHeaders?: (headers: Record<string, string>) => void;
 }
@@ -74,6 +76,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     account: new AccountEndpoint(http),
     marketplace: new MarketplaceEndpoint(http),
     security: new SecurityEndpoint(http),
+    notifications: new NotificationsEndpoint(http),
   };
 }
 

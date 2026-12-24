@@ -62,12 +62,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
+  // Sign-out restarts the page; say so once it is back.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('clm_signed_out')) {
+        sessionStorage.removeItem('clm_signed_out');
+        toast.info('Signed Out', 'You have been safely signed out.');
+      }
+    } catch {
+      /* private mode */
+    }
+  }, []);
+
   // Validate token & hydrate from /auth/me on mount and whenever the signed-in user changes
   useEffect(() => {
     const token = localStorage.getItem('clm_tenant_jwt') || localStorage.getItem('clm_access_token');
+    // A slow answer for a user who has since signed out must never overwrite the next user.
+    let stale = false;
     if (token) {
       api.auth.me()
         .then((res: any) => {
+          if (stale) return;
           if (res?.user) {
             setCurrentUser(res.user);
             localStorage.setItem('clm_tenant_user', JSON.stringify(res.user));
@@ -82,6 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         })
         .catch((err: any) => {
+          if (stale) return;
           if (err?.status === 401 || err?.statusCode === 401) {
             // Token strictly invalid or expired
             localStorage.removeItem('clm_tenant_jwt');
@@ -101,25 +117,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         })
         .finally(() => {
-          setIsAuthLoaded(true);
+          if (!stale) setIsAuthLoaded(true);
         });
     } else {
       setIsAuthLoaded(true);
     }
+    return () => {
+      stale = true;
+    };
   }, [currentUser?.id]);
 
   const logout = useCallback(() => {
-    // End the session on the server too, so the refresh cookie cannot be reused.
-    void api.auth.logout().catch(() => undefined);
-    localStorage.removeItem('clm_tenant_user');
-    localStorage.removeItem('clm_tenant_org');
-    localStorage.removeItem('clm_tenant_jwt');
-    localStorage.removeItem('clm_access_token');
-    localStorage.removeItem('clm_tenant_products');
-    setCurrentUser(null);
-    setCurrentTenant(null);
-    setEnabledProducts(['CLM']);
-    toast.info('Signed Out', 'You have been safely signed out.');
+    void (async () => {
+      // End the session on the server first (it also clears the refresh cookie), so a late reply
+      // from this session can never arrive after the next person has signed in.
+      await Promise.race([api.auth.logout().catch(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
+      for (const k of ['clm_tenant_user', 'clm_tenant_org', 'clm_tenant_jwt', 'clm_access_token', 'clm_tenant_products']) localStorage.removeItem(k);
+      setCurrentUser(null);
+      setCurrentTenant(null);
+      setEnabledProducts(['CLM']);
+      // Reload so nothing of the previous user (open tab, cached lists, pending requests) is left behind.
+      try {
+        sessionStorage.setItem('clm_signed_out', '1');
+      } catch {
+        /* private mode */
+      }
+      window.location.replace(window.location.pathname);
+    })();
   }, []);
 
   const can = useCallback(
