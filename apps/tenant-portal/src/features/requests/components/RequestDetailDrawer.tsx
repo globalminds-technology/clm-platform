@@ -95,7 +95,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
               <dt className="text-slate-500">Product</dt><dd className="font-semibold">{d.productName || 'Unassigned'}</dd>
               <dt className="text-slate-500">Issuer</dt><dd className="font-semibold">{d.issuer === 'INTERNAL' ? 'Internal CA' : d.issuer === 'IMPORTED' ? 'Imported' : d.issuer}</dd>
               <dt className="text-slate-500">Key</dt><dd className="font-semibold">{d.keyAlgorithm}</dd>
-              <dt className="text-slate-500">Apply</dt><dd className="font-semibold">{label(d.applyMode)}{d.applyAt ? ` · ${fmt(d.applyAt)}` : ''}</dd>
+              <dt className="text-slate-500">{d.placements.length ? 'Apply' : 'Target'}</dt><dd className="font-semibold">{d.placements.length ? `${label(d.applyMode)}${d.applyAt ? ` · ${fmt(d.applyAt)}` : ''}` : 'None: CertFlow installs nothing'}</dd>
               <dt className="text-slate-500">Requested by</dt><dd className="font-semibold">{d.requestedByEmail || 'system'} · {fmt(d.createdAt)}</dd>
               <dt className="text-slate-500">Estimated cost</dt><dd className="font-semibold">{money(d.estimatedCostCents)}</dd>
               {d.budget && (
@@ -168,7 +168,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
               </section>
             )}
 
-            <section className="space-y-2">
+            {d.placements.length > 0 && <section className="space-y-2">
               <h4 className="text-xs font-extrabold text-slate-900">Placements</h4>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs" data-testid="placements-table">
@@ -199,7 +199,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
                   </tbody>
                 </table>
               </div>
-            </section>
+            </section>}
 
             <div className="flex gap-2 pt-2 border-t border-slate-100">
               {canCancel && (
@@ -213,7 +213,7 @@ export const RequestDetailDrawer: React.FC<Props> = ({ requestId, onClose, onCha
                 <div className="h-10 w-10 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25"><RefreshCw className="h-5 w-5" /></div>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-extrabold text-slate-900">Renew this certificate</div>
-                  <p className="text-xs text-slate-600 mt-0.5">Issues a fresh certificate with a new private key and installs it on every placement above, then reloads the service. An expired certificate takes the site down, so renew well before the end date.</p>
+                  <p className="text-xs text-slate-600 mt-0.5">{d.placements.length ? 'Issues a fresh certificate with a new private key and installs it on every placement above, then reloads the service.' : 'Issues a fresh certificate. You install it yourself.'} An expired certificate takes the site down, so renew well before the end date.</p>
                 </div>
                 <button type="button" disabled={!!busy} onClick={() => act('renew', () => api.workflow.renewNow(d.certificateId!), 'Renewal requested')}
                   className="shrink-0 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-blue-600/25">

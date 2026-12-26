@@ -1,4 +1,5 @@
 import { CertStatus, KeyAlgorithm, ValidationMethod, CertificateTrackingMode } from './cert-status';
+import type { CertificateCoverage } from './coverage';
 import type { CaIntegration } from '../ca-integrations';
 
 export interface Certificate {
@@ -30,13 +31,20 @@ export interface Certificate {
   deployTargetCount: number;
   lastRenewedAt?: string | null;
   certificatePem?: string | null;
+  /** The CA certificates that go with it, when stored apart from certificatePem. */
+  certificateChainPem?: string | null;
+  /** What CertFlow does with this certificate. Null when revoked. */
+  coverage?: CertificateCoverage | null;
+  /** It is on a substation, or a request made it: it renews through a request, never directly. */
+  renewsByRequest?: boolean;
+  /** The owner keeps the key and gave a CSR that every renewal repeats. */
+  hasRenewalCsr?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface CertificateDetail extends Certificate {
   publicKeyPem?: string;
-  certificateChainPem?: string;
   deploymentTargets: Array<{
     id: string;
     targetType: string;

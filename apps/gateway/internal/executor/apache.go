@@ -78,7 +78,7 @@ func planApacheConfig(names []string, certPath, keyPath, chainPath, status, modu
 		return "", "", "no Apache config folder was found (looked for " + strings.Join(apacheConfDirs, " and ") + ")"
 	}
 	if modules == "" {
-		return "", "", "could not read Apache's module list (apachectl -M)"
+		return "", "", "could not read Apache's module list (apachectl -M or httpd -M)"
 	}
 	if !strings.Contains(modules, "ssl_module") {
 		return "", "", "Apache's SSL module is not enabled. Install it (mod_ssl on Red Hat and Amazon Linux, or run a2enmod ssl on Debian and Ubuntu), then renew again"
@@ -131,12 +131,17 @@ func apacheConfDir() string {
 	return ""
 }
 
-// apacheInfo reads `apachectl -S` (virtual hosts) and `apachectl -M` (modules). Either may be "".
+// apacheInfo reads the virtual hosts (-S) and modules (-M). Either may be "".
+// Red Hat 9's apachectl refuses both options, so httpd itself is asked next.
 func apacheInfo(ctx context.Context) (status, modules string) {
-	// -S exits non-zero on some setups yet still prints the list, so the output is kept either way.
-	status, _ = runFull(ctx, []string{"apachectl", "-S"})
-	if out, err := runFull(ctx, []string{"apachectl", "-M"}); err == nil {
-		modules = out
+	for _, bin := range []string{"apachectl", "httpd"} {
+		out, err := runFull(ctx, []string{bin, "-M"})
+		if err != nil {
+			continue
+		}
+		// -S exits non-zero on some setups yet still prints the list, so the output is kept either way.
+		status, _ = runFull(ctx, []string{bin, "-S"})
+		return status, out
 	}
-	return status, modules
+	return "", ""
 }

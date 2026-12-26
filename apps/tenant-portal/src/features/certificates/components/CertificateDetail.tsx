@@ -19,15 +19,19 @@ import {
 import {
   CertStatus,
   CertificateTrackingMode,
+  COVERAGE_LEVEL_LABELS,
   type Certificate,
   type Gateway,
   type CloudAccount,
   type CaIntegration,
   type CertificateRequestDetail,
+  type CoverageChecklist,
 } from '@clm/shared-types';
 import { StatusBadge, InfoBubble, toast } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { api } from '../../../config/api';
+import { SetupChecklist } from './SetupChecklist';
+import { CoverageBadge, coverageSummary, renewalSummary } from './CoverageBadge';
 import { Role } from '@clm/shared-types';
 
 const ManualDnsChallengeCard: React.FC<{
@@ -177,6 +181,21 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
     };
   }, [certId]);
 
+  const [checklist, setChecklist] = useState<CoverageChecklist | null>(null);
+  const certVersion = selectedCert?.updatedAt;
+  useEffect(() => {
+    setChecklist(null);
+    if (!certId) return;
+    let alive = true;
+    api.workflow
+      .certificateChecklist(certId)
+      .then((c) => alive && setChecklist(c))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [certId, certVersion]);
+
   if (!selectedCert) {
     return (
       <div className="bg-white rounded-[28px] soft-card p-12 text-center text-slate-400 text-sm">
@@ -313,6 +332,19 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
           )}
         </div>
       </div>
+
+      {/* What CertFlow does with this certificate */}
+      {selectedCert.coverage && (
+        <div className="space-y-1.5" data-testid="coverage-summary">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CoverageBadge coverage={selectedCert.coverage} size="md" />
+          </div>
+          <p className="text-xs text-slate-600 font-medium">{coverageSummary(selectedCert.coverage)}</p>
+        </div>
+      )}
+      {checklist?.level && (
+        <SetupChecklist checklist={checklist} emptyText="Nothing to set up. CertFlow watches the expiry date and sends alerts." />
+      )}
 
       {isRevoked && selectedCert.caRevocationStatus && selectedCert.caRevocationStatus !== 'NOT_ISSUED' && (
         <div
@@ -463,6 +495,9 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                           )}
                         </div>
                       ))}
+                      {managed && managed.placements.length === 0 && (
+                        <p className="text-xs text-slate-600">CertFlow does not install this certificate. {selectedCert.hasRenewalCsr ? 'Download the PEM Bundle and put it on your server.' : selectedCert.trackingMode === CertificateTrackingMode.MANAGED_CLOUD ? 'Its key stays in the cloud account.' : 'It is only tracked.'}</p>
+                      )}
                       {managed && (
                         <p className="text-[11px] text-slate-500">Managed through Requests &amp; Approvals. Follow installs and renewals there.</p>
                       )}
@@ -531,31 +566,15 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   </div>
 
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-400">Lifecycle Mode</span>
-                    <span
-                      className={`font-bold ${selectedCert.trackingMode === CertificateTrackingMode.MONITORED
-                        ? 'text-indigo-600'
-                        : selectedCert.trackingMode === CertificateTrackingMode.MANAGED_CLOUD
-                          ? 'text-amber-600'
-                          : 'text-emerald-600'
-                        }`}
-                    >
-                      {selectedCert.trackingMode === CertificateTrackingMode.MONITORED
-                        ? 'Monitored Watchdog'
-                        : selectedCert.trackingMode === CertificateTrackingMode.MANAGED_CLOUD
-                          ? 'AWS Cloud Sync'
-                          : 'Automated Gateway'}
+                    <span className="text-slate-400">Coverage level</span>
+                    <span className="font-bold text-slate-800">
+                      {selectedCert.coverage ? COVERAGE_LEVEL_LABELS[selectedCert.coverage.level] : 'None (revoked)'}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400 flex items-center gap-1">
-                      <span>Auto-Renewal</span>
-                      <InfoBubble content="When enabled, the CLM watchdog triggers DNS-01 verification and pushes new keys at 30 days remaining." />
-                    </span>
-                    <span className={selectedCert.autoRenew ? 'text-emerald-600 font-bold' : 'text-slate-500'}>
-                      {selectedCert.autoRenew ? 'Enabled (30d before)' : 'External / Manual'}
-                    </span>
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-slate-400 shrink-0">Renewal</span>
+                    <span className="font-semibold text-slate-800 text-right">{renewalSummary(selectedCert)}</span>
                   </div>
 
                   <div className="flex justify-between items-center gap-2">
@@ -614,7 +633,7 @@ export const CertificateDetail: React.FC<CertificateDetailProps> = ({
                   type="button"
                   disabled={renewing}
                   onClick={async () => {
-                    if (!managed) return onRenew(selectedCert);
+                    if (!selectedCert.renewsByRequest) return onRenew(selectedCert);
                     // Request-managed certificates renew through the same safe flow: new key on the server, then install.
                     setRenewing(true);
                     try {

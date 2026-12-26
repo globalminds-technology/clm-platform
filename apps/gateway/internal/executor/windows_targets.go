@@ -101,7 +101,7 @@ func (e *Executor) installWindows(ctx context.Context, profileName string, p pro
 	if err := e.importToStore(ctx, store, leaf, chain, key); err != nil {
 		return nil, err
 	}
-	log("INFO", fmt.Sprintf("imported %s into LocalMachine\\%s (thumbprint %s, key not exportable)", leaf.Subject.CommonName, store, thumb))
+	log("INFO", fmt.Sprintf("imported %s into LocalMachine\\%s (thumbprint %s, key not exportable)", siteName(leaf), store, thumb))
 
 	switch profileName {
 	case "WINDOWS_STORE":

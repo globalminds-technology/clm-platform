@@ -31,10 +31,6 @@ export class CertificatesEndpoint {
     return this.http.get<RenewalContextResponse>(`certificates/${id}/renewal-context`);
   }
 
-  generateRenewalCsr(id: string, overrides?: Record<string, any>): Promise<{ csrPem: string; publicKeyPem: string }> {
-    return this.http.post<{ csrPem: string; publicKeyPem: string }>(`certificates/${id}/generate-csr`, overrides);
-  }
-
   list(filters?: CertificateFilterParams): Promise<Certificate[]> {
     return this.http.get<Certificate[]>('certificates', filters);
   }

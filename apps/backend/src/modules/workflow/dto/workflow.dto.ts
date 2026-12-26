@@ -61,7 +61,7 @@ export class PlacementDto {
 }
 
 class ApplyFields {
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => PlacementDto) placements!: PlacementDto[];
+  @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => PlacementDto) placements!: PlacementDto[];
   @IsIn(['AUTO', 'MANUAL', 'SCHEDULED']) applyMode!: 'AUTO' | 'MANUAL' | 'SCHEDULED';
   @IsOptional() @IsISO8601() applyAt?: string;
   @IsOptional() @IsString() @MaxLength(2000) justification?: string;
@@ -74,12 +74,30 @@ export class SubmitCertificateRequestDto extends ApplyFields {
   @IsOptional() @IsArray() @ArrayMaxSize(100) @IsString({ each: true }) sans?: string[];
   @IsOptional() @IsIn(['ECDSA_P256', 'ECDSA_P384', 'RSA_2048', 'RSA_4096']) keyAlgorithm?: 'ECDSA_P256' | 'ECDSA_P384' | 'RSA_2048' | 'RSA_4096';
   @IsString() @MaxLength(64) issuer!: string;
+  @IsOptional() @IsString() @MaxLength(20000) csrPem?: string;
 }
 
 export class ImportCertificateDto extends ApplyFields {
   @IsString() @MaxLength(20000) certificatePem!: string;
   @IsOptional() @IsString() @MaxLength(60000) chainPem?: string;
-  @IsString() @MaxLength(20000) privateKeyPem!: string;
+  @IsOptional() @IsString() @MaxLength(20000) privateKeyPem?: string;
+}
+
+class ChecklistPlacementDto {
+  @IsString() @MaxLength(32) label!: string;
+  @IsOptional() @Matches(UUID, { message: '$property must be a UUID' }) gatewayId?: string;
+  @IsOptional() @IsIn([...INSTALL_PROFILES]) profile?: string;
+}
+
+/** A half-filled request form is fine here: what is missing is the answer. */
+export class ChecklistDto {
+  @IsIn(['NEW', 'IMPORT']) mode!: 'NEW' | 'IMPORT';
+  @IsArray() @ArrayMaxSize(101) @IsString({ each: true }) @MaxLength(255, { each: true }) names!: string[];
+  @IsOptional() @IsString() @MaxLength(64) issuer?: string;
+  @IsOptional() @IsIn(['SUBSTATION', 'CLOUD', 'NONE']) target?: 'SUBSTATION' | 'CLOUD' | 'NONE';
+  @IsOptional() @IsBoolean() hasCsr?: boolean;
+  @IsIn(['AUTO', 'MANUAL', 'SCHEDULED']) applyMode!: 'AUTO' | 'MANUAL' | 'SCHEDULED';
+  @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => ChecklistPlacementDto) placements!: ChecklistPlacementDto[];
 }
 
 export class DecisionDto {

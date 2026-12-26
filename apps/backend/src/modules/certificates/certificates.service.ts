@@ -1,5 +1,5 @@
 import { parseCertificatePem } from './certificate-pem';
-import { Injectable, NotFoundException, BadRequestException, Inject, Logger, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Inject, forwardRef } from '@nestjs/common';
 import * as tls from 'tls';
 import * as dns from 'dns';
 import * as crypto from 'crypto';
@@ -19,9 +19,10 @@ import {
   type ZeroTrustAuditResponse,
 } from '@clm/shared-types';
 import { CertificatesRepository } from './certificates.repository';
+import { certificateFitsCsr, checkRenewalCsr } from './renewal-csr';
+import { PAID_CA_PROVIDERS } from './coverage';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { type CreateCertificateDto } from './dto/create-certificate.dto';
-import { CryptoService } from '../../shared/crypto/crypto.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { TenantsService } from '../tenants/tenants.service';
 import { CaDriverService, CaPendingVerificationError } from './ca-driver.service';
@@ -32,12 +33,9 @@ import { CaIntegrationsService } from '../ca-integrations/ca-integrations.servic
 
 @Injectable()
 export class CertificatesService {
-  private readonly logger = new Logger(CertificatesService.name);
-
   constructor(
     private readonly certificatesRepository: CertificatesRepository,
     private readonly auditLogsService: AuditLogsService,
-    private readonly cryptoService: CryptoService,
     @Inject(forwardRef(() => CloudAccountsService))
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly tenantsService: TenantsService,
@@ -184,17 +182,45 @@ export class CertificatesService {
     return record;
   }
 
+  /**
+   * Whether the scheduler may renew this certificate (one without placements) on its own.
+   * It must not replace a good certificate with one nobody has the key for, nor spend money unasked.
+   */
+  async directRenewalState(tenantId: string, id: string): Promise<'READY' | 'NEEDS_CSR' | 'PAID_CA' | 'BY_HAND'> {
+    const cert = await this.findById(tenantId, id);
+    // Made by a request but not on a substation: its key is in a cloud CA, so a CSR cannot help.
+    if (!cert.hasRenewalCsr) return (await this.certificatesRepository.hasIssuedRequest(tenantId, id)) ? 'BY_HAND' : 'NEEDS_CSR';
+    const { provider } = await this.renewalIssuer(tenantId, cert);
+    return PAID_CA_PROVIDERS.includes(provider) ? 'PAID_CA' : 'READY';
+  }
+
+  /** The CA a direct renewal uses: the certificate's own, else the default one, else Let's Encrypt. Same rules as CaDriverService. */
+  async renewalIssuer(tenantId: string, cert: { domain: string; caIntegrationId?: string | null }): Promise<{ provider: string; integrationId: string | null }> {
+    const all = await this.caIntegrationsService.findAll(tenantId);
+    const ca = all.find(c => c.id === cert.caIntegrationId) ?? all.find(c => c.isDefault);
+    const provider = ca?.provider ?? 'LETS_ENCRYPT';
+    if (provider === 'LETS_ENCRYPT' && /(\.internal|\.local|^localhost)$/i.test(cert.domain)) return { provider: 'INTERNAL', integrationId: 'INTERNAL' };
+    return { provider, integrationId: ca?.id ?? null };
+  }
+
   async renew(tenantId: string, id: string, request?: RenewCertificateRequest, actor?: { id: string; email?: string }): Promise<Certificate> {
     const cert = await this.findById(tenantId, id);
 
-    // 1. Generate CSR with injected Tenant Organization Profile (OV/EV metadata)
-    let csrPem = request?.csrOverridePem;
-    if (!csrPem) {
-      const generated = await this.generateRenewalCsr(tenantId, id, {
-        keyAlgorithm: request?.keyAlgorithm as any,
-      });
-      csrPem = generated.csrPem;
+    // 1. Refuse early what a direct renewal cannot do, before anything is ordered.
+    if (cert.trackingMode === CertificateTrackingMode.MONITORED) {
+      throw new ForbiddenException(`"${cert.domain}" is only monitored. Renew it where it is hosted, then use Re-Probe Live.`);
     }
+    if (cert.renewsByRequest) {
+      throw new BadRequestException(`"${cert.domain}" renews through Requests & Approvals. Press Renew Certificate on its certificate page.`);
+    }
+    // The key stays with the owner: we only ever sign their CSR. A key made here could never be handed over.
+    const providedCsr = request?.csrOverridePem?.trim();
+    const csrSource = providedCsr || (await this.certificatesRepository.getRenewalCsr(tenantId, id));
+    if (!csrSource) {
+      throw new BadRequestException(`"${cert.domain}" has no substation, so CertFlow needs a CSR from your server to renew it. Open the certificate and press Renew Certificate.`);
+    }
+    const csr = await checkRenewalCsr(csrSource, [cert.domain, ...(cert.sans || [])]);
+    const csrPem = csr.pem;
 
     // 2. Fetch tenant metadata and enforce Free vs Paid tier privileges
     const tenant = await this.tenantsService.findById(tenantId);
@@ -236,6 +262,9 @@ export class CertificatesService {
 
     const contactEmail = tenant?.settings?.orgMetadata?.contactEmail;
 
+    // Keep the CSR so that the next automatic renewal can repeat it.
+    if (providedCsr) await this.certificatesRepository.setRenewalCsr(tenantId, id, csrPem);
+
     // 3. Issue or renew through CA driver (Let's Encrypt ACME, DigiCert, Sectigo, AWS PCA, Vault)
     let issuedCert: any = null;
     try {
@@ -247,7 +276,6 @@ export class CertificatesService {
         contactEmail,
         cloudAccountId: effectiveCloudAccountId || undefined,
         caIntegrationId: effectiveCaIntegrationId || undefined,
-        useStaging: true, // safe staging default
       });
     } catch (caErr: any) {
       if (caErr instanceof CaPendingVerificationError) {
@@ -278,6 +306,10 @@ export class CertificatesService {
       throw new BadRequestException(`CA renewal failed: ${caErr.message}`);
     }
 
+    if (!issuedCert?.certificatePem || !certificateFitsCsr(issuedCert.certificatePem, csrPem)) {
+      throw new BadRequestException('The CA returned a certificate that does not fit your CSR. The current certificate was kept.');
+    }
+
     // 4. Update certificate record in database with new validity period & real CA metadata
     const updated = await this.certificatesRepository.renew(tenantId, id, {
       notBefore: issuedCert?.notBefore,
@@ -287,47 +319,13 @@ export class CertificatesService {
       fingerprintSha256: issuedCert?.fingerprintSha256,
       caIntegrationId: effectiveCaIntegrationId || undefined,
       certificatePem: issuedCert?.certificatePem,
+      keyAlgorithm: csr.keyAlgorithm,
     });
     if (!updated) {
       throw new NotFoundException(`Certificate with ID '${id}' not found`);
     }
 
-    // 5. If certificate has an enrolled Gateway assigned AND a real PEM was issued, dispatch automated deployment
-    const deployablePem = issuedCert?.certificatePem || updated.certificatePem;
-    const toSubstation =
-      !!updated.gatewayId && (await this.gatewayJobsService.agentKind(tenantId, updated.gatewayId)) === 'SUBSTATION';
-    if (toSubstation) {
-      // Substations hold their own keys; a centrally generated key is never pushed to them.
-      // Renewal for substation-held keys runs as GENERATE_CSR -> issue -> INSTALL_CERT (Phase 3).
-      this.logger.warn(`Auto-deploy of renewed ${updated.domain} skipped: target is a substation (key must be generated on the host)`);
-    } else if (updated.gatewayId && deployablePem && deployablePem.includes('-----END CERTIFICATE-----')) {
-      try {
-        await this.gatewaysService.dispatchDeployCommand(tenantId, updated.gatewayId, {
-          certificateId: updated.id,
-          domain: updated.domain,
-          certificatePem: deployablePem,
-          privateKeyPem: issuedCert?.privateKeyPem,
-          targetType: 'NGINX',
-          targetConfig: {
-            certPath: `/etc/ssl/certs/${updated.domain}.crt`,
-            keyPath: `/etc/ssl/private/${updated.domain}.key`,
-            reloadCommand: 'nginx -s reload',
-          },
-        });
-      } catch (deployErr: any) {
-        this.auditLogsService.log(tenantId, {
-          actorType: AuditActorType.SYSTEM,
-          actorId: 'gateway-dispatcher',
-          action: AuditAction.CERT_DEPLOY_FAILED,
-          resourceType: 'CERTIFICATE',
-          resourceId: updated.id,
-          metadata: { error: deployErr.message },
-        });
-      }
-    } else if (updated.gatewayId && !deployablePem) {
-      console.warn(`Skipping auto-deploy for ${updated.domain}: no real CA-issued PEM certificate available.`);
-    }
-
+    // Nothing is pushed to a server here: only the owner knows where the matching key is, so the owner installs it.
     await this.auditLogsService.log(tenantId, {
       actorType: AuditActorType.USER,
       actorId: actor?.id || 'system',
@@ -339,7 +337,6 @@ export class CertificatesService {
         domain: updated.domain,
         serialNumber: issuedCert?.serialNumber || updated.serialNumber,
         issuer: issuedCert?.issuer || updated.issuer,
-        dispatchedToGatewayId: updated.gatewayId || null,
       },
     });
 
@@ -616,48 +613,6 @@ export class CertificatesService {
         gcpProjectId: acc.gcpProjectId,
       })),
       suggestedValidationMethod: cloudAccounts.length > 0 ? ValidationMethod.DNS_01 : ValidationMethod.HTTP_01,
-    };
-  }
-
-  /**
-   * Generates a fresh cryptographic Key Pair and X.509 PKCS#10 CSR
-   * using the stored tenant metadata or overrides
-   */
-  async generateRenewalCsr(
-    tenantId: string,
-    id: string,
-    overrides?: {
-      keyAlgorithm?: 'RSA_2048' | 'RSA_4096';
-      organization?: string;
-      department?: string;
-      country?: string;
-      state?: string;
-      locality?: string;
-      emailAddress?: string;
-    },
-  ): Promise<{ csrPem: string; publicKeyPem: string }> {
-    const cert = await this.findById(tenantId, id);
-    const tenant = await this.tenantsService.findById(tenantId);
-    const orgSettings = tenant?.settings?.orgMetadata;
-
-    const keyAlgo = overrides?.keyAlgorithm || (cert.keyAlgorithm as any) || 'RSA_2048';
-    const normalizedAlgo = keyAlgo === 'RSA_4096' ? 'RSA_4096' : 'RSA_2048';
-
-    const result = await this.cryptoService.generateCsrAndKey({
-      domain: cert.domain,
-      sans: cert.sans,
-      keyAlgorithm: normalizedAlgo,
-      organization: overrides?.organization || orgSettings?.organizationName || tenant?.name || 'CLM Organization',
-      organizationalUnit: overrides?.department || orgSettings?.department || 'SecOps',
-      country: overrides?.country || orgSettings?.country || 'US',
-      state: overrides?.state || orgSettings?.state || '',
-      locality: overrides?.locality || orgSettings?.locality || '',
-      emailAddress: overrides?.emailAddress || orgSettings?.contactEmail || '',
-    });
-
-    return {
-      csrPem: result.csrPem,
-      publicKeyPem: result.publicKeyPem,
     };
   }
 

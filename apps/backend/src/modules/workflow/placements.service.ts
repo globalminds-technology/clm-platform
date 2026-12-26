@@ -9,10 +9,17 @@ import { CaDriverService, CaPendingVerificationError } from '../certificates/ca-
 import { GatewayJobsService, defaultInstallPaths, type FinishedPlacementJob } from '../gateways/gateway-jobs.service';
 import { CertificateRequestsService } from './requests.service';
 import { IssuerOrdersService, type IssuedCertificate } from '../issuance/issuer-orders.service';
+import { certificateFitsCsr } from '../certificates/renewal-csr';
 import { wrapKeyForSubstation } from './key-wrap';
 
 export const QUEUE_PLACEMENT_ISSUE = 'placement-issue';
+/** One slow CA must not hold up the others: orders run side by side. */
+const ISSUE_WORKERS = 5;
+type IssueJob = { tenantId: string; placementId?: string; requestId?: string };
 type Actor = { id?: string; email?: string };
+
+/** Where each web server usually listens for HTTPS; a placement's verifyPort overrides it. */
+const LOCAL_HTTPS_PORT: Record<string, number> = { NGINX: 443, APACHE: 443, HAPROXY: 443, TOMCAT: 8443 };
 
 /**
  * Procurement and apply, per placement:
@@ -61,13 +68,15 @@ export class PlacementsService implements OnModuleInit {
         );
       }
     });
-    this.jobs.register<{ tenantId: string; placementId: string }>({
+    this.jobs.register<IssueJob>({
       name: QUEUE_PLACEMENT_ISSUE,
+      workers: ISSUE_WORKERS,
       retryLimit: 5,
       retryDelaySeconds: 120,
       retryBackoff: true,
       expireInSeconds: 1800,
-      handler: async job => this.issue(job.data.tenantId, job.data.placementId, job.retryCount >= (job.retryLimit ?? 5)),
+      handler: async ({ data, retryCount, retryLimit }) =>
+        data.placementId ? this.issue(data.tenantId, data.placementId, retryCount >= (retryLimit ?? 5)) : this.issueRequest(data.tenantId, data.requestId!),
     });
   }
 
@@ -85,9 +94,19 @@ export class PlacementsService implements OnModuleInit {
     if (!ctx) return;
     const { req, placements } = ctx;
     const names = [req.common_name, ...(req.sans || [])];
-    if (!placements.length && req.request_type !== 'IMPORT') {
-      // Cloud-only issuer (key never leaves the cloud): one order for the certificate itself.
-      await this.issueCertificateOnly(tenantId, req, names);
+    if (!placements.length && req.request_type === 'IMPORT') {
+      // No target: the certificate is already stored, CertFlow only tracks it.
+      await this.tenantContext.withTenantContext(tenantId, async c => {
+        await c.query(`UPDATE certificates SET status = 'ACTIVE', updated_at = NOW() WHERE id = $1`, [req.certificate_id]);
+        await c.query(`UPDATE certificate_requests SET status = 'ISSUED', updated_at = NOW() WHERE id = $1`, [requestId]);
+      });
+      return;
+    }
+    if (!placements.length) {
+      // The key is in the cloud, or with the owner who gave a CSR: one order for the certificate itself.
+      // Outside CAs can take minutes, so they get their own job; the internal CA answers at once.
+      if (req.issuer === 'INTERNAL') await this.issueCertificateOnly(tenantId, req, names);
+      else await this.jobs.send<IssueJob>(QUEUE_PLACEMENT_ISSUE, { tenantId, requestId }, { singletonKey: `request:${requestId}` });
       return;
     }
     const custody = req.request_type === 'IMPORT' ? 'CSR' : (await this.issuerOrders.describe(tenantId, req.issuer)).custody;
@@ -200,6 +219,7 @@ export class PlacementsService implements OnModuleInit {
     if (custody === 'CSR' && !p.csr_pem) return;
     const names = [req.common_name, ...(req.sans || [])];
     let out: IssuedCertificate | null;
+    const release = await this.takeTurn(tenantId, req.common_name);
     try {
       if (req.issuer === 'INTERNAL') {
         const s = await this.caDriver.issueInternal(tenantId, p.csr_pem, names);
@@ -222,6 +242,8 @@ export class PlacementsService implements OnModuleInit {
       else await this.setPlacement(tenantId, placementId, { error_message: `Issuance attempt failed: ${err.message}` });
       if (err?.status === 400) return; // policy/balance/CAA: retrying will not help
       throw err;
+    } finally {
+      release();
     }
     await this.completeIssue(tenantId, placementId, out, req);
   }
@@ -288,10 +310,46 @@ export class PlacementsService implements OnModuleInit {
     return r.rows.length > 0;
   }
 
-  /** Cloud-only issuers (e.g. Google-managed, non-exportable ACM): no placements, one order. */
+  /** Orders for the same name share one DNS validation record, so they run one after another. */
+  private readonly turns = new Map<string, Promise<void>>();
+  private async takeTurn(tenantId: string, name: string): Promise<() => void> {
+    const key = `${tenantId}:${name.replace(/^\*\./, '')}`;
+    const before = this.turns.get(key);
+    let done!: () => void;
+    const mine = new Promise<void>(resolve => (done = resolve));
+    this.turns.set(key, mine);
+    await before;
+    return () => {
+      if (this.turns.get(key) === mine) this.turns.delete(key);
+      done();
+    };
+  }
+
+  private async issueRequest(tenantId: string, requestId: string) {
+    const req = await this.tenantContext.withTenantContext(tenantId, async c =>
+      (await c.query(`SELECT * FROM certificate_requests WHERE id = $1 AND status = 'ISSUING'`, [requestId])).rows[0],
+    );
+    if (!req) return;
+    const release = await this.takeTurn(tenantId, req.common_name);
+    try {
+      await this.issueCertificateOnly(tenantId, req, [req.common_name, ...(req.sans || [])]);
+    } finally {
+      release();
+    }
+  }
+
+  /** No placements, one order: cloud-only issuers (e.g. Google-managed, non-exportable ACM), or the owner's CSR. */
   private async issueCertificateOnly(tenantId: string, req: any, names: string[]) {
     try {
-      const out = await this.issuerOrders.order(tenantId, { placementId: null, certificateId: req.certificate_id, issuer: req.issuer, names, keyAlgorithm: req.key_algorithm });
+      const csrPem = await this.heldCsr(tenantId, req.certificate_id);
+      let out: IssuedCertificate | null;
+      if (req.issuer === 'INTERNAL') {
+        if (!csrPem) throw new Error('This certificate has no substation and no CSR');
+        const s = await this.caDriver.issueInternal(tenantId, csrPem, names);
+        out = { ...s, issuedBy: 'CertFlow Internal CA', purchasedFrom: 'INTERNAL', provider: 'INTERNAL' };
+      } else {
+        out = await this.issuerOrders.order(tenantId, { placementId: null, certificateId: req.certificate_id, issuer: req.issuer, names, csrPem, keyAlgorithm: req.key_algorithm });
+      }
       if (out) await this.completeCertificateOnly(tenantId, req.certificate_id, out);
     } catch (err: any) {
       await this.tenantContext.withTenantContext(tenantId, c =>
@@ -300,20 +358,40 @@ export class PlacementsService implements OnModuleInit {
     }
   }
 
+  /** The CSR of an owner who keeps the key; undefined for cloud-held keys. */
+  private async heldCsr(tenantId: string, certificateId: string): Promise<string | undefined> {
+    const r = await this.tenantContext.withTenantContext(tenantId, c => c.query(`SELECT renewal_csr FROM certificates WHERE id = $1`, [certificateId]));
+    return r.rows[0]?.renewal_csr ?? undefined;
+  }
+
   async completeCertificateOnly(tenantId: string, certificateId: string, out: IssuedCertificate) {
-    await this.tenantContext.withTenantContext(tenantId, async c => {
+    const csrPem = await this.heldCsr(tenantId, certificateId);
+    if (csrPem && !certificateFitsCsr(out.certificatePem, csrPem)) {
+      await this.tenantContext.withTenantContext(tenantId, c =>
+        c.query(`UPDATE certificate_requests SET status = 'FAILED', error_message = $2, updated_at = NOW() WHERE certificate_id = $1 AND status = 'ISSUING'`,
+          [certificateId, 'The CA returned a certificate that does not fit your CSR. Nothing was replaced.']),
+      );
+      return;
+    }
+    const req = await this.tenantContext.withTenantContext(tenantId, async c => {
       await c.query(
         `UPDATE certificates SET certificate_pem = $2, chain_pem = $3, fingerprint_sha256 = $4, serial_number = $5, not_before = $6, not_after = $7,
                 issuer = $8, issued_by = $8, purchased_from = $9, status = 'ACTIVE', updated_at = NOW() WHERE id = $1`,
         [certificateId, out.certificatePem, out.chainPem ?? null, out.fingerprintSha256, out.serialNumber, new Date(out.notBefore), new Date(out.notAfter), out.issuedBy, out.purchasedFrom],
       );
       if (out.resourceId) await this.recordLocation(c, tenantId, certificateId, out);
-      await c.query(`UPDATE certificate_requests SET status = 'ISSUED', updated_at = NOW() WHERE certificate_id = $1 AND status = 'ISSUING'`, [certificateId]);
+      return (await c.query(`UPDATE certificate_requests SET status = 'ISSUED', updated_at = NOW() WHERE certificate_id = $1 AND status = 'ISSUING' RETURNING *`, [certificateId])).rows[0];
     });
     await this.auditLogs.log(tenantId, {
       actorType: AuditActorType.SYSTEM, actorId: 'workflow', action: AuditAction.CERT_ISSUED, resourceType: 'CERTIFICATE', resourceId: certificateId,
       metadata: { issuedBy: out.issuedBy, purchasedFrom: out.purchasedFrom, resourceId: out.resourceId, notAfter: out.notAfter },
     });
+    if (csrPem && req) {
+      const body = 'The certificate fits the key you already have. Open the certificate, download the PEM bundle and put it on your server.';
+      await this.tellDeployers(tenantId, req, {
+        kind: 'HELD_ISSUED', title: `${req.request_type === 'RENEWAL' ? 'Renewed' : 'Issued'}, install it: ${req.common_name}`, body, linkTab: 'certificates', emailText: body,
+      });
+    }
   }
 
   private async recordLocation(c: any, tenantId: string, certificateId: string, out: IssuedCertificate) {
@@ -356,24 +434,26 @@ export class PlacementsService implements OnModuleInit {
   }
 
   /** The certificate is issued and waits for a person: tell everyone who may deploy (bell and email). */
-  private async announceReadyToDeploy(tenantId: string, req: any): Promise<void> {
+  private announceReadyToDeploy(tenantId: string, req: any): Promise<void> {
+    return this.tellDeployers(tenantId, req, {
+      kind: 'READY_TO_DEPLOY',
+      title: `Ready to deploy: ${req.common_name}`,
+      body: 'Approved and issued. Open Requests, Ready to deploy, and press Apply.',
+      linkTab: 'requests',
+      emailText: `The certificate for ${req.common_name} is approved and issued. It waits for you to deploy it.\nOpen Requests, then Ready to deploy, and press Apply.`,
+    });
+  }
+
+  private async tellDeployers(tenantId: string, req: any, n: { kind: string; title: string; body: string; linkTab: string; emailText: string }): Promise<void> {
     try {
       const roles = Object.entries(ROLE_PERMISSIONS)
         .filter(([role, perms]) => role !== 'SUPER_ADMIN' && (perms as readonly string[]).includes(Permission.CERTIFICATE_DEPLOY))
         .map(([role]) => role);
       const people = await this.notifications.usersWithRoles(tenantId, roles);
       const portal = (process.env.PORTAL_URL || 'http://localhost:3000').replace(/\/$/, '');
-      await this.notifications.notify(tenantId, people, {
-        kind: 'READY_TO_DEPLOY',
-        title: `Ready to deploy: ${req.common_name}`,
-        body: 'Approved and issued. Open Requests, Ready to deploy, and press Apply.',
-        linkTab: 'requests',
-        requestId: req.id,
-        dedupeKey: `deploy:${req.id}`,
-        emailText: `The certificate for ${req.common_name} is approved and issued. It waits for you to deploy it.\nOpen Requests, then Ready to deploy, and press Apply.\n${portal}`,
-      });
+      await this.notifications.notify(tenantId, people, { ...n, requestId: req.id, dedupeKey: `deploy:${req.id}`, emailText: `${n.emailText}\n${portal}` });
     } catch (e: any) {
-      this.logger.warn(`Could not announce ready-to-deploy for ${req?.id}: ${e.message}`);
+      this.logger.warn(`Could not tell the deployers about request ${req?.id}: ${e.message}`);
     }
   }
 
@@ -420,11 +500,11 @@ export class PlacementsService implements OnModuleInit {
     if (o.verifyHost) {
       payload.verifyHost = o.verifyHost;
       payload.verifyPort = Number(o.verifyPort) || 443;
-    } else if ((p.profile === 'NGINX' || p.profile === 'APACHE') && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) {
-      // Check on the server itself that nginx now serves this exact certificate. Soft: a server
+    } else if (LOCAL_HTTPS_PORT[p.profile] && (await this.substationAtLeast(tenantId, p.gateway_id, '2.1.0'))) {
+      // Check on the server itself that the service now serves this exact certificate. Soft: a server
       // without an HTTPS listener keeps the new files and is reported as "not verified".
       payload.verifyHost = '127.0.0.1';
-      payload.verifyPort = 443;
+      payload.verifyPort = Number(o.verifyPort) || LOCAL_HTTPS_PORT[p.profile];
       payload.verifySoft = true;
     }
     // NGINX and Apache: let the substation add an HTTPS server block unless the placement opts out.

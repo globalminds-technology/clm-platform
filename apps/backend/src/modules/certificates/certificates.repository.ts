@@ -10,6 +10,7 @@ import {
   type LiveTlsProbeResult,
 } from '@clm/shared-types';
 import { type CreateCertificateDto } from './dto/create-certificate.dto';
+import { certificateCoverage, COVERAGE_COLUMNS } from './coverage';
 import { assertCertificateQuota } from '../../shared/tenancy/quota';
 
 @Injectable()
@@ -18,7 +19,7 @@ export class CertificatesRepository {
 
   async findAll(tenantId: string, filters?: CertificateFilterParams): Promise<Certificate[]> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
-      let query = 'SELECT * FROM certificates WHERE tenant_id = $1';
+      let query = `SELECT *, ${COVERAGE_COLUMNS} FROM certificates WHERE tenant_id = $1`;
       const params: any[] = [tenantId];
 
       if (filters?.domain) {
@@ -41,7 +42,7 @@ export class CertificatesRepository {
   async findById(tenantId: string, id: string): Promise<Certificate | null> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const res = await client.query(
-        'SELECT * FROM certificates WHERE id = $1 AND tenant_id = $2;',
+        `SELECT *, ${COVERAGE_COLUMNS} FROM certificates WHERE id = $1 AND tenant_id = $2;`,
         [id, tenantId],
       );
       if (res.rows.length === 0) return null;
@@ -55,7 +56,7 @@ export class CertificatesRepository {
         `UPDATE certificates
          SET status = $1, updated_at = NOW()
          WHERE id = $2 AND tenant_id = $3
-         RETURNING *;`,
+         RETURNING *, ${COVERAGE_COLUMNS};`,
         [status, id, tenantId],
       );
       if (res.rows.length === 0) throw new Error('Certificate not found');
@@ -106,7 +107,7 @@ export class CertificatesRepository {
           serial_number, fingerprint_sha256, not_before, not_after,
           auto_renew, renew_before_days, gateway_id, ca_integration_id, cloud_account_id, deployment_target_type, certificate_pem
         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-        RETURNING *;`,
+        RETURNING *, ${COVERAGE_COLUMNS};`,
           [
             tenantId,
             dto.domain,
@@ -180,7 +181,7 @@ export class CertificatesRepository {
                serial_number = $6, fingerprint_sha256 = $7, not_before = $8, not_after = $9,
                updated_at = NOW()
            WHERE id = $10 AND tenant_id = $11
-           RETURNING *;`,
+           RETURNING *, ${COVERAGE_COLUMNS};`,
           [
             data.sans || [data.domain],
             status,
@@ -205,7 +206,7 @@ export class CertificatesRepository {
             serial_number, fingerprint_sha256, not_before, not_after,
             auto_renew, renew_before_days
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-          RETURNING *;`,
+          RETURNING *, ${COVERAGE_COLUMNS};`,
           [
             tenantId,
             data.domain,
@@ -246,7 +247,7 @@ export class CertificatesRepository {
              not_before = $4, not_after = $5, sans = $6, status = $7,
              tracking_mode = 'MONITORED', updated_at = NOW()
          WHERE id = $8 AND tenant_id = $9
-         RETURNING *;`,
+         RETURNING *, ${COVERAGE_COLUMNS};`,
         [
           liveData.issuer,
           liveData.serialNumber,
@@ -276,6 +277,7 @@ export class CertificatesRepository {
       fingerprintSha256?: string;
       caIntegrationId?: string;
       certificatePem?: string;
+      keyAlgorithm?: KeyAlgorithm;
     },
   ): Promise<Certificate | null> {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
@@ -307,10 +309,11 @@ export class CertificatesRepository {
             fingerprint_sha256 = COALESCE($6, fingerprint_sha256),
             ca_integration_id = COALESCE($7, ca_integration_id),
             certificate_pem = COALESCE($8, certificate_pem),
+            key_algorithm = COALESCE($11, key_algorithm),
             last_renewed_at = NOW(),
             updated_at = NOW()
          WHERE id = $9 AND tenant_id = $10
-         RETURNING *; `,
+         RETURNING *, ${COVERAGE_COLUMNS}; `,
         [
           CertStatus.ACTIVE,
           notBefore,
@@ -322,12 +325,32 @@ export class CertificatesRepository {
           issuedData?.certificatePem || null,
           id,
           tenantId,
+          issuedData?.keyAlgorithm || null,
         ],
       );
 
       if (res.rows.length === 0) return null;
       return this.mapRowToCertificate(res.rows[0]);
     });
+  }
+
+  async getRenewalCsr(tenantId: string, id: string): Promise<string | null> {
+    return this.tenantContextService.withTenantContext(tenantId, async client =>
+      (await client.query('SELECT renewal_csr FROM certificates WHERE id = $1 AND tenant_id = $2', [id, tenantId])).rows[0]?.renewal_csr ?? null,
+    );
+  }
+
+  /** True when the certificate can be renewed by repeating the request that made it. */
+  async hasIssuedRequest(tenantId: string, id: string): Promise<boolean> {
+    return this.tenantContextService.withTenantContext(tenantId, async client =>
+      !!(await client.query(`SELECT 1 FROM certificate_requests WHERE certificate_id = $1 AND request_type <> 'IMPORT' AND status = 'ISSUED' LIMIT 1`, [id])).rows[0],
+    );
+  }
+
+  async setRenewalCsr(tenantId: string, id: string, csrPem: string): Promise<void> {
+    await this.tenantContextService.withTenantContext(tenantId, client =>
+      client.query('UPDATE certificates SET renewal_csr = $3, updated_at = NOW() WHERE id = $1 AND tenant_id = $2', [id, tenantId, csrPem]),
+    );
   }
 
   async updateBinding(
@@ -357,7 +380,7 @@ export class CertificatesRepository {
       }
 
       if (sets.length === 0) {
-        const existing = await client.query('SELECT * FROM certificates WHERE id = $1 AND tenant_id = $2;', [id, tenantId]);
+        const existing = await client.query(`SELECT *, ${COVERAGE_COLUMNS} FROM certificates WHERE id = $1 AND tenant_id = $2;`, [id, tenantId]);
         return existing.rows.length > 0 ? this.mapRowToCertificate(existing.rows[0]) : null;
       }
 
@@ -368,7 +391,7 @@ export class CertificatesRepository {
         UPDATE certificates
         SET ${sets.join(', ')}
         WHERE id = $${values.length - 1} AND tenant_id = $${values.length}
-        RETURNING *;
+        RETURNING *, ${COVERAGE_COLUMNS};
       `;
 
       const res = await client.query(query, values);
@@ -387,7 +410,7 @@ export class CertificatesRepository {
         auto_renew = false,
         updated_at = NOW()
          WHERE id = $3 AND tenant_id = $4
-         RETURNING *; `,
+         RETURNING *, ${COVERAGE_COLUMNS}; `,
         [CertStatus.REVOKED, reason || 'UNSPECIFIED', id, tenantId],
       );
       if (res.rows.length === 0) return null;
@@ -399,7 +422,7 @@ export class CertificatesRepository {
     return this.tenantContextService.withTenantContext(tenantId, async client => {
       const res = await client.query(
         `UPDATE certificates SET ca_revocation_status = $3, ca_revocation_detail = $4, updated_at = NOW()
-          WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+          WHERE id = $1 AND tenant_id = $2 RETURNING *, ${COVERAGE_COLUMNS}`,
         [id, tenantId, status, detail],
       );
       return res.rows[0] ? this.mapRowToCertificate(res.rows[0]) : null;
@@ -445,6 +468,19 @@ export class CertificatesRepository {
       caRevocationDetail: row.ca_revocation_detail || null,
       deployTargetCount: 1,
       certificatePem: row.certificate_pem || null,
+      certificateChainPem: row.chain_pem || null,
+      coverage: certificateCoverage({
+        status: row.status,
+        trackingMode: row.tracking_mode || CertificateTrackingMode.MANAGED_GATEWAY,
+        autoRenew: row.auto_renew,
+        gatewayId: row.gateway_id,
+        placements: row.coverage_placements,
+        request: row.coverage_request,
+        hasRenewalCsr: !!row.renewal_csr,
+        caProvider: row.coverage_ca_provider,
+      }),
+      renewsByRequest: !!row.coverage_placements?.profiles?.length || !!row.made_by_request,
+      hasRenewalCsr: !!row.renewal_csr,
       createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
     };

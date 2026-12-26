@@ -20,8 +20,9 @@ export function leafPem(pem: string): string {
   return match[0];
 }
 
-function rdnValue(dn: string, key: string): string | null {
-  const line = dn.split('\n').find(l => l.startsWith(`${key}=`));
+/** Node gives no value at all for an empty name; some public CAs leave the subject empty and use only the SANs. */
+function rdnValue(dn: string | undefined, key: string): string | null {
+  const line = (dn || '').split('\n').find(l => l.startsWith(`${key}=`));
   return line ? line.slice(key.length + 1) : null;
 }
 
@@ -57,7 +58,7 @@ export function parseCertificatePem(pem: string): ParsedCertificate {
 
   return {
     subjectCommonName: rdnValue(x509.subject, 'CN'),
-    issuer: rdnValue(x509.issuer, 'CN') || rdnValue(x509.issuer, 'O') || x509.issuer.replace(/\n/g, ', '),
+    issuer: rdnValue(x509.issuer, 'CN') || rdnValue(x509.issuer, 'O') || (x509.issuer || 'Unknown').replace(/\n/g, ', '),
     serialNumber: x509.serialNumber,
     fingerprintSha256: x509.fingerprint256.replace(/:/g, '').toLowerCase(),
     notBefore: new Date(x509.validFrom).toISOString(),

@@ -11,8 +11,9 @@ import { CurrentUser } from '../../shared/auth/current-user.decorator';
 import { ProductsService } from './products.service';
 import { CertificateRequestsService } from './requests.service';
 import { PlacementsService } from './placements.service';
+import { ChecklistService } from './checklist.service';
 import {
-  AssignDomainEntryDto, AssignRequestProductDto, BulkDecisionDto, DecisionDto, ImportCertificateDto, SubmitCertificateRequestDto, UpdateProductDto, UpsertProductDto,
+  AssignDomainEntryDto, AssignRequestProductDto, BulkDecisionDto, ChecklistDto, DecisionDto, ImportCertificateDto, SubmitCertificateRequestDto, UpdateProductDto, UpsertProductDto,
 } from './dto/workflow.dto';
 
 const READERS = [Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER, Role.AUDITOR, Role.READ_ONLY];
@@ -61,6 +62,7 @@ export class CertificateRequestsController {
   constructor(
     private readonly requests: CertificateRequestsService,
     private readonly placements: PlacementsService,
+    private readonly checklists: ChecklistService,
   ) {}
 
   @Get() @Roles(...READERS)
@@ -68,6 +70,18 @@ export class CertificateRequestsController {
   list(@CurrentTenant() t: string, @CurrentUser() u: any, @Query('status') status?: string, @Query('inbox') inbox?: string, @Query('awaitingApply') awaitingApply?: string) {
     return this.requests.list(t, u, { status, inbox: inbox === 'true', awaitingApply: awaitingApply === 'true' });
   }
+
+  @Get('checklist/:certificateId') @Roles(...READERS)
+  @ApiOperation({ summary: 'What an existing certificate still needs before it can renew' })
+  certificateChecklist(@CurrentTenant() t: string, @Param('certificateId', ParseUUIDPipe) id: string) { return this.checklists.forCertificate(t, id); }
+
+  @Get('issuers') @Roles(...READERS)
+  @ApiOperation({ summary: 'CAs for the request form, with the targets each can serve' })
+  issuers(@CurrentTenant() t: string) { return this.checklists.issuers(t); }
+
+  @Post('checklist') @RequirePermission(Permission.CERTIFICATE_REQUEST, Permission.CERTIFICATE_IMPORT) @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'What a request being filled in still needs; changes nothing' })
+  requestChecklist(@CurrentTenant() t: string, @Body() dto: ChecklistDto) { return this.checklists.forRequest(t, dto); }
 
   @Get(':id') @Roles(...READERS)
   get(@CurrentTenant() t: string, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: any) { return this.requests.detail(t, id, u); }

@@ -24,6 +24,7 @@ import { defaultInstallPaths } from '../gateways/gateway-jobs.service';
 import { caaAllows } from '../issuance/caa';
 import { IssuerOrdersService, type IssuerInfo } from '../issuance/issuer-orders.service';
 import { assertCertificateQuota } from '../../shared/tenancy/quota';
+import { checkRenewalCsr } from '../certificates/renewal-csr';
 import { NotificationsService, type Recipient } from '../notifications/notifications.service';
 
 /** True only when the order is known to be free. Unknown cost counts as paid. */
@@ -59,6 +60,8 @@ interface PolicyContext {
   applyMode: string;
   applyAt?: string;
   requireKek: boolean;
+  /** Allows no placements: the owner's CSR is signed, or an import is only tracked. */
+  noTarget?: boolean;
   excludeCertificateId?: string;
 }
 
@@ -103,22 +106,25 @@ export class CertificateRequestsService implements OnModuleInit {
   async submit(tenantId: string, dto: SubmitCertificateRequest, actor: Actor): Promise<CertificateRequestDetail> {
     const cn = normalizeName(dto.commonName);
     const names = unique([cn, ...(dto.sans || []).map(normalizeName)]);
-    const keyAlgorithm = dto.keyAlgorithm || 'ECDSA_P256';
+    const csr = dto.csrPem?.trim() ? await checkRenewalCsr(dto.csrPem, names) : null;
+    const keyAlgorithm = csr?.keyAlgorithm ?? dto.keyAlgorithm ?? 'ECDSA_P256';
     const issuerProvider = await this.issuerProvider(tenantId, dto.issuer);
     const issuerInfo = await this.issuerOrders.describe(tenantId, dto.issuer);
     dto.placements = dto.placements || [];
+    if (!dto.placements.length) dto.applyMode = 'MANUAL'; // CertFlow installs nothing
+    const cloudOnly = issuerInfo.custody === 'CLOUD_ONLY';
     const checks = await this.enforcePolicy({
       tenantId, names, certType: dto.certType, keyAlgorithm, issuer: dto.issuer, issuerProvider, issuerInfo,
-      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: issuerInfo.custody === 'CLOUD_EXPORTABLE',
+      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: issuerInfo.custody === 'CLOUD_EXPORTABLE', noTarget: !!csr,
     }, true);
 
     const id = await this.tenantContext.withTenantContext(tenantId, async client => {
       await assertCertificateQuota(client, tenantId);
       const routing = await this.resolveProduct(client, tenantId, names, dto.productId, actor);
       const cert = await client.query(
-        `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, product_id, auto_renew)
-         VALUES ($1, $2, $3, 'PENDING_APPROVAL', $4, $5, 'Pending issuance', $6, true) RETURNING id`,
-        [tenantId, cn, names, keyAlgorithm, dto.issuer === 'INTERNAL' ? 'PRIVATE_PKI' : 'MANAGED_GATEWAY', routing.productId],
+        `INSERT INTO certificates (tenant_id, domain, sans, status, key_algorithm, tracking_mode, issuer, product_id, auto_renew, renewal_csr)
+         VALUES ($1, $2, $3, 'PENDING_APPROVAL', $4, $5, 'Pending issuance', $6, true, $7) RETURNING id`,
+        [tenantId, cn, names, keyAlgorithm, dto.issuer === 'INTERNAL' ? 'PRIVATE_PKI' : cloudOnly ? 'MANAGED_CLOUD' : 'MANAGED_GATEWAY', routing.productId, csr?.pem ?? null],
       );
       const certificateId = cert.rows[0].id;
       await this.insertPlacements(client, tenantId, certificateId, dto.placements);
@@ -136,18 +142,21 @@ export class CertificateRequestsService implements OnModuleInit {
   // ------------------------------------------------------------------ manual import
   async importCertificate(tenantId: string, dto: ImportCertificateRequest, actor: Actor): Promise<CertificateRequestDetail> {
     let leaf: crypto.X509Certificate;
-    let key: crypto.KeyObject;
+    let key: crypto.KeyObject | null = null;
+    if (dto.placements.length && !dto.privateKeyPem) throw new BadRequestException('A private key is needed to install the certificate on a substation');
+    if (!dto.placements.length && dto.privateKeyPem) throw new BadRequestException('Without a substation CertFlow only tracks the certificate. Do not send the private key');
+    if (!dto.placements.length) dto.applyMode = 'MANUAL'; // CertFlow installs nothing
     try {
       leaf = new crypto.X509Certificate(dto.certificatePem);
     } catch {
       throw new BadRequestException('certificatePem is not a valid PEM certificate');
     }
     try {
-      key = crypto.createPrivateKey(dto.privateKeyPem);
+      if (dto.privateKeyPem) key = crypto.createPrivateKey(dto.privateKeyPem);
     } catch {
       throw new BadRequestException('privateKeyPem is not a valid (unencrypted) PEM private key');
     }
-    if (!leaf.checkPrivateKey(key)) throw new BadRequestException('The private key does not belong to this certificate');
+    if (key && !leaf.checkPrivateKey(key)) throw new BadRequestException('The private key does not belong to this certificate');
     if (new Date(leaf.validTo) <= new Date()) throw new BadRequestException('The certificate has expired');
     const chain = splitPem(dto.chainPem || '');
     for (const c of chain) {
@@ -160,15 +169,15 @@ export class CertificateRequestsService implements OnModuleInit {
     const names = certNames(leaf);
     if (!names.length) throw new BadRequestException('The certificate has no DNS names');
     const cn = names[0]!;
-    const keyAlgorithm = keyAlgorithmOf(key);
+    const keyAlgorithm = keyAlgorithmOf(leaf.publicKey);
     const certType = isWildcard(cn) ? 'WILDCARD' : names.length > 1 ? 'SAN' : names.every(isInternalName) ? 'INTERNAL' : 'SINGLE';
     const checks = await this.enforcePolicy({
       tenantId, names, certType, keyAlgorithm, issuer: 'IMPORTED', issuerProvider: null,
-      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: true,
+      placements: dto.placements, applyMode: dto.applyMode, applyAt: dto.applyAt, requireKek: true, noTarget: true,
     }, false);
     const chainWarn = chain.length && !leaf.verify(new crypto.X509Certificate(chain[0]!).publicKey)
       ? 'The first chain certificate did not sign this certificate' : null;
-    const keyPem = key.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const keyPem = key?.export({ type: 'pkcs8', format: 'pem' }).toString();
     const fingerprint = leaf.fingerprint256.replace(/:/g, '').toLowerCase();
 
     const id = await this.tenantContext.withTenantContext(tenantId, async client => {
@@ -186,7 +195,7 @@ export class CertificateRequestsService implements OnModuleInit {
       for (const p of placements) {
         const kek = (await client.query(`SELECT kek_public_key FROM gateways WHERE id = $1`, [p.gateway_id])).rows[0]?.kek_public_key;
         const keyId = `imp-${p.id}`;
-        const wrapped = wrapKeyForSubstation(keyPem, kek, p.gateway_id, keyId);
+        const wrapped = wrapKeyForSubstation(keyPem!, kek, p.gateway_id, keyId);
         await client.query(
           `UPDATE certificate_placements SET key_id = $2, wrapped_key = $3, certificate_pem = $4, chain_pem = $5,
                   fingerprint_sha256 = $6, not_after = $7 WHERE id = $1`,
@@ -224,7 +233,7 @@ export class CertificateRequestsService implements OnModuleInit {
       ).rows[0];
       if (!last) throw new BadRequestException('Only certificates issued through a request can be renewed this way');
       const placements = (await client.query(`SELECT 1 FROM certificate_placements WHERE certificate_id = $1`, [certificateId])).rows;
-      if (!placements.length && (await this.issuerOrders.describe(tenantId, last.issuer)).custody !== 'CLOUD_ONLY') throw new BadRequestException('Certificate has no placements');
+      if (!placements.length && !cert.renewal_csr && (await this.issuerOrders.describe(tenantId, last.issuer)).custody !== 'CLOUD_ONLY') throw new BadRequestException('Certificate has no placements');
       const names = unique([cert.domain, ...(cert.sans || [])]);
       const routing = await this.resolveProduct(client, tenantId, names, cert.product_id ?? undefined, null);
       const sched = renewalSchedule(last, cert.not_after);
@@ -467,8 +476,11 @@ export class CertificateRequestsService implements OnModuleInit {
     let placementMsg = '';
     const cloudOnly = c.issuerInfo?.custody === 'CLOUD_ONLY';
     if (cloudOnly && c.placements?.length) placementMsg = 'This issuer keeps the private key in the cloud; it cannot be placed on a substation (remove the placements)';
+    else if (cloudOnly && c.noTarget) placementMsg = 'This issuer makes the key in the cloud, so it cannot sign your CSR';
     else if (cloudOnly) placementMsg = '';
-    else if (!c.placements?.length) placementMsg = 'At least one placement is required';
+    else if (c.noTarget && newIssue && c.placements?.length) placementMsg = 'Use a CSR or placements, not both: a substation makes its own key';
+    else if (c.noTarget && c.issuerInfo?.custody === 'CLOUD_EXPORTABLE') placementMsg = 'This issuer makes the key itself, so it cannot sign your CSR. Choose a substation or another CA';
+    else if (!c.placements?.length) placementMsg = c.noTarget ? '' : 'Choose a substation, or give a CSR to get the certificate without a target';
     else if (new Set(labels).size !== labels.length || labels.some(l => !/^[A-Z0-9_-]{1,32}$/.test(l))) placementMsg = 'Placement labels must be unique (A-Z, 0-9, _ -)';
     else {
       for (const p of c.placements) {
@@ -489,7 +501,7 @@ export class CertificateRequestsService implements OnModuleInit {
         }
       }
     }
-    add('Placements', !placementMsg, placementMsg || (cloudOnly ? 'Key stays in the cloud (no placements)' : labels.join(' + ')));
+    add('Placements', !placementMsg, placementMsg || (cloudOnly ? 'Key stays in the cloud (no placements)' : labels.length ? labels.join(' + ') : 'No target: CertFlow installs nothing'));
     // apply schedule
     if (c.applyMode === 'SCHEDULED') {
       const at = c.applyAt ? new Date(c.applyAt) : null;

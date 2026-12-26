@@ -5,6 +5,7 @@ import {
 } from '@clm/shared-types';
 import { toast } from '@clm/ui';
 import { api } from '../../../config/api';
+import { NO_COVERAGE_FILTERS, type CoverageFilters } from '../coverageFilters';
 
 export function useCertificates() {
   const [certs, setCerts] = useState<Certificate[]>([]);
@@ -15,7 +16,7 @@ export function useCertificates() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL'>('ALL');
-  const [targetFilter, setTargetFilter] = useState<'ALL' | 'AWS_ACM' | 'AWS_ALB' | 'NGINX'>('ALL');
+  const [coverageFilters, setCoverageFilters] = useState<CoverageFilters>(NO_COVERAGE_FILTERS);
 
     const fetchCertificates = useCallback(async (isRetry = false) => {
       setIsLoading(true);
@@ -108,7 +109,9 @@ export function useCertificates() {
         toast.error('No Certificate Yet', `${cert.domain} has no issued certificate to download (status ${cert.status}).`);
         return;
       }
-      const pemContent = cert.certificatePem;
+      // Servers must send the CA certificates too. Some certificates are stored with them already.
+      const hasChain = cert.certificatePem.split('BEGIN CERTIFICATE').length > 2;
+      const pemContent = [cert.certificatePem, hasChain ? null : cert.certificateChainPem].filter(Boolean).map((p) => p!.trim() + '\n').join('');
       const blob = new Blob([pemContent], { type: 'application/x-pem-file' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -181,8 +184,8 @@ export function useCertificates() {
       setSearchTerm,
       statusFilter,
       setStatusFilter,
-      targetFilter,
-      setTargetFilter,
+      coverageFilters,
+      setCoverageFilters,
       expiryHistogram,
       fetchCertificates,
       handleReprobe,
