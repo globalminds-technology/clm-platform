@@ -8,12 +8,13 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { ProductsService } from './products.service';
 import { CertificateRequestsService } from './requests.service';
 import { PlacementsService } from './placements.service';
+import { ChecklistService } from './checklist.service';
 import { CertificateRequestsController, ProductsController } from './workflow.controller';
 
 @Module({
   imports: [TenancyModule, AuditLogsModule, forwardRef(() => CertificatesModule), forwardRef(() => GatewaysModule), forwardRef(() => IssuanceModule), NotificationsModule],
   controllers: [ProductsController, CertificateRequestsController],
-  providers: [ProductsService, CertificateRequestsService, PlacementsService],
+  providers: [ProductsService, CertificateRequestsService, PlacementsService, ChecklistService],
   exports: [CertificateRequestsService, PlacementsService],
 })
 export class WorkflowModule {}

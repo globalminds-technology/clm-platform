@@ -15,6 +15,8 @@ export interface QueueDefinition<T extends object = any> {
   expireInSeconds?: number;
   /** Jobs fetched per poll by this instance. */
   batchSize?: number;
+  /** Jobs this instance runs side by side (default 1). Use more where one job can wait long on someone else's service. */
+  workers?: number;
   handler: (job: PgBoss.JobWithMetadata<T>) => Promise<unknown>;
 }
 
@@ -139,13 +141,15 @@ export class JobsService implements OnApplicationBootstrap, OnApplicationShutdow
 
     if (this.isWorker) {
       for (const def of this.definitions.values()) {
-        await this.boss.work(
-          def.name,
-          { batchSize: def.batchSize ?? 1, includeMetadata: true, pollingIntervalSeconds: 5 },
-          async (jobs: PgBoss.JobWithMetadata<any>[]) => {
-            for (const job of jobs) await def.handler(job);
-          },
-        );
+        for (let i = 0; i < (def.workers ?? 1); i++) {
+          await this.boss.work(
+            def.name,
+            { batchSize: def.batchSize ?? 1, includeMetadata: true, pollingIntervalSeconds: 5 },
+            async (jobs: PgBoss.JobWithMetadata<any>[]) => {
+              for (const job of jobs) await def.handler(job);
+            },
+          );
+        }
       }
     }
     this.started = true;

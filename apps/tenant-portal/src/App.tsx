@@ -15,6 +15,7 @@ import { SettingsView, useSettings } from './features/settings';
 import { AuditLogTable } from './features/audit';
 import { AlertsView } from './features/alerts';
 import { AccountView } from './features/account';
+import { HelpView } from './features/help';
 import { useOnboarding, WelcomeWizard, GettingStarted, RoleWelcome, peekJustSignedUp, takeJustSignedUp, type GettingStartedTarget } from './features/onboarding';
 import { api } from './config/api';
 import { type AuditLog } from '@clm/shared-types';
@@ -46,7 +47,7 @@ function AuthenticatedApp() {
     (activeTab === 'gateways' && !can('viewGateways')) ||
     (activeTab === 'main-gateway' && !can('viewGateways')) ||
       // CLM screens disappear when the tenant does not have CLM enabled
-      (!hasProduct('CLM') && ['requests', 'issuance', 'integrations', 'compliance', 'certificates', 'alerts'].includes(activeTab));
+      (!hasProduct('CLM') && ['requests', 'issuance', 'integrations', 'compliance', 'certificates', 'alerts', 'help'].includes(activeTab));
 
     if (isForbidden) {
       setActiveTab('dashboard');
@@ -240,8 +241,8 @@ function AuthenticatedApp() {
           setSearchTerm={certsHook.setSearchTerm}
           statusFilter={certsHook.statusFilter}
           setStatusFilter={certsHook.setStatusFilter}
-          targetFilter={certsHook.targetFilter}
-          setTargetFilter={certsHook.setTargetFilter}
+          coverageFilters={certsHook.coverageFilters}
+          setCoverageFilters={certsHook.setCoverageFilters}
           expiryHistogram={certsHook.expiryHistogram}
           onReprobe={certsHook.handleReprobe}
           onDelete={certsHook.handleDelete}
@@ -317,6 +318,8 @@ function AuthenticatedApp() {
       )}
 
       {activeTab === 'account' && <AccountView key={`account-${deepLink.n}`} initialSection={deepLink.account} />}
+
+      {activeTab === 'help' && <HelpView />}
 
       {activeTab === 'settings' && (
         <SettingsView

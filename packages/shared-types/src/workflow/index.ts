@@ -109,7 +109,10 @@ export interface SubmitCertificateRequest {
   /** 'INTERNAL' or a CA integration id */
   issuer: string;
   productId?: string;
+  /** Empty for a cloud CA that keeps the key, or together with csrPem. */
   placements: PlacementInput[];
+  /** No target: signed as it is, now and at each renewal. The key stays with the owner. */
+  csrPem?: string;
   applyMode: ApplyMode;
   applyAt?: string;
   justification?: string;
@@ -118,9 +121,10 @@ export interface SubmitCertificateRequest {
 export interface ImportCertificateRequest {
   certificatePem: string;
   chainPem?: string;
-  /** Encrypted for each placement's substation on receipt; never stored in clear. */
-  privateKeyPem: string;
+  /** Encrypted for each placement's substation on receipt; never stored in clear. Leave out without placements. */
+  privateKeyPem?: string;
   productId?: string;
+  /** Empty = only track the certificate. */
   placements: PlacementInput[];
   applyMode: ApplyMode;
   applyAt?: string;

@@ -13,7 +13,7 @@ import {
   LayoutDashboard,
   Building2,
   Boxes,
-  ArrowLeft, ClipboardCheck, Globe2, Network } from 'lucide-react';
+  ArrowLeft, CircleHelp, ClipboardCheck, Globe2, Network } from 'lucide-react';
 import { TenantStatus } from '@clm/shared-types';
 import { Sidebar, TopHeader, InfoBubble } from '@clm/ui';
 import { useAuth } from '../../context/AuthContext';
@@ -32,7 +32,8 @@ export type AppTab =
   | 'audit'
   | 'alerts'
   | 'account'
-  | 'settings';
+  | 'settings'
+  | 'help';
 
 interface AppLayoutProps {
   activeTab: AppTab;
@@ -164,6 +165,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       onClick: () => setActiveTab('settings'),
       hidden: !can('manageSettings'),
     },
+    {
+      id: 'help',
+      label: 'Help',
+      icon: <CircleHelp className="h-5 w-5" />,
+      active: activeTab === 'help',
+      onClick: () => setActiveTab('help'),
+      hidden: !clm,
+    },
   ];
 
   const navItems = allNavItems.filter((item) => !item.hidden);
@@ -221,6 +230,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       settings: {
         title: 'Tenant Settings',
         content: 'Organization details and cloud providers. Certificate authorities are under Integrations.',
+      },
+      help: {
+        title: 'Help',
+        content: 'What CertFlow does with each kind of certificate, and which servers it can install on.',
       },
     };
 
@@ -293,6 +306,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <Building2 className="h-5 w-5 text-blue-600" />
             ) : activeTab === 'settings' ? (
               <Settings className="h-5 w-5 text-blue-600" />
+            ) : activeTab === 'help' ? (
+              <CircleHelp className="h-5 w-5 text-blue-600" />
             ) : (
               <FileText className="h-5 w-5 text-blue-600" />
             )
@@ -320,6 +335,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                               ? 'Account'
                             : activeTab === 'settings'
                               ? 'Tenant Settings'
+                            : activeTab === 'help'
+                              ? 'Help'
                               : activeTab === 'add-certificate'
                                 ? 'Issue Certificate'
                                 : 'Certificates'

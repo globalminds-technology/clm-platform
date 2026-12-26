@@ -80,6 +80,17 @@ function placementSteps(d: CertificateRequestDetail, p: Placement): Step[] {
   ];
 }
 
+/** The only step after approval when there is no placement. */
+function heldStep(d: CertificateRequestDetail): Step {
+  const done = d.status === 'ISSUED';
+  if (d.requestType === 'IMPORT') return { title: 'Tracked by CertFlow', note: done ? 'CertFlow warns you before it expires.' : undefined, state: done ? 'done' : 'todo' };
+  return {
+    title: 'Certificate issued',
+    note: done ? 'Open it under Certificates. CertFlow does not install it.' : undefined,
+    state: done ? 'done' : d.status === 'FAILED' ? 'failed' : ['APPROVED', 'ISSUING'].includes(d.status) ? 'active' : 'todo',
+  };
+}
+
 /** Steps before any placement work starts. */
 function requestSteps(d: CertificateRequestDetail): Step[] {
   const failedPolicy = d.policy.checks.some((c) => !c.passed && c.severity === 'BLOCK');
@@ -119,7 +130,7 @@ const Row: React.FC<{ s: Step; last: boolean }> = ({ s, last }) => (
 );
 
 export const RequestTimeline: React.FC<{ d: CertificateRequestDetail }> = ({ d }) => {
-  const head = requestSteps(d);
+  const head = [...requestSteps(d), ...(d.placements.length ? [] : [heldStep(d)])];
   return (
     <section className="space-y-2" data-testid="request-timeline">
       <h4 className="text-xs font-extrabold text-slate-900">Progress</h4>

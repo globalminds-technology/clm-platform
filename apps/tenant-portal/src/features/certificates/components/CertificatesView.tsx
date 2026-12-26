@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Calendar,
-  Filter,
   Download,
   Globe,
   Plus,
@@ -25,6 +24,7 @@ import { RenewalModal } from './RenewalModal';
 import { RevokeModal } from './RevokeModal';
 import { DeployModal } from './DeployModal';
 import { InspectorDrawer } from './InspectorDrawer';
+import type { CoverageFilters } from '../coverageFilters';
 
 interface CertificatesViewProps {
   certs: Certificate[];
@@ -40,8 +40,8 @@ interface CertificatesViewProps {
   setSearchTerm: (term: string) => void;
   statusFilter: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL';
   setStatusFilter: (filter: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL') => void;
-  targetFilter: 'ALL' | 'AWS_ACM' | 'AWS_ALB' | 'NGINX';
-  setTargetFilter: (filter: 'ALL' | 'AWS_ACM' | 'AWS_ALB' | 'NGINX') => void;
+  coverageFilters: CoverageFilters;
+  setCoverageFilters: (filters: CoverageFilters) => void;
   expiryHistogram: { critical: number; warning: number; upcoming: number; healthy: number };
   onReprobe: (certId: string) => void;
   onDelete: (id: string, domain: string) => void;
@@ -70,8 +70,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
   setSearchTerm,
   statusFilter,
   setStatusFilter,
-  targetFilter,
-  setTargetFilter,
+  coverageFilters,
+  setCoverageFilters,
   expiryHistogram,
   onReprobe,
   onDelete,
@@ -134,28 +134,18 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
           </div>
         </div>
 
-        {/* Export & Target Filter Card */}
+        {/* Export Card */}
         <div className="col-span-12 lg:col-span-4 bg-white rounded-[24px] soft-card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <Filter className="h-4 w-4 text-blue-600" />
+              <Download className="h-4 w-4 text-blue-600" />
               <h4 className="text-xs font-extrabold text-[#0F172A] uppercase tracking-wider">
-                Target & Export
+                Export
               </h4>
             </div>
-            <div className="pt-3 space-y-2">
-              <label className="text-[11px] font-bold text-slate-500 uppercase">Filter By Target</label>
-              <select
-                value={targetFilter}
-                onChange={(e) => setTargetFilter(e.target.value as any)}
-                className="w-full px-3 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="ALL">All Targets (AWS ACM, ALB, NGINX)</option>
-                <option value="AWS_ACM">AWS ACM Endpoints</option>
-                <option value="AWS_ALB">AWS Application Load Balancers</option>
-                <option value="NGINX">NGINX / On-Prem Gateways</option>
-              </select>
-            </div>
+            <p className="pt-3 text-[11px] text-slate-500">
+              Exports the full list ({certs.length} certificates). Filters are above the list below.
+            </p>
           </div>
 
           <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
@@ -212,6 +202,8 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
             setStatusFilter={setStatusFilter}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
+            coverageFilters={coverageFilters}
+            setCoverageFilters={setCoverageFilters}
           />
         </div>
 

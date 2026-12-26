@@ -1,17 +1,15 @@
 import React from 'react';
-import {
-  Shield,
-  Cloud,
-  Radio,
-  Search,
-  Server,
-} from 'lucide-react';
+import { Search } from 'lucide-react';
 import {
   CertStatus,
-  CertificateTrackingMode,
+  COVERAGE_ATTENTION_LABELS,
+  COVERAGE_LEVEL_LABELS,
+  COVERAGE_TARGET_LABELS,
   type Certificate,
 } from '@clm/shared-types';
 import { StatusBadge, AnimatedPillTabs, prefersReducedMotion } from '@clm/ui';
+import { CoverageBadge } from './CoverageBadge';
+import { matchesCoverageFilters, NO_COVERAGE_FILTERS, type CoverageFilters } from '../coverageFilters';
 
 interface CertificateTableProps {
   certs: Certificate[];
@@ -21,6 +19,8 @@ interface CertificateTableProps {
   setStatusFilter: (filter: 'ALL' | 'ACTIVE' | 'EXPIRING' | 'CRITICAL') => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
+  coverageFilters: CoverageFilters;
+  setCoverageFilters: (filters: CoverageFilters) => void;
 }
 
 export const CertificateTable: React.FC<CertificateTableProps> = ({
@@ -31,6 +31,8 @@ export const CertificateTable: React.FC<CertificateTableProps> = ({
   setStatusFilter,
   searchTerm,
   setSearchTerm,
+  coverageFilters,
+  setCoverageFilters,
 }) => {
   const activeCount = certs.filter(
     (c) => c.status === CertStatus.ACTIVE && (c.daysRemaining ?? Infinity) > 30
@@ -56,7 +58,8 @@ const filterOptions = [
 const filteredCerts = certs.filter((cert) => {
   const matchesSearch =
     cert.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    cert.issuer.toLowerCase().includes(searchTerm.toLowerCase());
+    cert.issuer.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (cert.sans || []).some((n) => n.toLowerCase().includes(searchTerm.toLowerCase()));
 
   const matchesStatus =
     statusFilter === 'ALL'
@@ -69,8 +72,17 @@ const filteredCerts = certs.filter((cert) => {
   : cert.status !== CertStatus.REVOKED &&
   (cert.status === CertStatus.EXPIRED || (cert.daysRemaining ?? Infinity) <= 7);
 
-return matchesSearch && matchesStatus;
+return matchesSearch && matchesStatus && matchesCoverageFilters(cert, coverageFilters);
   });
+
+const isFiltered = searchTerm !== '' || statusFilter !== 'ALL' || Object.values(coverageFilters).some((v) => v !== 'ALL');
+const clearFilters = () => {
+  setSearchTerm('');
+  setStatusFilter('ALL');
+  setCoverageFilters(NO_COVERAGE_FILTERS);
+};
+const selectClass =
+  'w-full min-w-0 px-2.5 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-600 cursor-pointer';
 
 // Stagger delay for list items
 const staggerDelay = 30;
@@ -95,6 +107,44 @@ return (
         onChange={(e) => setSearchTerm(e.target.value)}
         className="w-full pl-9 pr-3.5 py-2 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
       />
+    </div>
+
+    {/* Coverage filters */}
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <select
+        aria-label="Coverage level"
+        className={selectClass}
+        value={coverageFilters.level}
+        onChange={(e) => setCoverageFilters({ ...coverageFilters, level: e.target.value as CoverageFilters['level'] })}
+      >
+        <option value="ALL">All levels</option>
+        {Object.entries(COVERAGE_LEVEL_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Action needed"
+        className={selectClass}
+        value={coverageFilters.attention}
+        onChange={(e) => setCoverageFilters({ ...coverageFilters, attention: e.target.value as CoverageFilters['attention'] })}
+      >
+        <option value="ALL">Any action</option>
+        {Object.entries(COVERAGE_ATTENTION_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+        <option value="NONE">No action needed</option>
+      </select>
+      <select
+        aria-label="Installed on"
+        className={selectClass}
+        value={coverageFilters.target}
+        onChange={(e) => setCoverageFilters({ ...coverageFilters, target: e.target.value as CoverageFilters['target'] })}
+      >
+        <option value="ALL">All locations</option>
+        {Object.entries(COVERAGE_TARGET_LABELS).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
     </div>
 
     {/* Sub-header Filter Bar */}
@@ -140,24 +190,7 @@ return (
                     {cert.domain}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate mt-0.5">
-                    {cert.trackingMode === CertificateTrackingMode.MONITORED ? (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-                        <Radio className="h-2.5 w-2.5" /> Monitored
-                      </span>
-                    ) : cert.issuer.includes('Amazon') || cert.issuer.includes('AWS') ? (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                        <Cloud className="h-2.5 w-2.5" /> AWS Cloud
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        <Shield className="h-2.5 w-2.5" /> Managed
-                      </span>
-                    )}
-                    {(cert.gatewayId || cert.trackingMode === CertificateTrackingMode.MANAGED_GATEWAY) && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200 shrink-0">
-                        <Server className="h-2.5 w-2.5" /> Gateway
-                      </span>
-                    )}
+                    <CoverageBadge coverage={cert.coverage} />
                     <span className="truncate">
                       {cert.issuer === cert.domain ? 'Self-Signed' : cert.issuer}
                     </span>
@@ -188,7 +221,13 @@ return (
       <span>
         Showing {filteredCerts.length} of {certs.length} certificates
       </span>
-      <span className="text-slate-400">Inventory</span>
+      {isFiltered ? (
+        <button type="button" onClick={clearFilters} className="font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
+          Clear filters
+        </button>
+      ) : (
+        <span className="text-slate-400">Inventory</span>
+      )}
     </div>
   </div>
 );

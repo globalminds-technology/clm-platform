@@ -7,6 +7,8 @@ import { JobsService } from '../../shared/jobs/jobs.service';
 import { CertificateRequestsService } from '../workflow/requests.service';
 import { CertificatesService } from '../certificates/certificates.service';
 import { GatewayJobsService } from '../gateways/gateway-jobs.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CertStatus, Permission, ROLE_PERMISSIONS } from '@clm/shared-types';
 import { chatKind, parseRecipients, postChatMessage, validateChatWebhook } from '../../shared/notify/webhooks';
 
 export const QUEUE_LIFECYCLE_SCAN = 'lifecycle-scan';
@@ -98,6 +100,7 @@ export class LifecycleSchedulerService implements OnModuleInit {
     private readonly gatewayJobs: GatewayJobsService,
     @Inject(forwardRef(() => CertificateRequestsService))
     private readonly certificateRequests: CertificateRequestsService,
+    private readonly notifications: NotificationsService,
   ) {
     this.scanCron = config.get<string>('LIFECYCLE_SCAN_CRON') || '*/5 * * * *';
   }
@@ -162,6 +165,7 @@ export class LifecycleSchedulerService implements OnModuleInit {
       const dueRes = await client.query(
         `SELECT c.id, c.tenant_id FROM certificates c
           WHERE c.auto_renew = true
+            AND c.tracking_mode IS DISTINCT FROM 'MONITORED'
             AND c.status NOT IN ('REVOKED', 'RENEWAL_FAILED')
             AND c.not_after IS NOT NULL
             AND c.not_after <= NOW() + make_interval(days => COALESCE(c.renew_before_days, 30))
@@ -178,6 +182,14 @@ export class LifecycleSchedulerService implements OnModuleInit {
             AND t.status <> ALL($${params.length + 1}::text[])
             AND c.not_after > NOW()
             AND c.not_after <= NOW() + make_interval(days => GREATEST(COALESCE(ts.alert_threshold_days, 7), 1))
+            -- An ACME client gets a new certificate at each renewal: the one it replaced is no reason to alert.
+            -- Only the same client account counts, so another server with the same names does not hide this one.
+            AND NOT (c.tracking_mode = 'ACME_CLIENT' AND EXISTS (
+              SELECT 1 FROM acme_orders mine
+                JOIN acme_orders newer ON newer.account_id = mine.account_id AND newer.tenant_id = mine.tenant_id
+                JOIN certificates n ON n.id = newer.certificate_id
+               WHERE mine.certificate_id = c.id AND n.id <> c.id AND n.status <> 'REVOKED' AND n.certificate_pem IS NOT NULL
+                 AND n.not_after > c.not_after AND n.sans @> c.sans AND n.sans <@ c.sans))
             ${scope}`,
         [...params, BLOCKED_TENANT_STATUSES],
       );
@@ -230,18 +242,31 @@ export class LifecycleSchedulerService implements OnModuleInit {
   private async renewCertificate(job: PgBoss.JobWithMetadata<CertJob>): Promise<void> {
     const { tenantId, certificateId } = job.data;
     try {
-      // Certificates installed through placements renew through the request workflow:
-      // a new key on every substation, auto-approved when the product allows it.
-      const placed = await this.tenantContextService.withTenantContext(tenantId, c =>
-        c.query(`SELECT 1 FROM certificate_placements WHERE certificate_id = $1 LIMIT 1`, [certificateId]),
+      // These renew through the request workflow, auto-approved when the product allows it:
+      // placed certificates (a new key on every substation), and requested ones held for the owner (same CSR).
+      const byRequest = await this.tenantContextService.withTenantContext(tenantId, c =>
+        c.query(
+          `SELECT 1 FROM certificates c WHERE c.id = $1 AND (
+             EXISTS (SELECT 1 FROM certificate_placements p WHERE p.certificate_id = c.id)
+             OR (c.renewal_csr IS NOT NULL AND EXISTS (SELECT 1 FROM certificate_requests r WHERE r.certificate_id = c.id AND r.request_type <> 'IMPORT' AND r.status = 'ISSUED')))`,
+          [certificateId],
+        ),
       );
-      if (placed.rows[0]) {
+      if (byRequest.rows[0]) {
         const r = await this.certificateRequests.createRenewalRequest(tenantId, certificateId, 'expiry window');
-        this.logger.log(`Renewal request ${r.id} (${r.status}) for placed certificate ${certificateId}`);
+        this.logger.log(`Renewal request ${r.id} (${r.status}) for certificate ${certificateId}`);
+        return;
+      }
+      // Without placements the owner holds the key. If we cannot renew alone, ask; the current certificate stays as it is.
+      const state = await this.certificatesService.directRenewalState(tenantId, certificateId);
+      if (state !== 'READY') {
+        await this.tellOwners(tenantId, certificateId, state);
         return;
       }
       const cert = await this.certificatesService.renew(tenantId, certificateId);
+      if (cert.status !== CertStatus.ACTIVE) return; // the CA has not issued it yet
       this.logger.log(`Auto-renewed certificate ${cert.domain} (${certificateId})`);
+      await this.tellOwners(tenantId, certificateId, 'RENEWED');
     } catch (err: any) {
       const finalAttempt = job.retryCount >= job.retryLimit;
       this.logger.error(
@@ -314,6 +339,29 @@ export class LifecycleSchedulerService implements OnModuleInit {
         [tenantId, certificateId, JSON.stringify({ domain: row.domain, daysRemaining, milestone: current, email: delivery.email, chat: delivery.chat })],
       );
     });
+  }
+
+  /** Tells everyone who may deploy what their part is, once per certificate validity (bell and email). */
+  private async tellOwners(tenantId: string, certificateId: string, what: 'RENEWED' | 'NEEDS_CSR' | 'PAID_CA' | 'BY_HAND'): Promise<void> {
+    try {
+      const { domain, notAfter } = await this.certificatesService.findById(tenantId, certificateId);
+      const expires = notAfter ? new Date(notAfter).toUTCString() : 'unknown';
+      const [title, body] = {
+        RENEWED: [`Renewed, install it: ${domain}`, 'CertFlow renewed this certificate for the key you already have. Open the certificate, download the PEM bundle and put it on your server.'],
+        NEEDS_CSR: [`Needs a CSR to renew: ${domain}`, `It expires ${expires}. It has no substation, so CertFlow needs a CSR from your server. Open the certificate and press Renew Certificate.`],
+        PAID_CA: [`Renewal waits for you: ${domain}`, `It expires ${expires}. This CA charges for each certificate, so a person must start the renewal. Open the certificate and press Renew Certificate.`],
+        BY_HAND: [`Renewal waits for you: ${domain}`, `It expires ${expires}. It has no substation, so a person must start the renewal. Open the certificate and press Renew Certificate.`],
+      }[what] as [string, string];
+      const roles = Object.entries(ROLE_PERMISSIONS)
+        .filter(([role, perms]) => role !== 'SUPER_ADMIN' && (perms as readonly string[]).includes(Permission.CERTIFICATE_DEPLOY))
+        .map(([role]) => role);
+      const portal = (process.env.PORTAL_URL || 'http://localhost:3000').replace(/\/$/, '');
+      await this.notifications.notify(tenantId, await this.notifications.usersWithRoles(tenantId, roles), {
+        kind: `DIRECT_${what}`, title, body, linkTab: 'certificates', dedupeKey: `direct:${what}:${certificateId}:${notAfter ?? ''}`, emailText: `${body}\n${portal}`,
+      });
+    } catch (e: any) {
+      this.logger.warn(`Could not tell the owners of ${certificateId} (${what}): ${e.message}`);
+    }
   }
 
   private async notifyRenewalFailed(tenantId: string, certificateId: string, error: string) {

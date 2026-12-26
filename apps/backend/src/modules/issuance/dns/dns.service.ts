@@ -217,6 +217,14 @@ export class DnsService {
     }
   }
 
+  /** Names whose records no active DNS account could publish automatically. */
+  async uncoveredNames(tenantId: string, names: string[]): Promise<string[]> {
+    const rows = await this.tenantContext.withTenantContext(tenantId, async c => (await c.query(`SELECT zones FROM dns_providers WHERE status = 'ACTIVE'`)).rows);
+    const zones = rows.flatMap(r => r.zones as string[]);
+    const bases = [...new Set(names.map(n => n.replace(/^\*\./, '')))];
+    return bases.filter(n => !zones.some(z => n === z || n.endsWith(`.${z}`)));
+  }
+
   private async findProviderFor(tenantId: string, name: string) {
     const providers = await this.tenantContext.withTenantContext(tenantId, async c => (await c.query(`SELECT * FROM dns_providers WHERE status = 'ACTIVE'`)).rows);
     let best: { p: any; zone: string } | null = null;

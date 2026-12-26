@@ -13,7 +13,7 @@ import {
   Check,
   Lock,
 } from 'lucide-react';
-import { CertStatus, type Certificate } from '@clm/shared-types';
+import { CertificateTrackingMode, CertStatus, type Certificate } from '@clm/shared-types';
 import { toast, CornerPreview } from '@clm/ui';
 import { useAuth } from '../../../context/AuthContext';
 import { api } from '../../../config/api';
@@ -138,13 +138,30 @@ const toggleSelectAllWatchlist = () => {
   }
 };
 
+/** Starts the renewal that fits the certificate. 'NEEDS_PERSON': someone must give a CSR or act on the origin first. */
+const startRenewal = async (cert: Certificate): Promise<'RENEWED' | 'REQUESTED' | 'NEEDS_PERSON'> => {
+  if (cert.renewsByRequest) {
+    await api.workflow.renewNow(cert.id);
+    return 'REQUESTED';
+  }
+  if (!cert.hasRenewalCsr || cert.trackingMode === CertificateTrackingMode.MONITORED) return 'NEEDS_PERSON';
+  const updated = await api.certificates.renew(cert.id);
+  onCertUpdated?.(updated);
+  return updated.status === CertStatus.ACTIVE ? 'RENEWED' : 'REQUESTED';
+};
+
 const handleApproveSingle = async (cert: Certificate) => {
   setApprovingCertId(cert.id);
   try {
-    const updated = await api.certificates.renew(cert.id);
-    onCertUpdated?.(updated);
+    const result = await startRenewal(cert);
+    if (result === 'NEEDS_PERSON') {
+      toast.info('One more step', `Finish the renewal of ${cert.domain} on its certificate page.`);
+      onRenewCert(cert);
+      return;
+    }
     setSelectedCertIds((prev) => prev.filter((id) => id !== cert.id));
-    toast.success('Renewal Approved', `Certificate for ${cert.domain} renewed successfully.`);
+    if (result === 'RENEWED') toast.success('Certificate renewed', `Download the PEM Bundle for ${cert.domain} and install it on your server.`);
+    else toast.success('Renewal requested', `The renewal of ${cert.domain} has started. It is not finished yet.`);
   } catch (err: any) {
     toast.error('Renewal Failed', err.message || `Could not renew ${cert.domain}. Opening certificate...`);
     onRenewCert(cert);
@@ -157,24 +174,24 @@ const handleApproveBulk = async () => {
   const targets = watchlist.filter((c) => selectedCertIds.includes(c.id));
   if (targets.length === 0) return;
   setIsApprovingBulk(true);
-  let succeeded = 0;
-  let failed = 0;
+  const count = { RENEWED: 0, REQUESTED: 0, NEEDS_PERSON: 0, FAILED: 0 };
   for (const cert of targets) {
     try {
-      const updated = await api.certificates.renew(cert.id);
-      onCertUpdated?.(updated);
-      succeeded++;
+      count[await startRenewal(cert)]++;
     } catch {
-      failed++;
+      count.FAILED++;
     }
   }
   setSelectedCertIds([]);
   setIsApprovingBulk(false);
-  if (failed === 0) {
-    toast.success('Bulk Renewal Complete', `Approved and renewed ${succeeded} certificate(s).`);
-  } else {
-    toast.warning('Bulk Renewal Finished', `${succeeded} renewed, ${failed} failed. Check CA/DCV configuration.`);
-  }
+  const summary = [
+    count.RENEWED && `${count.RENEWED} renewed, install them on your servers`,
+    count.REQUESTED && `${count.REQUESTED} requested`,
+    count.NEEDS_PERSON && `${count.NEEDS_PERSON} must be renewed from the certificate page`,
+    count.FAILED && `${count.FAILED} failed`,
+  ].filter(Boolean).join('; ');
+  if (count.FAILED || count.NEEDS_PERSON) toast.warning('Bulk renewal finished', `${summary}.`);
+  else toast.success('Bulk renewal finished', `${summary}.`);
 };
 
 return (

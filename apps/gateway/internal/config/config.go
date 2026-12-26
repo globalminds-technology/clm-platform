@@ -88,9 +88,19 @@ func Load() (*Config, error) {
 		c.TickInterval = d
 	}
 	for name, p := range DefaultProfiles {
-		if _, ok := c.Profiles[name]; !ok {
-			c.Profiles[name] = p
+		// Fill in only what the config file leaves out, so setting one field (for example
+		// the Tomcat password) does not switch off the rest. An empty list turns a command off.
+		own := c.Profiles[name]
+		if own.Test == nil {
+			own.Test = p.Test
 		}
+		if own.Reload == nil {
+			own.Reload = p.Reload
+		}
+		if own.Kubectl == "" {
+			own.Kubectl = p.Kubectl
+		}
+		c.Profiles[name] = own
 	}
 	if v := os.Getenv("CLM_KEYSTORE_PASSWORD"); v != "" {
 		t := c.Profiles["TOMCAT"]

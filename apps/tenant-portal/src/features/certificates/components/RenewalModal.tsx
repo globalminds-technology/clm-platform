@@ -3,6 +3,7 @@ import { ShieldCheck, RefreshCw, AlertCircle } from 'lucide-react';
 import { Modal, InfoBubble, toast, SkeletonForm } from '@clm/ui';
 import { type Certificate, type CaIntegration } from '@clm/shared-types';
 import { api } from '../../../config/api';
+import { CsrInput } from './CsrInput';
 
 interface RenewalModalProps {
   cert: Certificate | null;
@@ -24,7 +25,8 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCloudAccountId, setSelectedCloudAccountId] = useState('');
   const [selectedCaIntegrationId, setSelectedCaIntegrationId] = useState('');
-  const [customKeyAlgorithm, setCustomKeyAlgorithm] = useState('RSA_2048');
+  const [csrPem, setCsrPem] = useState('');
+  const [useSavedCsr, setUseSavedCsr] = useState(false);
 
   const loadRenewalContext = async (c: Certificate) => {
     setIsLoadingContext(true);
@@ -35,7 +37,6 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
       if (ctx?.connectedCloudAccounts && ctx.connectedCloudAccounts.length > 0 && ctx.connectedCloudAccounts[0]) {
         setSelectedCloudAccountId(ctx.connectedCloudAccounts[0].id);
       }
-      setCustomKeyAlgorithm(c.keyAlgorithm || 'RSA_2048');
     } catch {
       setRenewalContext(null);
     } finally {
@@ -52,6 +53,8 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
   useEffect(() => {
     if (isOpen && cert) {
       loadRenewalContext(cert);
+      setCsrPem('');
+      setUseSavedCsr(!!cert.hasRenewalCsr);
       const internal = isInternalDomain(cert.domain);
       if (internal) {
         const boundPrivateCa = caIntegrations.find(
@@ -67,14 +70,18 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
 
   if (!cert) return null;
 
+  const needsCsr = !(cert.hasRenewalCsr && useSavedCsr);
+  const names = [...new Set([cert.domain, ...(cert.sans || [])])];
   const handleExecute = async () => {
     setIsSubmitting(true);
     try {
       const updated = await api.certificates.renew(cert.id, {
-        keyAlgorithm: customKeyAlgorithm as any,
+        csrOverridePem: needsCsr ? csrPem.trim() : undefined,
         cloudAccountId: isInternal ? undefined : (selectedCloudAccountId || undefined),
         caIntegrationId: selectedCaIntegrationId || undefined,
       });
+      if (updated.status === 'ACTIVE') toast.success('Certificate renewed', 'Now download the PEM Bundle and install it on your server, next to its key.');
+      else toast.info('Waiting for the CA', 'The CA has not issued it yet. Your current certificate is unchanged.');
       onSuccess(updated);
       onClose();
     } catch (err: any) {
@@ -102,64 +109,24 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
             <div className="bg-blue-50/70 border border-blue-200/60 rounded-2xl p-4 flex items-start gap-3">
               <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-xs font-bold text-blue-900">Stored Tenant &amp; CA Identity Matched</h4>
-                <p className="text-[11px] text-blue-700/80 mt-0.5">
-                  Your saved company registration details and connected cloud DNS credentials will automatically generate the CSR and fulfill the validation challenge.
+                <h4 className="text-xs font-bold text-blue-900">The private key stays on your server</h4>
+                <p className="text-[11px] text-blue-800 mt-0.5">
+                  This certificate has no substation. Your server makes the key and a signing request (CSR). CertFlow gets the renewed certificate for that CSR, and you install it.
                 </p>
               </div>
             </div>
 
-            {/* Subscription Tier Badge & Quota Info */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-700">Plan Tier:</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    renewalContext.isPaidPlan
-                      ? 'bg-purple-100 text-purple-700 border border-purple-200'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {renewalContext.subscriptionTier || 'COMMUNITY'}
+            {cert.hasRenewalCsr && (
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={useSavedCsr} onChange={(e) => setUseSavedCsr(e.target.checked)} className="mt-0.5" />
+                <span>
+                  <span className="font-bold">Use the CSR from last time</span>
+                  <span className="block text-[11px] text-slate-500">Keeps the same private key. Clear this to give a new CSR with a new key.</span>
                 </span>
-              </div>
-              <div className="text-[11px] text-slate-500 font-medium">
-                Usage: <span className="font-bold text-slate-800">{renewalContext.currentCertificatesCount || 1}</span> / {renewalContext.maxCertificates || 50} Certs
-              </div>
-            </div>
+              </label>
+            )}
 
-            {/* Stored Organization Info */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-3">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                Pre-Filled CSR Subject Data (From Tenant Onboarding)
-              </span>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Organization (O):</span>
-                  <span className="font-semibold text-slate-800">
-                    {renewalContext.organizationMetadata.organizationName}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Organizational Unit (OU):</span>
-                  <span className="font-semibold text-slate-800">
-                    {renewalContext.organizationMetadata.department || 'SecOps'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Country (C):</span>
-                  <span className="font-semibold text-slate-800">
-                    {renewalContext.organizationMetadata.country || 'US'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">Notification Email:</span>
-                  <span className="font-semibold text-slate-800">
-                    {renewalContext.organizationMetadata.contactEmail || 'security@tenant.internal'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            {needsCsr && <CsrInput names={names} value={csrPem} onChange={setCsrPem} />}
 
             {/* Connected Cloud Provider & DNS Validation (Public domains only) */}
             {isInternal ? (
@@ -215,8 +182,7 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
               </div>
             )}
 
-            {/* Certificate Authority & Key Algorithm Selection */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
                   <span>Target Certificate Authority</span>
@@ -244,21 +210,6 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
                   })}
                 </select>
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1 flex items-center">
-                  <span>Key Algorithm</span>
-                  <InfoBubble content="Cryptographic key size for the new private key. RSA 2048 is standard; RSA 4096 is for high-security compliance (both are free)." />
-                </label>
-                <select
-                  value={customKeyAlgorithm}
-                  onChange={e => setCustomKeyAlgorithm(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-600 bg-white"
-                >
-                  <option value="RSA_2048">RSA 2048-bit (Standard &amp; Fast)</option>
-                  <option value="RSA_4096">RSA 4096-bit (High-Security / Compliance)</option>
-                </select>
-              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
@@ -272,12 +223,12 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (needsCsr && !csrPem.trim())}
                 onClick={handleExecute}
                 className="primary-gradient-btn px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-500/25 cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
-                <span>{isSubmitting ? 'Issuing & Deploying...' : 'Approve & Issue Certificate'}</span>
+                <span>{isSubmitting ? 'Renewing...' : 'Renew Certificate'}</span>
               </button>
             </div>
           </div>

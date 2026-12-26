@@ -28,6 +28,23 @@ type backup struct {
 	existed bool
 	data    []byte
 	mode    os.FileMode
+	owner   *fileOwner
+}
+
+// ownUserProfiles read their key as their own user, not as root.
+var ownUserProfiles = map[string]bool{"TOMCAT": true, "POSTGRESQL": true, "MONGODB": true}
+
+// installAs says who gets a written file and with which rights. An existing file keeps its
+// owner and group access, so an admin's setup survives renewals. A new file of a service that
+// runs as its own user goes to the owner of its folder. Nothing is ever open to everyone.
+func installAs(profile, path string, mode os.FileMode, old backup) (*fileOwner, os.FileMode) {
+	if old.existed {
+		return old.owner, mode | old.mode&0o060
+	}
+	if ownUserProfiles[profile] {
+		return folderOwner(path), mode
+	}
+	return nil, mode
 }
 
 // installCert: validate -> back up -> write atomically -> config test -> reload ->
@@ -136,7 +153,7 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 			if err != nil {
 				return nil, fmt.Errorf("backup %s: %w", f.path, err)
 			}
-			b.existed, b.data, b.mode = true, data, st.Mode().Perm()
+			b.existed, b.data, b.mode, b.owner = true, data, st.Mode().Perm(), ownerOf(f.path)
 		}
 		backups = append(backups, b)
 	}
@@ -147,6 +164,7 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 		for _, b := range backups {
 			if b.existed {
 				_ = identity.WriteFileAtomic(b.path, b.data, b.mode)
+				_ = setOwner(b.path, b.owner)
 			} else {
 				_ = os.Remove(b.path)
 			}
@@ -162,16 +180,26 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 		return res, cause
 	}
 
-	for _, f := range files {
-		if err := os.MkdirAll(dirOf(f.path), 0o750); err != nil {
+	for i, f := range files {
+		owner, mode := installAs(profileName, f.path, f.mode, backups[i])
+		dir, newDir := dirOf(f.path), !dirExists(dirOf(f.path))
+		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return rollback(err)
 		}
-		if err := identity.WriteFileAtomic(f.path, f.data, f.mode); err != nil {
+		if newDir && ownUserProfiles[profileName] {
+			if err := setOwner(dir, owner); err != nil {
+				return rollback(fmt.Errorf("set the owner of %s: %w", dir, err))
+			}
+		}
+		if err := identity.WriteFileAtomic(f.path, f.data, mode); err != nil {
 			return rollback(fmt.Errorf("write %s: %w", f.path, err))
+		}
+		if err := setOwner(f.path, owner); err != nil {
+			return rollback(fmt.Errorf("set the owner of %s: %w", f.path, err))
 		}
 		res.FilesWritten = append(res.FilesWritten, f.path)
 	}
-	log("INFO", fmt.Sprintf("wrote %d file(s) for %s (%s)", len(files), leaf.Subject.CommonName, profileName))
+	log("INFO", fmt.Sprintf("wrote %d file(s) for %s (%s)", len(files), siteName(leaf), profileName))
 
 	// Optional: give nginx an HTTPS server block for this certificate. Never blocks the install;
 	// the config test below rolls the file back if it breaks nginx.
@@ -249,7 +277,7 @@ func (e *Executor) installCert(ctx context.Context, p protocol.InstallCertPayloa
 		if port == 0 {
 			port = 443
 		}
-		if err := verifyServed(ctx, p.VerifyHost, port, leaf.Subject.CommonName, fingerprint); err != nil {
+		if err := verifyServed(ctx, p.VerifyHost, port, siteName(leaf), fingerprint); err != nil {
 			if !p.VerifySoft {
 				return rollback(err)
 			}
@@ -305,6 +333,23 @@ func run(ctx context.Context, argv []string) (string, error) {
 		s = s[:1000]
 	}
 	return s, err
+}
+
+// siteName is the name a client asks for. Some public CAs leave the subject empty and name the
+// site only in the SANs; without a name the server would answer with its default site.
+func siteName(leaf *x509.Certificate) string {
+	if leaf.Subject.CommonName != "" {
+		return leaf.Subject.CommonName
+	}
+	for _, n := range leaf.DNSNames {
+		if !strings.HasPrefix(n, "*.") {
+			return n
+		}
+	}
+	if len(leaf.DNSNames) > 0 {
+		return leaf.DNSNames[0]
+	}
+	return ""
 }
 
 // verifyServed checks over TLS that host:port now serves the certificate with this

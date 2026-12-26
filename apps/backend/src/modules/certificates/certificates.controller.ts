@@ -117,24 +117,6 @@ export class CertificatesController {
     return this.certificatesService.getRenewalContext(tenantId, id);
   }
 
-  @Post(':id/generate-csr')
-  @HttpCode(HttpStatus.OK)
-  @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.SECURITY_LEAD, Role.DEVOPS_ENGINEER)
-  @ApiOperation({ summary: 'Generate fresh PKCS#10 CSR and key pair with tenant metadata for CA submission' })
-  @ApiResponse({ status: 200, description: 'CSR generated successfully' })
-  async generateCsr(
-    @CurrentTenant() tenantId: string,
-    @Param('id') id: string,
-    @Body() body?: {
-      keyAlgorithm?: 'RSA_2048' | 'RSA_4096';
-      organization?: string;
-      department?: string;
-      country?: string;
-    },
-  ) {
-    return this.certificatesService.generateRenewalCsr(tenantId, id, body);
-  }
-
   @Post(':id/renew')
   @HttpCode(HttpStatus.OK)
   @Roles(Role.SUPER_ADMIN, Role.TENANT_ADMIN, Role.DEVOPS_ENGINEER)

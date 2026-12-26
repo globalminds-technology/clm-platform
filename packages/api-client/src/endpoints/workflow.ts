@@ -2,9 +2,12 @@ import { type HttpClient } from '../http';
 import type {
   CertificateRequestDetail,
   CertificateRequestSummary,
+  ChecklistRequest,
+  CoverageChecklist,
   DomainEntry,
   ImportCertificateRequest,
   Product,
+  RequestIssuer,
   SubmitCertificateRequest,
   UpsertProductRequest,
 } from '@clm/shared-types';
@@ -43,6 +46,14 @@ export class WorkflowEndpoint {
   getRequest(id: string): Promise<CertificateRequestDetail> {
     return this.http.get<CertificateRequestDetail>(`certificate-requests/${id}`);
   }
+  /** What an existing certificate still needs before it can renew. */
+  certificateChecklist(certificateId: string): Promise<CoverageChecklist> {
+    return this.http.get<CoverageChecklist>(`certificate-requests/checklist/${certificateId}`);
+  }
+  /** What a request being filled in still needs. */
+  requestChecklist(data: ChecklistRequest): Promise<CoverageChecklist> {
+    return this.http.post<CoverageChecklist>('certificate-requests/checklist', data);
+  }
   submitRequest(data: SubmitCertificateRequest): Promise<CertificateRequestDetail> {
     return this.http.post<CertificateRequestDetail>('certificate-requests', data);
   }
@@ -66,6 +77,9 @@ export class WorkflowEndpoint {
   }
   applyPlacement(requestId: string, placementId: string): Promise<CertificateRequestDetail> {
     return this.http.post<CertificateRequestDetail>(`certificate-requests/${requestId}/placements/${placementId}/apply`, {});
+  }
+  requestIssuers(): Promise<RequestIssuer[]> {
+    return this.http.get<RequestIssuer[]>('certificate-requests/issuers');
   }
   renewNow(certificateId: string): Promise<CertificateRequestDetail> {
     return this.http.post<CertificateRequestDetail>(`certificate-requests/renewals/${certificateId}`, {});
